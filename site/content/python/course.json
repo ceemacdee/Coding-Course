@@ -158,6 +158,22 @@
   {
    "file": "34-apis.cfl",
    "n": 34
+  },
+  {
+   "file": "35-data-structures.cfl",
+   "n": 35
+  },
+  {
+   "file": "36-algorithms.cfl",
+   "n": 36
+  },
+  {
+   "file": "37-big-o.cfl",
+   "n": 37
+  },
+  {
+   "file": "38-searching-sorting.cfl",
+   "n": 38
   }
  ],
  "plan": [

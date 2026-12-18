@@ -1,0 +1,226 @@
+chapter: py-37
+title: Big O notation
+level: advanced
+summary: Describe how running time and memory grow with input size — O(1), O(log n), O(n), O(n log n), O(n²) — and measure it.
+
+=== lesson py-37-01
+title: Growth rates
+type: quiz
+minutes: 7
+skills: big-o, algorithms
+--- explain
+**Big O notation** describes how an algorithm's cost **grows** as the input size *n* grows, ignoring constant factors:
+
+| Big O | Name | Example | n = 1,000,000 |
+|---|---|---|---|
+| O(1) | constant | dict lookup, list index | 1 step |
+| O(log n) | logarithmic | binary search | ~20 steps |
+| O(n) | linear | scanning a list | 10⁶ steps |
+| O(n log n) | linearithmic | good sorting (`sorted`) | ~2×10⁷ |
+| O(n²) | quadratic | comparing all pairs | 10¹² — hours! |
+| O(2ⁿ) | exponential | naive recursive Fibonacci | impossible |
+
+Rules of thumb: a loop over the input is O(n); a loop inside a loop is O(n²); halving the problem each step is O(log n). Drop constants and smaller terms: O(3n + 5) is O(n).
+
+Common Python costs: `x in list` O(n), `x in set` O(1) average, `list.append` O(1) amortised, `list.insert(0, x)` O(n), `sorted` O(n log n).
+--- question
+What is the time complexity of checking `x in my_list`?
+[ ] O(1)
+[x] O(n)
+[ ] O(log n)
+> Python may compare x with every element.
+--- question
+An algorithm takes 1 second for n = 1,000. Roughly how long for n = 2,000 if it is O(n²)?
+[ ] 2 seconds
+[x] 4 seconds
+[ ] 1 second
+> Doubling n multiplies n² by four.
+--- predict
+How many times does this loop body run? (Print the count.)
+```python
+n = 1024
+count = 0
+while n > 1:
+    n //= 2
+    count += 1
+print(count)
+```
+> Halving 1024 until it reaches 1 takes log₂(1024) = 10 steps — O(log n).
+--- question
+What is the complexity of this function? `def f(items): return [a + b for a in items for b in items]`
+[ ] O(n)
+[x] O(n²)
+[ ] O(2ⁿ)
+> Two nested loops over the input.
+
+=== lesson py-37-02
+title: From O(n²) to O(n)
+type: code
+difficulty: 3
+minutes: 9
+skills: big-o, sets, dictionaries
+--- objective
+Replace nested loops with hash-based lookups to change an algorithm's complexity.
+--- explain
+The most common performance fix in everyday code: replace "search a list inside a loop" (O(n²)) with a **set or dict lookup** (O(1) each, so O(n) total):
+
+```python
+# O(n²)
+common = [x for x in a if x in b_list]
+# O(n)
+b_set = set(b_list)
+common = [x for x in a if x in b_set]
+```
+--- task
+`find_duplicates_slow` returns the values that appear more than once, in order of their **second** appearance. Write `find_duplicates(values)` with the same result in O(n) time.
+
+```python
+find_duplicates([3, 1, 3, 2, 1, 3])   # [3, 1]
+```
+--- starter
+def find_duplicates_slow(values):
+    result = []
+    for i, v in enumerate(values):
+        if v in values[:i] and v not in result:
+            result.append(v)
+    return result
+
+
+def find_duplicates(values):
+    # Same result as find_duplicates_slow, but O(n).
+    pass
+--- solution
+def find_duplicates_slow(values):
+    result = []
+    for i, v in enumerate(values):
+        if v in values[:i] and v not in result:
+            result.append(v)
+    return result
+
+
+def find_duplicates(values):
+    seen = set()
+    reported = set()
+    result = []
+    for v in values:
+        if v in seen and v not in reported:
+            result.append(v)
+            reported.add(v)
+        seen.add(v)
+    return result
+--- tests
+@cf.test("same results as the slow version")
+def _():
+    for data in ([3, 1, 3, 2, 1, 3], [], [1, 2, 3], ["a", "b", "a", "a", "b"]):
+        cf.equal(cf.call("find_duplicates_slow", data), cf.call("find_duplicates", data), f"find_duplicates({data})")
+
+@cf.test("runs in linear time")
+def _():
+    import time
+    data = list(range(30000)) + list(range(30000))
+    t = time.perf_counter()
+    result = cf.call("find_duplicates", data)
+    elapsed = time.perf_counter() - t
+    cf.equal(30000, len(result), "number of duplicates")
+    cf.true(elapsed < 0.5, f"Took {elapsed:.2f}s — use sets instead of searching lists.")
+--- hints
+- Keep a `seen` set of values encountered so far.
+- Keep a second set of values already reported, so each duplicate appears once.
+- Membership tests on sets are O(1) on average.
+--- why
+Each value is processed once with constant-time set operations, so 60,000 values take milliseconds — the slow version would perform billions of comparisons.
+--- mistakes
+- Using `result` (a list) for the "already reported" check — that's O(n) again.
+- Changing the output order.
+
+=== lesson py-37-03
+title: Measuring with timeit
+type: code
+difficulty: 2
+minutes: 7
+skills: big-o, performance
+--- objective
+Measure real running time with `timeit` and confirm growth rates empirically.
+--- explain
+Big O predicts growth; **measurements** confirm it. `timeit` runs code many times and reports the total:
+
+```python
+import timeit
+t = timeit.timeit(lambda: sorted(data), number=100)
+```
+
+To observe growth, time the same function on sizes n, 2n, 4n and compare **ratios**: roughly ×2 per doubling means O(n), ×4 means O(n²).
+
+(Times in the browser vary more than on a desktop, so compare ratios, not absolute numbers.)
+--- task
+Write `growth_ratio(func, n)` that builds inputs `list(range(n))` and `list(range(2 * n))`, times `func` on each with `timeit` (`number=5`), and returns the ratio `time(2n) / time(n)` rounded to 1 decimal. Then write `classify(ratio)` returning `"linear"` if the ratio is below 3, else `"quadratic"`.
+--- starter
+import timeit
+
+
+def growth_ratio(func, n):
+    pass
+
+
+def classify(ratio):
+    pass
+--- solution
+import timeit
+
+
+def growth_ratio(func, n):
+    small = list(range(n))
+    large = list(range(2 * n))
+    t1 = timeit.timeit(lambda: func(small), number=5)
+    t2 = timeit.timeit(lambda: func(large), number=5)
+    return round(t2 / t1, 1)
+
+
+def classify(ratio):
+    return "linear" if ratio < 3 else "quadratic"
+--- tests
+def linear(xs):
+    total = 0
+    for x in xs:
+        total += x
+    return total
+
+def quadratic(xs):
+    count = 0
+    for a in xs[:600]:
+        for b in xs:
+            count += 1
+    for a in xs[600:]:
+        for b in xs[:600]:
+            count += 1
+    return count
+
+@cf.test("classify thresholds")
+def _():
+    cf.equal("linear", cf.call("classify", 2.1))
+    cf.equal("quadratic", cf.call("classify", 3.9))
+
+@cf.test("measures a linear function")
+def _():
+    r = cf.call("growth_ratio", linear, 40000)
+    cf.true(isinstance(r, (int, float)) and 0.8 <= r < 3.0, f"A linear function should roughly double its time when n doubles (got ratio {r}).")
+
+@cf.test("measures a quadratic function", hidden=True)
+def _():
+    def sq(xs):
+        c = 0
+        for a in xs:
+            for b in xs:
+                c += 1
+        return c
+    r = cf.call("growth_ratio", sq, 300)
+    cf.true(r >= 3.0, f"An O(n²) function should take about 4x longer when n doubles (got ratio {r}).")
+--- hints
+- Build the two input lists first, outside the timing.
+- `timeit.timeit(lambda: func(small), number=5)` returns total seconds.
+- Return `round(t2 / t1, 1)`.
+--- why
+Comparing the times for n and 2n cancels out machine speed, leaving the growth factor — about 2 for linear code and about 4 for quadratic code.
+--- mistakes
+- Building the input list inside the timed lambda, which adds O(n) work to every measurement.
+- Comparing absolute times across different machines.

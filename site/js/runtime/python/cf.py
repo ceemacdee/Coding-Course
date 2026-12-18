@@ -215,7 +215,7 @@ def var(name):
 def call(name, *args, **kwargs):
     """Calls a learner function and wraps any crash in a clear message."""
     f = fn(name)
-    return guard(f, *args, what=f"{name}({_args(args, kwargs)})", **kwargs)
+    return guard(f, *args, what=lambda: f"{name}({_args(args, kwargs)})", **kwargs)
 
 
 def guard(func, *args, what=None, **kwargs):
@@ -227,6 +227,8 @@ def guard(func, *args, what=None, **kwargs):
     except Exception as e:
         err = cf_runtime.describe_error(e)
         where = f" (line {err['line']})" if err.get("line") else ""
+        if callable(what):
+            what = what()
         label = what or f"{getattr(func, '__name__', 'your code')}({_args(args, kwargs)})"
         raise TestFailure(f"Calling {label} raised {err['type']}{where}: {err['message']}", error=err)
 
@@ -381,8 +383,13 @@ def require(condition, message):
     true(condition, message)
 
 
+def _short(v):
+    r = repr(v)
+    return r if len(r) <= 80 else r[:77] + "..."
+
+
 def _args(args, kwargs):
-    parts = [repr(a) for a in args] + [f"{k}={v!r}" for k, v in kwargs.items()]
+    parts = [_short(a) for a in args] + [f"{k}={_short(v)}" for k, v in kwargs.items()]
     return ", ".join(parts)
 
 
