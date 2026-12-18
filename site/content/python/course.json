@@ -134,6 +134,30 @@
   {
    "file": "28-recursion.cfl",
    "n": 28
+  },
+  {
+   "file": "29-lambda.cfl",
+   "n": 29
+  },
+  {
+   "file": "30-functional.cfl",
+   "n": 30
+  },
+  {
+   "file": "31-type-hints.cfl",
+   "n": 31
+  },
+  {
+   "file": "32-unit-testing.cfl",
+   "n": 32
+  },
+  {
+   "file": "33-regex.cfl",
+   "n": 33
+  },
+  {
+   "file": "34-apis.cfl",
+   "n": 34
   }
  ],
  "plan": [

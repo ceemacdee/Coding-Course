@@ -1,0 +1,407 @@
+chapter: py-32
+title: Unit testing
+level: intermediate
+summary: Write automated tests with unittest — test cases, assertions, edge cases, exceptions, setUp and test-driven development.
+
+=== lesson py-32-01
+title: Your first unittest
+type: code
+difficulty: 2
+minutes: 8
+skills: testing, classes
+--- objective
+Write test methods with the `unittest` module and run them.
+--- explain
+Every CodeForge lesson is checked by automated tests. Now you'll write your own with the standard library's **`unittest`**:
+
+```python
+import unittest
+
+def add(a, b):
+    return a + b
+
+class TestAdd(unittest.TestCase):
+    def test_positive(self):
+        self.assertEqual(add(2, 3), 5)
+
+    def test_negative(self):
+        self.assertEqual(add(-1, -1), -2)
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+```
+
+- Tests live in a class inheriting from `unittest.TestCase`.
+- Each method whose name starts with `test_` is one test.
+- Assertions: `assertEqual`, `assertTrue`, `assertFalse`, `assertIn`, `assertAlmostEqual`, `assertRaises`, …
+
+Press **Run** to see unittest's report in the console (`argv=[...]` and `exit=False` make it behave nicely inside CodeForge).
+--- task
+`clamp(value, low, high)` is provided. Write a `TestClamp` class with **at least four** test methods covering: a value inside the range, below it, above it, and exactly on a boundary. Your tests must pass for the correct `clamp`.
+
+(The checker also runs your tests against a deliberately **broken** clamp — good tests must catch the bug!)
+--- starter
+import unittest
+
+
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+class TestClamp(unittest.TestCase):
+    pass
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- solution
+import unittest
+
+
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+class TestClamp(unittest.TestCase):
+    def test_inside(self):
+        self.assertEqual(clamp(5, 0, 10), 5)
+
+    def test_below(self):
+        self.assertEqual(clamp(-3, 0, 10), 0)
+
+    def test_above(self):
+        self.assertEqual(clamp(42, 0, 10), 10)
+
+    def test_boundaries(self):
+        self.assertEqual(clamp(0, 0, 10), 0)
+        self.assertEqual(clamp(10, 0, 10), 10)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- tests
+import unittest, io
+
+def run_suite(test_class):
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(test_class)
+    result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+    return result
+
+@cf.test("at least four test methods")
+def _():
+    T = cf.cls("TestClamp")
+    names = [n for n in dir(T) if n.startswith("test")]
+    cf.require(len(names) >= 4, f"Write at least four test_ methods (found {len(names)}).")
+
+@cf.test("your tests pass on the correct clamp")
+def _():
+    result = run_suite(cf.cls("TestClamp"))
+    cf.true(result.wasSuccessful() and result.testsRun >= 4, f"{len(result.failures) + len(result.errors)} of your tests failed against the correct clamp.")
+
+@cf.test("your tests catch a broken clamp")
+def _():
+    m = cf.module()
+    original = m.clamp
+    broken_versions = [lambda v, lo, hi: min(hi, v), lambda v, lo, hi: max(lo, v), lambda v, lo, hi: v]
+    T = cf.cls("TestClamp")
+    for broken in broken_versions:
+        T.__dict__  # ensure class loaded
+        cf.fn("clamp").__globals__["clamp"] = broken
+        try:
+            result = run_suite(T)
+        finally:
+            cf.fn("clamp").__globals__["clamp"] = original
+        cf.true(not result.wasSuccessful(), "A broken clamp passed all your tests — add tests for values below and above the range.")
+--- hints
+- Each test is a method starting with `test_` that calls `self.assertEqual(actual, expected)`.
+- Cover inside, below, above and boundary values.
+- Run your file to see `OK` in the console.
+--- why
+Good tests check each behaviour separately, including edge cases. The checker swaps in broken implementations to make sure your tests can actually detect bugs — a passing test suite is only valuable if it would fail when the code is wrong.
+--- mistakes
+- Naming methods without the `test` prefix, so unittest ignores them.
+- Testing only the "happy path" (a value already inside the range).
+
+=== lesson py-32-02
+title: Testing exceptions and edge cases
+type: code
+difficulty: 3
+minutes: 9
+skills: testing, exceptions
+--- objective
+Test that code raises the right exceptions, and use `setUp`.
+--- explain
+To check that code raises an exception, use `assertRaises` as a context manager:
+
+```python
+with self.assertRaises(ValueError):
+    parse_voltage("abc")
+```
+
+`setUp(self)` runs before **each** test — use it to create fresh objects so tests don't affect each other:
+
+```python
+class TestStack(unittest.TestCase):
+    def setUp(self):
+        self.stack = Stack()
+```
+
+Floats: compare with `assertAlmostEqual(a, b, places=6)` rather than `assertEqual`.
+--- task
+`BankAccount` is provided. Write `TestBankAccount` with a `setUp` creating an account with balance 100, and tests that:
+
+1. a deposit increases the balance,
+2. a withdrawal decreases it,
+3. withdrawing more than the balance raises `ValueError`,
+4. depositing a non-positive amount raises `ValueError`.
+--- starter
+import unittest
+
+
+class BankAccount:
+    def __init__(self, balance=0):
+        self.balance = balance
+
+    def deposit(self, amount):
+        if amount <= 0:
+            raise ValueError("deposit must be positive")
+        self.balance += amount
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("insufficient funds")
+        self.balance -= amount
+
+
+class TestBankAccount(unittest.TestCase):
+    pass
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- solution
+import unittest
+
+
+class BankAccount:
+    def __init__(self, balance=0):
+        self.balance = balance
+
+    def deposit(self, amount):
+        if amount <= 0:
+            raise ValueError("deposit must be positive")
+        self.balance += amount
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("insufficient funds")
+        self.balance -= amount
+
+
+class TestBankAccount(unittest.TestCase):
+    def setUp(self):
+        self.account = BankAccount(100)
+
+    def test_deposit(self):
+        self.account.deposit(50)
+        self.assertEqual(self.account.balance, 150)
+
+    def test_withdraw(self):
+        self.account.withdraw(30)
+        self.assertEqual(self.account.balance, 70)
+
+    def test_overdraw(self):
+        with self.assertRaises(ValueError):
+            self.account.withdraw(101)
+
+    def test_bad_deposit(self):
+        with self.assertRaises(ValueError):
+            self.account.deposit(0)
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- tests
+import unittest, io
+
+def run_suite():
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(cf.cls("TestBankAccount"))
+    return unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+
+@cf.test("uses setUp and four tests")
+def _():
+    T = cf.cls("TestBankAccount")
+    cf.require("setUp" in T.__dict__, "Define setUp(self) to create a fresh account.")
+    cf.require(len([n for n in dir(T) if n.startswith("test")]) >= 4, "Write at least four test methods.")
+
+@cf.test("tests pass on the real account")
+def _():
+    r = run_suite()
+    cf.true(r.wasSuccessful(), f"{len(r.failures) + len(r.errors)} test(s) failed against the correct BankAccount.")
+
+@cf.test("tests catch missing validation")
+def _():
+    B = cf.cls("BankAccount")
+    orig_w, orig_d = B.withdraw, B.deposit
+    def bad_withdraw(self, amount):
+        self.balance -= amount
+    def bad_deposit(self, amount):
+        self.balance += amount
+    for attr, fake in [("withdraw", bad_withdraw), ("deposit", bad_deposit)]:
+        setattr(B, attr, fake)
+        try:
+            r = run_suite()
+        finally:
+            B.withdraw, B.deposit = orig_w, orig_d
+        cf.true(not r.wasSuccessful(), f"With validation removed from {attr}(), all your tests still passed — test the ValueError cases with assertRaises.")
+--- hints
+- `def setUp(self): self.account = BankAccount(100)`.
+- Check balances with `self.assertEqual(self.account.balance, ...)`.
+- Use `with self.assertRaises(ValueError):` around the call that should fail.
+--- why
+`setUp` gives each test a clean account, so tests are independent. `assertRaises` verifies the error paths — the checker confirms your tests fail if the validation is removed.
+--- mistakes
+- Sharing one account across tests (a class attribute), so test order changes results.
+- Calling the failing method outside the `with` block.
+
+=== lesson py-32-03
+title: Test-driven development
+type: code
+difficulty: 3
+minutes: 10
+skills: testing, strings
+--- objective
+Write code to satisfy tests that were written first.
+--- explain
+**Test-driven development (TDD)** reverses the usual order:
+
+1. **Red** — write a test for behaviour that doesn't exist yet; watch it fail.
+2. **Green** — write the simplest code that makes it pass.
+3. **Refactor** — clean up, with the tests protecting you.
+
+The tests become an executable specification. In this lesson the tests are already written (in the file!) — make them pass.
+--- task
+Implement `slugify(title)` so that the provided tests pass. Run the file to see which ones fail, then fix them one at a time. Don't change the tests.
+--- starter
+import unittest
+
+
+def slugify(title):
+    return title
+
+
+class TestSlugify(unittest.TestCase):
+    def test_lowercase_and_hyphens(self):
+        self.assertEqual(slugify("Hello World"), "hello-world")
+
+    def test_strips_punctuation(self):
+        self.assertEqual(slugify("Ready, Set, Go!"), "ready-set-go")
+
+    def test_collapses_spaces(self):
+        self.assertEqual(slugify("  Mars   Rover  "), "mars-rover")
+
+    def test_keeps_digits(self):
+        self.assertEqual(slugify("Apollo 11"), "apollo-11")
+
+    def test_empty(self):
+        self.assertEqual(slugify("!!!"), "")
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- solution
+import unittest
+
+
+def slugify(title):
+    cleaned = ""
+    for ch in title.lower():
+        if ch.isalnum():
+            cleaned += ch
+        elif ch.isspace() or ch == "-":
+            cleaned += " "
+    return "-".join(cleaned.split())
+
+
+class TestSlugify(unittest.TestCase):
+    def test_lowercase_and_hyphens(self):
+        self.assertEqual(slugify("Hello World"), "hello-world")
+
+    def test_strips_punctuation(self):
+        self.assertEqual(slugify("Ready, Set, Go!"), "ready-set-go")
+
+    def test_collapses_spaces(self):
+        self.assertEqual(slugify("  Mars   Rover  "), "mars-rover")
+
+    def test_keeps_digits(self):
+        self.assertEqual(slugify("Apollo 11"), "apollo-11")
+
+    def test_empty(self):
+        self.assertEqual(slugify("!!!"), "")
+
+
+if __name__ == "__main__":
+    unittest.main(argv=["ignored"], exit=False)
+--- tests
+import unittest, io
+
+@cf.test("the provided unittest suite passes")
+def _():
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(cf.cls("TestSlugify"))
+    r = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+    cf.true(r.testsRun >= 5, "Keep all five provided tests.")
+    failed = [str(t[0]).split(" ")[0] for t in r.failures + r.errors]
+    cf.true(r.wasSuccessful(), "These tests still fail: " + ", ".join(failed))
+
+@cf.test("extra hidden cases", hidden=True)
+def _():
+    cf.equal("multi-word-title", cf.call("slugify", "Multi-Word Title"))
+    cf.equal("x", cf.call("slugify", "  X "))
+--- hints
+- Lower-case the title, keep letters and digits, and turn spaces into separators.
+- Build a cleaned string, then `"-".join(cleaned.split())` collapses runs of spaces.
+- Run the file after each change to watch the failures disappear.
+--- why
+Keeping only alphanumerics and spaces, then splitting and re-joining with hyphens, handles punctuation, repeated spaces and leading/trailing whitespace in one pass.
+--- mistakes
+- Replacing each space with a hyphen directly, producing `--` for repeated spaces.
+- Editing the tests to match the code — in TDD the tests are the spec.
+
+=== lesson py-32-04
+title: Chapter exam — unit testing
+type: exam
+minutes: 5
+skills: testing
+--- question
+Which method names does unittest treat as tests?
+[x] Methods whose names start with `test`
+[ ] All methods in the class
+[ ] Methods decorated with `@test`
+> Other methods (like helpers or setUp) aren't run as tests.
+--- question
+When does `setUp` run?
+[ ] Once for the whole class
+[x] Before every test method
+[ ] After every test method
+> That gives each test a fresh starting state (`tearDown` runs after each).
+--- question
+Why should you test edge cases such as empty inputs and boundaries?
+[x] Bugs cluster there, and typical inputs often hide them
+[ ] Edge cases are required by Python
+[ ] They make tests run faster
+> Off-by-one and empty-input bugs are among the most common.
+--- predict
+What does this print?
+```python
+import unittest, io
+
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(1 + 1, 2)
+    def test_b(self):
+        self.assertIn("x", "abc")
+
+r = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
+print(r.testsRun, len(r.failures), r.wasSuccessful())
+```
+> Two tests ran; test_b failed because "x" isn't in "abc".
