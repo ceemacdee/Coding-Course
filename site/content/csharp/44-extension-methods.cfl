@@ -182,8 +182,19 @@ using System.Reflection;
 
 public static class LessonTests
 {
-    static IEnumerable<int> Naturals() { for (int i = 0; ; i++) yield return i; }
-    static IEnumerable<double> Ones() { while (true) yield return 1.0; }
+    // "Infinite" sequences for the laziness tests. They stop after 100,000 items with a clear message,
+    // so a non-lazy operator (e.g. one that calls ToList()) fails fast instead of exhausting memory.
+    const int Limit = 100_000;
+    static IEnumerable<int> Naturals()
+    {
+        for (int i = 0; i < Limit; i++) yield return i;
+        throw new TestFailure("Your operator read 100,000 items from an endless sequence — it isn't lazy. Use foreach with yield return instead of ToList().");
+    }
+    static IEnumerable<double> Ones()
+    {
+        for (int i = 0; i < Limit; i++) yield return 1.0;
+        throw new TestFailure("Your operator read 100,000 items from an endless sequence — it isn't lazy. Use foreach with yield return instead of ToList().");
+    }
 
     static object Call(string name, Type t, params object[] args) =>
         CF.Method("SequenceExtensions", name, args.Length).MakeGenericMethod(t).Invoke(null, args)!;
