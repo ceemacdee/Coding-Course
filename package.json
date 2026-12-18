@@ -9,7 +9,8 @@
     "build:pyodide": "node tools/copy-pyodide.mjs",
     "build:index": "node tools/build-index.mjs",
     "validate": "node tools/validate.mjs",
-    "test:e2e": "node tools/e2e.mjs"
+    "test:e2e": "node tools/e2e.mjs",
+    "validate:browser": "node tools/browser-validate.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.18.0",

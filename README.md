@@ -47,6 +47,21 @@ You only need a GitHub account and a web browser.
 
 ---
 
+## Curriculum
+
+| Course | Chapters | Lessons | Projects | Path |
+|---|---|---|---|---|
+| Python | 57 | 251 | 17 | First `print()` → variables, control flow, data structures → OOP, testing, regex, APIs → algorithms, generators, decorators, async, concurrency, memory, architecture, design patterns, performance, SQLite, backend concepts, professional practice → capstone |
+| C# | 65 | 233 | 21 | First program → types, control flow, methods, exceptions → classes, interfaces, generics, collections, files, JSON, testing, LINQ → delegates, events, pattern matching, async/Tasks, memory/GC, data structures, algorithms, DI, SOLID, patterns, architecture, reflection, performance, databases, APIs, game development, engineering simulation → capstone |
+
+Projects include engineering, robotics and electronics builds: Ohm's law and logic-gate toolkits, a robot movement
+simulator, a pathfinding visualizer, a telemetry ground station, an electronics circuit simulator, PID heater and
+cruise-control loops, a digital logic simulator with a ripple-carry adder, IMU tilt estimation, a warehouse robot route
+planner and a smart-factory monitor — plus calculators, games, a REST API, a task manager and a file organizer.
+
+Every coding lesson's reference solution is checked to pass all of its tests and every starter to fail, both with fast
+Node/native tooling (`npm run validate`) and inside the real browser runtimes (`tools/browser-validate.mjs`).
+
 ## Features
 
 | Area | What you get |
@@ -122,6 +137,8 @@ Quizzes use `--- question` blocks (`[x]` correct option, `[ ]` wrong, `> explana
 (a code block whose real output the learner predicts). Add the chapter file to `course.json` under `chapters`.
 
 Validate locally (optional — CI does this for you): `npm ci && npm run validate` (needs Node 22 and the .NET 10 SDK).
+To check lessons in the real browser runtimes, build the site (see the workflow), serve `site/` and run
+`node tools/browser-validate.mjs http://127.0.0.1:8766/ csharp` (or `python`; add `--only cs-46` to check one chapter).
 Each lesson's IDs, required fields and prerequisites are checked, its reference solution must pass every test and its
 starter code must fail at least one.
 
@@ -144,10 +161,12 @@ starter code must fail at least one.
   are not supported. The multithreading lessons explain this and use browser-compatible exercises.
 - **Python `asyncio`** runs on the standard library's own event loop. Real sockets/HTTP aren't available in the
   sandbox, so API lessons use mock data, as the curriculum states.
+- **Python `hashlib`** in the offline browser build has no OpenSSL, so functions such as `hashlib.pbkdf2_hmac` are
+  missing; the password-hashing lesson builds PBKDF2 from `hmac` and checks it against the official test vectors.
 - **Databases** use Python's real `sqlite3` (in-memory). C# database lessons use in-memory data structures/LINQ to
   model the same concepts (no database server can run in a browser).
-- **Curriculum status** is tracked in [`PROGRESS.md`](PROGRESS.md). The roadmap shows chapters that aren't written
-  yet as **"In development"** — nothing is advertised as finished before it exists and passes validation.
+- **Curriculum status** is tracked in [`PROGRESS.md`](PROGRESS.md). All planned chapters of both courses are written;
+  the roadmap would show any chapter without a lesson file as **"In development"** rather than advertise it.
 
 ## License
 
