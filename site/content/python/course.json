@@ -190,6 +190,26 @@
   {
    "file": "42-dynamic-programming.cfl",
    "n": 42
+  },
+  {
+   "file": "43-generators.cfl",
+   "n": 43
+  },
+  {
+   "file": "44-decorators.cfl",
+   "n": 44
+  },
+  {
+   "file": "45-context-managers.cfl",
+   "n": 45
+  },
+  {
+   "file": "46-advanced-oop.cfl",
+   "n": 46
+  },
+  {
+   "file": "47-dataclasses.cfl",
+   "n": 47
   }
  ],
  "plan": [

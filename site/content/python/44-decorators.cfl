@@ -1,0 +1,185 @@
+chapter: py-44
+title: Decorators
+level: advanced
+summary: Wrap functions to add behaviour — writing decorators, functools.wraps, decorators with arguments, and practical uses like timing, retrying and validation.
+
+=== lesson py-44-01
+title: Writing a decorator
+type: code
+difficulty: 3
+minutes: 9
+skills: decorators, functions
+--- objective
+Write a decorator that wraps a function with extra behaviour.
+--- explain
+A **decorator** is a function that takes a function and returns a new function — usually a wrapper that adds behaviour before/after calling the original:
+
+```python
+import functools
+
+def log_calls(func):
+    @functools.wraps(func)            # keep the original name and docstring
+    def wrapper(*args, **kwargs):
+        print(f"calling {func.__name__}")
+        return func(*args, **kwargs)
+    return wrapper
+
+@log_calls          # same as: greet = log_calls(greet)
+def greet(name):
+    return f"hi {name}"
+```
+
+`*args, **kwargs` let the wrapper accept any arguments and pass them through unchanged.
+--- task
+Write a decorator `count_calls` that records how many times the decorated function has been called in an attribute `calls` on the wrapper (starting at 0). Use `functools.wraps`. Decorate the provided `scan` function with it.
+--- starter
+import functools
+
+
+def count_calls(func):
+    return func
+
+
+def scan(sector):
+    """Scan one sector."""
+    return f"scanned {sector}"
+--- solution
+import functools
+
+
+def count_calls(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+
+
+@count_calls
+def scan(sector):
+    """Scan one sector."""
+    return f"scanned {sector}"
+--- tests
+@cf.test("counts calls and passes results through")
+def _():
+    scan = cf.fn("scan")
+    cf.equal(0, getattr(scan, "calls", None), "scan.calls before calling")
+    cf.equal("scanned 4", cf.guard(scan, 4))
+    cf.guard(scan, sector=5)
+    cf.equal(2, scan.calls, "scan.calls after two calls")
+
+@cf.test("preserves the function's identity")
+def _():
+    scan = cf.fn("scan")
+    cf.equal("scan", scan.__name__, "__name__")
+    cf.equal("Scan one sector.", scan.__doc__, "__doc__")
+
+@cf.test("works on any function", hidden=True)
+def _():
+    deco = cf.fn("count_calls")
+    @deco
+    def add(a, b=1):
+        return a + b
+    cf.equal(5, add(2, b=3))
+    cf.equal(1, add.calls)
+--- hints
+- Define `wrapper(*args, **kwargs)` inside `count_calls`; increment `wrapper.calls` then call `func`.
+- Set `wrapper.calls = 0` before returning `wrapper`.
+- Put `@count_calls` above `def scan`.
+--- why
+The decorator replaces `scan` with a wrapper that updates a counter and then delegates to the original. `functools.wraps` copies the name and docstring so the wrapped function still looks like `scan`.
+--- mistakes
+- Forgetting to `return func(...)`, so the wrapped function returns `None`.
+- Omitting `@functools.wraps`, so `scan.__name__` becomes `"wrapper"`.
+
+=== lesson py-44-02
+title: Decorators with arguments — retry
+type: code
+difficulty: 4
+minutes: 11
+skills: decorators, exceptions
+--- objective
+Build a configurable decorator with an extra layer of nesting.
+--- explain
+To pass settings — `@retry(times=3)` — you need **three** levels: a function taking the settings, returning a decorator, which returns the wrapper:
+
+```python
+def repeat(n):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for _ in range(n):
+                result = func(*args, **kwargs)
+            return result
+        return wrapper
+    return decorator
+```
+
+Retrying flaky operations (network calls, sensor reads) is a real-world use.
+--- task
+Write `retry(times, exceptions=(Exception,))`: the decorated function is called up to `times` times; if it raises one of `exceptions`, try again; if all attempts fail, re-raise the **last** exception. Other exception types propagate immediately. Record the number of attempts used in the last call as `wrapper.attempts`.
+--- starter
+import functools
+
+
+def retry(times, exceptions=(Exception,)):
+    def decorator(func):
+        return func
+    return decorator
+--- solution
+import functools
+
+
+def retry(times, exceptions=(Exception,)):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_error = None
+            for attempt in range(1, times + 1):
+                wrapper.attempts = attempt
+                try:
+                    return func(*args, **kwargs)
+                except exceptions as e:
+                    last_error = e
+            raise last_error
+        wrapper.attempts = 0
+        return wrapper
+    return decorator
+--- tests
+def flaky(fail_times, exc=ConnectionError):
+    state = {"n": 0}
+    def read():
+        state["n"] += 1
+        if state["n"] <= fail_times:
+            raise exc("not yet")
+        return "ok"
+    return read
+
+@cf.test("succeeds after retries")
+def _():
+    retry = cf.fn("retry")
+    f = retry(3)(flaky(2))
+    cf.equal("ok", cf.guard(f))
+    cf.equal(3, f.attempts, "attempts used")
+
+@cf.test("gives up and re-raises")
+def _():
+    f = cf.fn("retry")(2, exceptions=(ConnectionError,))(flaky(5))
+    cf.raises(ConnectionError, f)
+    cf.equal(2, f.attempts, "attempts used")
+
+@cf.test("other exceptions aren't retried", hidden=True)
+def _():
+    f = cf.fn("retry")(4, exceptions=(ConnectionError,))(flaky(1, ValueError))
+    cf.raises(ValueError, f)
+    cf.equal(1, f.attempts, "attempts used")
+--- hints
+- `retry` returns `decorator`, which returns `wrapper`.
+- Loop `for attempt in range(1, times + 1)`, `return` on success, remember the exception on failure.
+- `except exceptions as e:` catches only the configured types; after the loop `raise last_error`.
+--- why
+The outer function captures the settings, the middle one receives the function, and the wrapper runs the retry loop — each layer is a closure over the one outside it.
+--- mistakes
+- Forgetting the middle layer, so `@retry(3)` receives the function as `times`.
+- Catching all exceptions, which retries programming errors that will never succeed.
