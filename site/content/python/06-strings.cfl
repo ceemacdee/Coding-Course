@@ -1,0 +1,501 @@
+chapter: py-06
+title: Strings and formatting
+level: beginner
+summary: Join, measure, index, slice and transform text, and format output precisely with f-strings.
+
+=== lesson py-06-01
+title: Joining strings
+type: code
+difficulty: 1
+minutes: 5
+skills: strings
+--- objective
+Combine strings with `+` and convert numbers with `str()`.
+--- explain
+The `+` operator **concatenates** (joins) strings end to end:
+
+```python
+first = "Code"
+second = "Forge"
+print(first + second)        # CodeForge
+print(first + " " + second)  # Code Forge
+```
+
+Unlike `print` with commas, `+` adds **no spaces** — you add them yourself.
+
+You can't `+` a string and a number: `"Level " + 3` raises a `TypeError`. Convert the number first with `str()`:
+
+```python
+print("Level " + str(3))
+```
+--- task
+Given `name = "Vega"` and `level = 7`, build a variable `badge` using `+` and `str()` so that it holds:
+
+```
+Pilot Vega (level 7)
+```
+
+Then print `badge`.
+--- starter
+name = "Vega"
+level = 7
+--- solution
+name = "Vega"
+level = 7
+badge = "Pilot " + name + " (level " + str(level) + ")"
+print(badge)
+--- tests
+@cf.test("prints the badge")
+def _():
+    cf.output("Pilot Vega (level 7)", cf.run())
+
+@cf.test("badge variable holds the text")
+def _():
+    cf.equal("Pilot Vega (level 7)", cf.var("badge"), "badge")
+
+@cf.test("uses str() to convert the level")
+def _():
+    cf.require(cf.calls("str"), "Convert level with str(level) before joining it.")
+--- hints
+- Build the text piece by piece: `"Pilot " + name + ...`.
+- `level` is an int, so wrap it: `str(level)`.
+- `"Pilot " + name + " (level " + str(level) + ")"`
+--- why
+Each `+` joins two strings into a new one. `str(level)` turns the int `7` into the string `"7"` so it can be joined.
+--- mistakes
+- Forgetting spaces inside the strings, giving `PilotVega`.
+- `"(level " + level` without `str()` → `TypeError: can only concatenate str (not "int") to str`.
+
+=== lesson py-06-02
+title: f-strings
+type: code
+difficulty: 1
+minutes: 6
+skills: strings, formatting
+--- objective
+Insert values into text with f-strings.
+--- explain
+An **f-string** (formatted string) has an `f` before the opening quote. Inside it, anything in `{curly braces}` is evaluated and inserted:
+
+```python
+name = "Vega"
+level = 7
+print(f"Pilot {name} (level {level})")
+```
+
+No `str()` needed and no fiddly `+` signs. You can even put expressions inside: `{level * 2}`. Most modern Python code uses f-strings for output.
+--- example
+```python
+item = "sensor"
+count = 3
+price = 4.5
+print(f"{count} x {item} = {count * price} credits")
+```
+Output:
+```
+3 x sensor = 13.5 credits
+```
+--- task
+Using a **single f-string**, print the line below from the variables provided:
+
+```
+Rover Kestrel has driven 12.4 km in 3 sols (4.13 km per sol)
+```
+
+Calculate the per-sol figure inside the braces and round it to 2 decimals with `round(…, 2)`.
+--- starter
+rover = "Kestrel"
+distance = 12.4
+sols = 3
+--- solution
+rover = "Kestrel"
+distance = 12.4
+sols = 3
+print(f"Rover {rover} has driven {distance} km in {sols} sols ({round(distance / sols, 2)} km per sol)")
+--- tests
+import ast
+
+@cf.test("prints the report")
+def _():
+    cf.output("Rover Kestrel has driven 12.4 km in 3 sols (4.13 km per sol)", cf.run())
+
+@cf.test("uses an f-string")
+def _():
+    cf.require(any(isinstance(n, ast.JoinedStr) for n in ast.walk(cf.tree())), "Use an f-string: f\"...{value}...\".")
+
+@cf.test("works for other values", hidden=True)
+def _():
+    out = cf.run_with(rover="Osprey", distance=20.0, sols=8)
+    cf.output("Rover Osprey has driven 20.0 km in 8 sols (2.5 km per sol)", out, "Output with different values")
+--- hints
+- Start the string with `f"` and put each variable in braces: `{rover}`.
+- Expressions work inside braces: `{distance / sols}`.
+- `{round(distance / sols, 2)}` gives `4.13`.
+--- why
+Python evaluates each `{...}` and converts the result to text. Calculating inside the f-string keeps the output line readable while still using the real values.
+--- mistakes
+- Forgetting the `f` prefix — then the braces are printed literally.
+- Typing the numbers into the string instead of using the variables (the hidden test changes the values).
+
+=== lesson py-06-03
+title: Length and indexing
+type: code
+difficulty: 2
+minutes: 6
+skills: strings, indexing
+--- objective
+Measure strings with `len()` and read single characters by index.
+--- explain
+`len(text)` returns the number of characters:
+
+```python
+code = "XR-42"
+print(len(code))   # 5
+```
+
+Each character has a position called an **index**. Indexes start at **0**:
+
+```
+ X   R   -   4   2
+ 0   1   2   3   4
+-5  -4  -3  -2  -1
+```
+
+`code[0]` is `"X"`. Negative indexes count from the end: `code[-1]` is `"2"`. Asking for `code[5]` raises an `IndexError` — there's no sixth character.
+--- task
+Given `serial = "QX7-2026-ALPHA"`, create these variables using `len()` and indexing (no typing the answers!):
+
+- `length` — the number of characters
+- `first` — the first character
+- `last` — the last character
+
+and print `14 Q A`.
+--- starter
+serial = "QX7-2026-ALPHA"
+--- solution
+serial = "QX7-2026-ALPHA"
+length = len(serial)
+first = serial[0]
+last = serial[-1]
+print(length, first, last)
+--- tests
+@cf.test("prints 14 Q A")
+def _():
+    cf.output("14 Q A", cf.run())
+
+@cf.test("variables are computed from serial")
+def _():
+    cf.equal(14, cf.var("length"), "length")
+    cf.equal("Q", cf.var("first"), "first")
+    cf.equal("A", cf.var("last"), "last")
+    cf.require(cf.calls("len"), "Use len(serial) for the length.")
+--- hints
+- `len(serial)` counts the characters.
+- The first character is at index `0`.
+- The last character is at index `-1` (or `len(serial) - 1`).
+--- why
+Indexing with `[0]` returns the first character because counting starts at zero; `[-1]` counts from the end. `len()` returns 14 because every character, including the hyphens, counts.
+--- mistakes
+- Using `serial[14]` for the last character — the last index is 13, so this raises `IndexError`.
+- Using `serial[1]` for the first character (that's the second one).
+
+=== lesson py-06-04
+title: Slicing
+type: code
+difficulty: 2
+minutes: 7
+skills: strings, indexing
+--- objective
+Extract parts of a string with slices.
+--- explain
+A **slice** takes a range of characters: `text[start:end]`. It includes `start` but **stops before** `end`:
+
+```python
+word = "Engineering"
+print(word[0:6])   # Engine
+print(word[6:])    # ering   (to the end)
+print(word[:3])    # Eng     (from the start)
+print(word[-4:])   # ring    (last four)
+```
+
+A third number is the **step**: `word[::2]` takes every second character, and `word[::-1]` reverses the string.
+
+Slicing never raises `IndexError` — out-of-range slices are simply cut short.
+--- task
+A log line always looks like `"2026-12-18 14:05 TEMP=21.5C"`. Using slices on `line`, create:
+
+- `date` — the first 10 characters (`2026-12-18`)
+- `time` — the characters at positions 11 to 15 (`14:05`)
+- `reading` — everything after `TEMP=` but without the final `C` (`21.5`)
+
+Then print them, separated by ` | `:
+
+```
+2026-12-18 | 14:05 | 21.5
+```
+--- starter
+line = "2026-12-18 14:05 TEMP=21.5C"
+--- solution
+line = "2026-12-18 14:05 TEMP=21.5C"
+date = line[:10]
+time = line[11:16]
+reading = line[22:-1]
+print(date, time, reading, sep=" | ")
+--- tests
+@cf.test("prints the parsed fields")
+def _():
+    cf.output("2026-12-18 | 14:05 | 21.5", cf.run())
+
+@cf.test("variables are slices of line")
+def _():
+    cf.equal("2026-12-18", cf.var("date"), "date")
+    cf.equal("14:05", cf.var("time"), "time")
+    cf.equal("21.5", cf.var("reading"), "reading")
+
+@cf.test("uses slicing", hidden=True)
+def _():
+    import ast
+    cf.require(sum(isinstance(n, ast.Slice) for n in ast.walk(cf.tree())) >= 3, "Use slices like line[:10] for each field.")
+--- hints
+- `line[:10]` is the first ten characters.
+- The time starts at index 11 and is 5 characters long, so the end index is 16.
+- `TEMP=` ends at index 21, so the reading starts at 22; use `-1` as the end to drop the `C`.
+--- why
+Slices pick out fixed-position fields. Using `-1` as the end index removes exactly the last character, whatever the length of the reading.
+--- mistakes
+- Forgetting that the end index is *excluded*: `line[11:15]` gives `14:0`.
+- Counting from 1 instead of 0.
+
+=== lesson py-06-05
+title: String methods
+type: code
+difficulty: 2
+minutes: 7
+skills: strings, methods
+--- objective
+Transform text with methods like `strip`, `upper`, `replace` and `split`.
+--- explain
+Strings come with built-in **methods** — functions you call with a dot:
+
+| Method | Does | Example → result |
+|---|---|---|
+| `.upper()` / `.lower()` | change case | `"Mars".upper()` → `"MARS"` |
+| `.strip()` | remove spaces at both ends | `"  hi  ".strip()` → `"hi"` |
+| `.replace(a, b)` | replace text | `"a-b".replace("-", "+")` → `"a+b"` |
+| `.title()` | Capitalise Each Word | `"red dwarf".title()` → `"Red Dwarf"` |
+| `.count(s)` | count occurrences | `"banana".count("a")` → `3` |
+| `.startswith(s)` | test the start | `"MK2".startswith("MK")` → `True` |
+
+Strings are **immutable**: methods return a **new** string — the original is unchanged. So you must store the result: `name = name.strip()`.
+--- task
+User input is often messy. Clean up `raw = "   mars rover   OPPORTUNITY  "` so that `clean` holds:
+
+```
+Mars Rover Opportunity
+```
+
+(strip the outer spaces, collapse the three-space gap before OPPORTUNITY into one space, and title-case it). Print `clean`, and on a second line print how many times the letter `r` (lowercase) appears in `clean`:
+
+```
+Mars Rover Opportunity
+3
+```
+--- starter
+raw = "   mars rover   OPPORTUNITY  "
+--- solution
+raw = "   mars rover   OPPORTUNITY  "
+clean = raw.strip().replace("   ", " ").title()
+print(clean)
+print(clean.count("r"))
+--- tests
+@cf.test("prints the cleaned name and the count")
+def _():
+    cf.output("Mars Rover Opportunity\n3", cf.run())
+
+@cf.test("clean holds the tidy text")
+def _():
+    cf.equal("Mars Rover Opportunity", cf.var("clean"), "clean")
+
+@cf.test("uses string methods")
+def _():
+    for m in ["strip", "title", "count"]:
+        cf.require(cf.calls(m), f"Use .{m}() as part of your solution.")
+--- hints
+- Methods can be chained: `raw.strip().title()`.
+- The gap between `rover` and `OPPORTUNITY` is three spaces; `.replace("   ", " ")` turns it into one.
+- Count with `clean.count("r")` — `"R"` in `Rover` is uppercase and doesn't count.
+--- why
+Each method returns a new string, so chaining applies strip → replace → title in order. `.title()` lower-cases the rest of each word, turning `OPPORTUNITY` into `Opportunity`.
+--- mistakes
+- Calling `raw.strip()` without storing the result — strings never change in place.
+- Counting before title-casing, which gives a different answer.
+
+=== lesson py-06-06
+title: Splitting and joining
+type: code
+difficulty: 2
+minutes: 7
+skills: strings, methods
+--- objective
+Break text into pieces with `split` and combine pieces with `join`.
+--- explain
+`.split(sep)` breaks a string into a **list** of parts wherever `sep` appears:
+
+```python
+"red,green,blue".split(",")   # ['red', 'green', 'blue']
+"one two  three".split()      # ['one', 'two', 'three']  (any whitespace)
+```
+
+`sep.join(parts)` does the opposite — it glues a list of strings together with `sep` between them:
+
+```python
+" > ".join(["boot", "load", "run"])   # 'boot > load > run'
+```
+
+(You'll study lists properly in a later chapter; here you only need to pass them between `split` and `join`.)
+--- task
+A sensor sends readings as `"temp;humidity;pressure"`. Convert `fields = "temp;humidity;pressure"` into the uppercase, arrow-separated header:
+
+```
+TEMP -> HUMIDITY -> PRESSURE
+```
+
+Use `split` and `join` (and `upper`). Store the result in `header` and print it.
+--- starter
+fields = "temp;humidity;pressure"
+--- solution
+fields = "temp;humidity;pressure"
+parts = fields.upper().split(";")
+header = " -> ".join(parts)
+print(header)
+--- tests
+@cf.test("prints the header")
+def _():
+    cf.output("TEMP -> HUMIDITY -> PRESSURE", cf.run())
+
+@cf.test("uses split and join")
+def _():
+    cf.require(cf.calls("split") and cf.calls("join"), "Use .split(\";\") and \" -> \".join(...).")
+    cf.equal("TEMP -> HUMIDITY -> PRESSURE", cf.var("header"), "header")
+--- hints
+- `fields.split(";")` gives a list of three words.
+- `" -> ".join(list_of_words)` puts ` -> ` between them.
+- Upper-case either the whole string first or the joined result.
+--- why
+`split` turns the semicolon-separated text into separate pieces; `join` re-assembles them with a different separator. Together they convert between text formats — a pattern you'll use constantly.
+--- mistakes
+- Writing `parts.join(" -> ")` — `join` is called on the **separator**, not the list.
+- Using `.replace(";", " -> ")` — it works here, but the task is practising split/join.
+
+=== lesson py-06-07
+title: Formatting numbers
+type: code
+difficulty: 3
+minutes: 8
+skills: formatting, strings
+--- objective
+Control decimal places, width and alignment with format specifiers.
+--- explain
+Inside an f-string, a colon introduces a **format specifier**:
+
+| Spec | Meaning | `f"{3.14159:...}"` |
+|---|---|---|
+| `.2f` | 2 decimal places | `3.14` |
+| `8.2f` | width 8, 2 decimals (right-aligned) | `    3.14` |
+| `<8` / `>8` / `^8` | left / right / centre in 8 characters | |
+| `,` | thousands separator | `f"{1234567:,}"` → `1,234,567` |
+| `%` | percentage | `f"{0.875:.1%}"` → `87.5%` |
+
+These are perfect for tables where columns must line up.
+--- example
+```python
+print(f"{'Item':<10}{'Qty':>5}")
+print(f"{'bolts':<10}{120:>5}")
+```
+Output:
+```
+Item        Qty
+bolts       120
+```
+--- task
+Print a two-row parts table. The name column is **10 characters wide, left-aligned**; the price column is **8 characters wide, right-aligned with 2 decimals**:
+
+```
+servo        12.50
+battery     149.00
+```
+
+Use the variables provided and f-string format specifiers.
+--- starter
+part1 = "servo"
+price1 = 12.5
+part2 = "battery"
+price2 = 149
+--- solution
+part1 = "servo"
+price1 = 12.5
+part2 = "battery"
+price2 = 149
+print(f"{part1:<10}{price1:>8.2f}")
+print(f"{part2:<10}{price2:>8.2f}")
+--- tests
+@cf.test("prints an aligned table")
+def _():
+    out = cf.run()
+    expected = "servo        12.50\nbattery     149.00"
+    cf.true(out.rstrip("\n") == expected, f"Your table doesn't line up exactly. Expected:\n{expected}\nGot:\n{out.rstrip()}")
+
+@cf.test("uses format specifiers")
+def _():
+    src = cf.source()
+    cf.require(":<10" in src and ".2f" in src, "Use {name:<10} and {price:>8.2f} in your f-strings.")
+--- hints
+- `{part1:<10}` pads the name with spaces to 10 characters.
+- `{price1:>8.2f}` right-aligns the price in 8 characters with 2 decimals.
+- Put the two fields side by side in one f-string per row.
+--- why
+`<10` pads names to the same width so the next column starts at the same place; `>8.2f` right-aligns numbers so the decimal points line up — exactly how financial tables are laid out.
+--- mistakes
+- Using `{price1:.2f}` alone — the numbers get the right decimals but don't align.
+- Putting a space between the two fields, which shifts the column by one.
+
+=== lesson py-06-08
+title: Chapter exam — strings
+type: exam
+minutes: 7
+skills: strings, formatting, indexing
+--- predict
+What does this print?
+```python
+word = "telescope"
+print(word[0], word[-1], word[2:5], len(word))
+```
+> Index 0 is `t`, −1 is `e`, the slice 2:5 is `les`, and there are 9 characters.
+--- predict
+What does this print?
+```python
+s = "  Data  "
+s.strip()
+print("[" + s + "]")
+```
+> `strip()` returns a new string, but the result was not stored, so `s` still has its spaces.
+--- question
+Which line causes a `TypeError`?
+[ ] `print("Total: " + str(5))`
+[x] `print("Total: " + 5)`
+[ ] `print(f"Total: {5}")`
+[ ] `print("Total:", 5)`
+> `+` can't join a string and an int. The other lines convert the number or let `print` handle it.
+--- predict
+What does this print?
+```python
+print("-".join("a b c".split()))
+print(f"{7.5:06.2f}|{'x':^5}|")
+```
+> `split()` gives `['a', 'b', 'c']`, joined with hyphens. `06.2f` pads with zeros to width 6; `^5` centres `x` in 5 characters.
+--- question
+What does `"robot"[::-1]` produce?
+[ ] `"robot"`
+[x] `"tobor"`
+[ ] An error
+> A step of −1 walks the string backwards, reversing it.

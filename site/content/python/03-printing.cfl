@@ -1,0 +1,361 @@
+chapter: py-03
+title: Printing and comments
+level: beginner
+summary: Control exactly what appears in the console — several values, separators, line endings, special characters and multi-line text.
+
+=== lesson py-03-01
+title: Printing several values
+type: code
+difficulty: 1
+minutes: 5
+skills: print
+--- objective
+Print several values with one `print` call and understand the automatic spaces.
+--- explain
+`print` can take **several values**, separated by commas. It prints them on one line with a **single space** between each:
+
+```python
+print("Speed:", 120, "km/h")
+```
+
+prints `Speed: 120 km/h`.
+
+Notice that `120` has no quotes. It is a **number**, not text. `print` can display numbers directly — it converts them to text for you. The commas separate *arguments* (the values you hand to a function); they are not printed.
+--- example
+```python
+print("Battery", 87, "%")
+print("Sensors online:", 4)
+```
+Output:
+```
+Battery 87 %
+Sensors online: 4
+```
+--- task
+Use **one** `print` call with **three** values — the text `Voltage:`, the number `12` and the text `V` — so that the program prints:
+
+```
+Voltage: 12 V
+```
+--- starter
+# Print the voltage reading with a single print() call.
+print("Voltage:")
+--- solution
+print("Voltage:", 12, "V")
+--- tests
+import ast
+
+@cf.test("prints 'Voltage: 12 V'")
+def _():
+    cf.output("Voltage: 12 V", cf.run())
+
+@cf.test("uses one print() with three values")
+def _():
+    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+    cf.require(len(calls) == 1, "Use exactly one print() call.")
+    cf.require(len(calls[0].args) == 3, "Pass three separate values to print(), separated by commas.")
+
+@cf.test("12 is written as a number", hidden=True)
+def _():
+    nums = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Constant) and n.value == 12]
+    cf.require(len(nums) == 1, "Write 12 as a number (no quotes).")
+--- hints
+- Separate the values inside the brackets with commas.
+- `print` adds the spaces for you — don't put extra spaces inside the strings.
+- `print("Voltage:", 12, "V")`
+--- why
+`print` receives three arguments and writes them in order, inserting one space between each. Because `12` is a number, Python converts it to the text `12` when printing.
+--- mistakes
+- Writing `"Voltage: "` with a trailing space: `print` already adds a space, so you'd get two.
+- Putting everything in one string. That works for display but the task asks you to practise passing several values.
+
+=== lesson py-03-02
+title: Separators and line endings
+type: code
+difficulty: 2
+minutes: 6
+skills: print
+--- objective
+Control the separator between values with `sep` and the line ending with `end`.
+--- explain
+`print` has two optional settings, called **keyword arguments**:
+
+- `sep` — what goes **between** values (default: a space `" "`).
+- `end` — what goes **after** the last value (default: a newline `"\n"`).
+
+```python
+print("2026", "12", "18", sep="-")   # 2026-12-18
+print("Loading", end="...")
+print("done")                       # Loading...done
+```
+
+Changing `end` means the next `print` continues on the **same line**.
+--- example
+```python
+print("A", "B", "C", sep="")
+print("x", end=" ")
+print("y")
+```
+Output:
+```
+ABC
+x y
+```
+--- task
+Using `sep` and `end`, write a program that prints exactly:
+
+```
+12:45:30
+Status: OK
+```
+
+Requirements:
+- The time must come from **one** `print` call with the three values `"12"`, `"45"` and `"30"` and `sep=":"`.
+- `Status: ` and `OK` must be printed by **two separate** `print` calls, using `end` so they appear on one line.
+--- starter
+# Line 1: print "12", "45", "30" separated by colons
+
+# Line 2: print "Status: " and "OK" using two print() calls
+--- solution
+print("12", "45", "30", sep=":")
+print("Status: ", end="")
+print("OK")
+--- tests
+import ast
+
+def calls():
+    return [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+
+@cf.test("prints the time and status")
+def _():
+    cf.output("12:45:30\nStatus: OK", cf.run())
+
+@cf.test("uses sep for the time")
+def _():
+    cf.require(any(k.arg == "sep" for c in calls() for k in c.keywords), "Use sep=\":\" to join the three time values.")
+
+@cf.test("uses end to stay on one line")
+def _():
+    cf.require(any(k.arg == "end" for c in calls() for k in c.keywords), "Use end=... on the first status print so the next print continues on the same line.")
+    cf.require(len(calls()) >= 3, "Use three print() calls: one for the time and two for the status line.")
+--- hints
+- `sep` and `end` go inside the brackets, after the values: `print(a, b, sep="-")`.
+- `print("Status: ", end="")` prints the text without moving to a new line.
+- The first line is `print("12", "45", "30", sep=":")`.
+--- why
+`sep=":"` replaces the default space between the three time values. `end=""` stops the first status `print` from adding a newline, so `OK` from the next call appears straight after it.
+--- mistakes
+- Writing `sep=":"` before the values — keyword arguments come after the positional values.
+- Forgetting the space after `Status:` — `end` controls only what comes *after* the value.
+
+=== lesson py-03-03
+title: Escape characters
+type: code
+difficulty: 2
+minutes: 6
+skills: print, strings
+--- objective
+Use escape sequences to print newlines, tabs and quotation marks.
+--- explain
+Some characters are hard to type inside a string. A **backslash** `\` starts an *escape sequence* — a short code for a special character:
+
+| Escape | Meaning |
+|---|---|
+| `\n` | new line |
+| `\t` | tab (jumps to the next column) |
+| `\"` | a double quote inside a `"..."` string |
+| `\\` | a single backslash |
+
+```python
+print("Line one\nLine two")
+print("She said \"hi\"")
+```
+
+You can also avoid `\"` by using the other quote type: `'She said "hi"'`.
+--- example
+```python
+print("Name:\tAda")
+print("Path: C:\\temp")
+```
+Output:
+```
+Name:	Ada
+Path: C:\temp
+```
+--- task
+With **a single** `print` call, print these two lines (the second line contains real double quotes):
+
+```
+Mission log
+Captain says "all clear"
+```
+--- starter
+print("Mission log")
+print("Captain says all clear")
+--- solution
+print("Mission log\nCaptain says \"all clear\"")
+--- tests
+import ast
+
+@cf.test("prints both lines with the quotes")
+def _():
+    cf.output('Mission log\nCaptain says "all clear"', cf.run())
+
+@cf.test("uses a single print()")
+def _():
+    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+    cf.require(len(calls) == 1, "Use one print() call and \\n for the line break.")
+--- hints
+- `\n` inside a string starts a new line.
+- To put `"` inside a `"..."` string, write `\"`, or wrap the whole string in single quotes.
+- `print("Mission log\nCaptain says \"all clear\"")`
+--- why
+`\n` becomes a line break when printed, splitting the text over two lines. `\"` puts a literal quote character into the string without ending it.
+--- mistakes
+- Using a forward slash `/n` — escape sequences use the backslash `\`.
+- Ending the string early with an unescaped `"`, which causes a SyntaxError.
+
+=== lesson py-03-04
+title: Multi-line text
+type: code
+difficulty: 2
+minutes: 5
+skills: print, strings
+--- objective
+Write text that spans several lines using triple-quoted strings.
+--- explain
+A string wrapped in **three** quotes — `"""` or `'''` — can span several lines. The line breaks you type are kept exactly:
+
+```python
+print("""Usage:
+  run     start the engine
+  stop    stop the engine""")
+```
+
+Triple-quoted strings are great for menus, banners and help text. They are also used for **docstrings** — documentation at the top of a file or function (you'll meet those in the Functions chapter).
+--- task
+Use **one** triple-quoted string to print this menu exactly (two spaces before each option):
+
+```
+MENU
+  1) Start
+  2) Settings
+  3) Quit
+```
+--- starter
+# Print the menu with one triple-quoted string.
+--- solution
+print("""MENU
+  1) Start
+  2) Settings
+  3) Quit""")
+--- tests
+import ast
+
+@cf.test("prints the menu")
+def _():
+    cf.output("MENU\n  1) Start\n  2) Settings\n  3) Quit", cf.run())
+
+@cf.test("uses one print()")
+def _():
+    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+    cf.require(len(calls) == 1, "Use a single print() with a triple-quoted string.")
+--- hints
+- Start the string with `"""` and end it with `"""`.
+- Everything between the triple quotes is printed, including line breaks and leading spaces.
+- Put the closing `"""` straight after `Quit` so there's no extra blank line.
+--- why
+A triple-quoted string keeps the text exactly as typed, so one `print` reproduces all four lines and the indentation of the options.
+--- mistakes
+- Putting the closing `"""` on its own line, which adds an extra empty line at the end. (The tests ignore trailing blank lines, but it's good to know.)
+- Indenting the text lines to match your code — those spaces become part of the string.
+
+=== lesson py-03-05
+title: Code reading — what gets printed?
+type: quiz
+minutes: 5
+skills: print, strings, comments
+--- predict
+What does this print?
+```python
+print("a", "b", "c", sep="-", end="!\n")
+print("done")
+```
+> `sep="-"` joins the values with hyphens, and `end="!\n"` adds an exclamation mark before the line break.
+--- predict
+What does this print?
+```python
+print("Tab\tTest")
+print("x", end="")
+print("y", end="")
+print()
+```
+> `\t` is a tab character. The `x` and `y` prints have `end=""`, so they stay on one line; the empty `print()` finishes the line.
+--- question
+Which line prints `It's working` correctly?
+[ ] `print('It's working')`
+[x] `print("It's working")`
+[ ] `print(It's working)`
+> Inside single quotes, the apostrophe would end the string early. Using double quotes on the outside avoids the problem (or escape it as `\'`).
+--- question
+What is a comment for?
+[ ] Making the program run faster
+[x] Explaining code to people; Python ignores it
+[ ] Hiding text from the console output while still running it
+> Comments (`# ...`) are skipped entirely by Python.
+
+=== lesson py-03-06
+title: Status panel
+type: challenge
+difficulty: 2
+minutes: 8
+skills: print, strings
+--- objective
+Combine everything from this chapter to produce formatted console output.
+--- explain
+Real programs often print **reports** and **status panels**. Getting the exact characters right — spacing, separators, line breaks — is a core skill, because other programs (and automated tests!) read that output.
+
+One new trick: multiplying a string by a number repeats it. `"=" * 5` is `"====="` — handy for dividers.
+--- task
+Print this panel **exactly**. Use at least one `sep=` and at least one `\t`:
+
+```
+=== ROVER STATUS ===
+Battery	87%
+Wheels	6/6
+Mode: auto|science|safe
+====================
+```
+
+(The gaps after `Battery` and `Wheels` are **tab characters**, and the dividers have 20 characters.)
+--- starter
+print("=== ROVER STATUS ===")
+--- solution
+print("=== ROVER STATUS ===")
+print("Battery\t87%")
+print("Wheels\t6/6")
+print("Mode: auto", "science", "safe", sep="|")
+print("=" * 20)
+--- tests
+import ast
+
+@cf.test("prints the panel exactly")
+def _():
+    cf.output("=== ROVER STATUS ===\nBattery\t87%\nWheels\t6/6\nMode: auto|science|safe\n====================", cf.run())
+
+@cf.test("uses sep= somewhere")
+def _():
+    cf.require(any(k.arg == "sep" for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) for k in n.keywords), "Use sep= at least once (for example for the modes).")
+
+@cf.test("uses a tab escape")
+def _():
+    cf.require("\\t" in cf.source(), "Use \\t for the tab gaps.")
+--- hints
+- Write one `print` per line of the panel.
+- For the Mode line, pass the modes as separate values and let `sep="|"` put the bars between them.
+- `print("Mode: auto", "science", "safe", sep="|")` — the first value already contains `Mode: `.
+--- why
+Each line is one `print`. The tabs come from `\t`; the mode line can be built by passing the three modes as separate values with `sep="|"`, so the bars appear only *between* them.
+--- mistakes
+- Typing spaces instead of a tab — they look similar but are different characters.
+- Counting the `=` characters wrong. `"=" * 20` avoids that.

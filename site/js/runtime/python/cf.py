@@ -88,6 +88,40 @@ def run(stdin="", main=None):
     return out.getvalue()
 
 
+def run_with(stdin="", **values):
+    """Runs the program with top-level assignments such as `temperature = 21` replaced by new values.
+    Lets tests try several inputs before functions and input() have been taught."""
+    import cf_runtime
+    path = os.path.join(_project, _main)
+    tree_ = ast.parse(source())
+    missing = set(values)
+    for node in tree_.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in values and name in missing:
+                node.value = ast.Constant(values[name])
+                missing.discard(name)
+    if missing:
+        raise TestFailure(f"Your program should start by setting {', '.join(sorted(missing))} (for example `{sorted(missing)[0]} = ...`) so the tests can try different values.")
+    ast.fix_missing_locations(tree_)
+    out = io.StringIO()
+    old = sys.stdout, sys.stderr, sys.stdin
+    sys.stdout = sys.stderr = out
+    sys.stdin = io.StringIO(stdin)
+    try:
+        exec(compile(tree_, path, "exec"), {"__name__": "__main__", "__file__": path, "__builtins__": builtins})
+    except SystemExit:
+        pass
+    except Exception as e:
+        err = cf_runtime.describe_error(e)
+        where = f" on line {err['line']}" if err.get("line") else ""
+        shown = ", ".join(f"{k} = {v!r}" for k, v in values.items())
+        raise TestFailure(f"With {shown}, your program crashed with {err['type']}{where}: {err['message']}", actual=out.getvalue(), error=err)
+    finally:
+        sys.stdout, sys.stderr, sys.stdin = old
+    return out.getvalue()
+
+
 def module(stdin="", fresh=False):
     """Imports the learner's main file as a module (code under `if __name__ == "__main__":` is skipped)."""
     global _module_cache

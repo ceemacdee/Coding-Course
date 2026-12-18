@@ -30,6 +30,30 @@
   {
    "file": "02-execution.cfl",
    "n": 2
+  },
+  {
+   "file": "03-printing.cfl",
+   "n": 3
+  },
+  {
+   "file": "04-variables.cfl",
+   "n": 4
+  },
+  {
+   "file": "05-arithmetic.cfl",
+   "n": 5
+  },
+  {
+   "file": "06-strings.cfl",
+   "n": 6
+  },
+  {
+   "file": "07-booleans.cfl",
+   "n": 7
+  },
+  {
+   "file": "08-conditionals.cfl",
+   "n": 8
   }
  ],
  "plan": [

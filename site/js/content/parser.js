@@ -38,6 +38,11 @@ export function defaultXp(lesson) {
   }
 }
 
+const LESSON_RX = /^=== lesson\s+\S+\s*$/;
+const SECTION_RX = /^--- ([a-z]+)\s*(?::\s*(.+))?$/;
+const isLessonLine = (l) => LESSON_RX.test(l);
+const isSectionLine = (l) => SECTION_RX.test(l);
+
 function trimBlock(lines) {
   let a = 0, b = lines.length;
   while (a < b && lines[a].trim() === '') a++;
@@ -98,7 +103,7 @@ export function parseChapter(text, ctx) {
   const chapter = { file: ctx.file, lessons: [] };
   let i = 0;
   const header = [];
-  while (i < lines.length && !lines[i].startsWith('=== ')) header.push(lines[i++]);
+  while (i < lines.length && !isLessonLine(lines[i])) header.push(lines[i++]);
   parseHeader(header, chapter);
   chapter.id = chapter.chapter;
   delete chapter.chapter;
@@ -109,7 +114,7 @@ export function parseChapter(text, ctx) {
     const lesson = { id: m[1], chapter: chapter.id, course: ctx.course, lang: ctx.lang, line: i + 1 };
     i++;
     const head = [];
-    while (i < lines.length && !lines[i].startsWith('--- ') && !lines[i].startsWith('=== ')) head.push(lines[i++]);
+    while (i < lines.length && !isSectionLine(lines[i]) && !isLessonLine(lines[i])) head.push(lines[i++]);
     parseHeader(head, lesson);
     lesson.type = lesson.type || 'code';
     lesson.difficulty = Number(lesson.difficulty || 1);
@@ -119,12 +124,12 @@ export function parseChapter(text, ctx) {
     lesson.starter = [];
     lesson.solution = [];
     lesson.questions = [];
-    while (i < lines.length && !lines[i].startsWith('=== ')) {
-      const sm = /^--- ([a-z]+)\s*(?::\s*(.+))?$/.exec(lines[i]);
+    while (i < lines.length && !isLessonLine(lines[i])) {
+      const sm = SECTION_RX.exec(lines[i]);
       if (!sm) throw new Error(`${ctx.file}:${i + 1}: expected a "--- section" line, got: ${lines[i]}`);
       i++;
       const body = [];
-      while (i < lines.length && !lines[i].startsWith('--- ') && !lines[i].startsWith('=== ')) body.push(lines[i++]);
+      while (i < lines.length && !isSectionLine(lines[i]) && !isLessonLine(lines[i])) body.push(lines[i++]);
       const name = sm[1];
       const arg = sm[2];
       const content = trimBlock(body);

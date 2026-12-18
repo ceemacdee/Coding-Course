@@ -1,0 +1,440 @@
+chapter: py-04
+title: Variables and data types
+level: beginner
+summary: Store values in named variables, learn Python's core types — int, float, str, bool and None — and inspect them with type().
+
+=== lesson py-04-01
+title: Storing values in variables
+type: code
+difficulty: 1
+minutes: 5
+skills: variables
+--- objective
+Create variables with `=` and use them in later statements.
+--- explain
+A **variable** is a name that refers to a value. You create one with an **assignment**:
+
+```python
+robot_name = "Atlas"
+battery = 92
+```
+
+Read `=` as "**is set to**", not "equals". Python evaluates the right-hand side, then attaches the name on the left to that value.
+
+After that, you can use the name anywhere you would use the value:
+
+```python
+print(robot_name, "battery:", battery)
+```
+
+Variables let you write a value **once** and reuse it — and change it in one place.
+--- example
+```python
+planet = "Mars"
+distance = 225
+print(planet, "is", distance, "million km away")
+```
+Output:
+```
+Mars is 225 million km away
+```
+--- task
+Create two variables:
+
+- `station` holding the text `Orbital-7`
+- `crew` holding the number `6`
+
+Then print them using the variables (not the literal values), so the output is:
+
+```
+Station: Orbital-7
+Crew: 6
+```
+--- starter
+# Create the variables here
+
+print("Station:", "Orbital-7")
+print("Crew:", 6)
+--- solution
+station = "Orbital-7"
+crew = 6
+
+print("Station:", station)
+print("Crew:", crew)
+--- tests
+import ast
+
+@cf.test("prints the station report")
+def _():
+    cf.output("Station: Orbital-7\nCrew: 6", cf.run())
+
+@cf.test("station variable holds 'Orbital-7'")
+def _():
+    cf.equal("Orbital-7", cf.var("station"), "station")
+
+@cf.test("crew variable holds the number 6")
+def _():
+    cf.equal(6, cf.var("crew"), "crew")
+
+@cf.test("prints the variables, not literal values")
+def _():
+    names = {n.id for n in ast.walk(cf.tree()) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    cf.require({"station", "crew"} <= names, "Use the variables station and crew inside your print() calls.")
+--- hints
+- An assignment looks like `name = value`.
+- Text needs quotes (`"Orbital-7"`); the number 6 does not.
+- Replace the literal values in the prints with the variable names: `print("Station:", station)`.
+--- why
+`station` and `crew` are attached to their values once. The `print` calls look the names up when they run, so changing the variable at the top would change the report everywhere it's used.
+--- mistakes
+- Writing `"station"` (with quotes) in the print — that prints the word *station*, not the variable's value.
+- Writing `6` as `"6"` — the test expects a number, not text.
+
+=== lesson py-04-02
+title: Naming rules and conventions
+type: debug
+difficulty: 1
+minutes: 5
+skills: variables, syntax-errors
+--- objective
+Follow Python's rules and conventions for variable names.
+--- explain
+Variable names must follow these **rules**:
+
+- They may contain letters, digits and underscores `_`.
+- They **cannot start with a digit**: `2nd_place` is invalid.
+- They **cannot contain spaces or hyphens**: `max speed` and `max-speed` are invalid.
+- They cannot be a **keyword** such as `if`, `for`, `class` or `True`.
+- They are **case-sensitive**: `Speed` and `speed` are different variables.
+
+And the **convention** (style everyone follows) is `snake_case`: lowercase words joined by underscores, like `max_speed`.
+--- task
+This program won't run because of three badly named variables. Rename them to valid snake_case names **`top_speed`**, **`second_gear`** and **`engine_class`** (and update where they're used) so it prints:
+
+```
+240 120 V8
+```
+--- starter
+top speed = 240
+2nd_gear = 120
+class = "V8"
+print(top speed, 2nd_gear, class)
+--- solution
+top_speed = 240
+second_gear = 120
+engine_class = "V8"
+print(top_speed, second_gear, engine_class)
+--- tests
+@cf.test("prints 240 120 V8")
+def _():
+    cf.output("240 120 V8", cf.run())
+
+@cf.test("uses the requested names")
+def _():
+    for name, value in [("top_speed", 240), ("second_gear", 120), ("engine_class", "V8")]:
+        cf.equal(value, cf.var(name), name)
+--- hints
+- Spaces aren't allowed in names; use underscores instead.
+- Names can't start with a digit, and `class` is a reserved keyword.
+- Use `top_speed`, `second_gear` and `engine_class`, and change the `print` line to match.
+--- why
+`top speed` contains a space, `2nd_gear` starts with a digit and `class` is a keyword — all three break Python's naming rules. The snake_case replacements are valid and descriptive.
+--- mistakes
+- Renaming the variable on the first line but not where it's used in `print`.
+- Using `Class` with a capital C — that's legal but confusing; prefer descriptive snake_case names.
+
+=== lesson py-04-03
+title: Changing a variable's value
+type: code
+difficulty: 1
+minutes: 5
+skills: variables, sequence
+--- objective
+Reassign variables and predict their value at each point in a program.
+--- explain
+A variable can be **reassigned** at any time. The name then refers to the new value; the old value is forgotten:
+
+```python
+level = 1
+print(level)   # 1
+level = 2
+print(level)   # 2
+```
+
+The right-hand side can even use the variable's **current** value:
+
+```python
+score = 10
+score = score + 5   # take the current 10, add 5, store 15
+```
+
+This is how programs keep track of things that change — scores, positions, counters.
+--- task
+A drone starts at altitude `0`. Write a program that:
+
+1. Creates `altitude = 0` and prints `Altitude: 0`
+2. Increases `altitude` by `50` **using its current value** and prints `Altitude: 50`
+3. Increases it by `25` again the same way and prints `Altitude: 75`
+--- starter
+altitude = 0
+print("Altitude:", altitude)
+--- solution
+altitude = 0
+print("Altitude:", altitude)
+altitude = altitude + 50
+print("Altitude:", altitude)
+altitude = altitude + 25
+print("Altitude:", altitude)
+--- tests
+import ast
+
+@cf.test("prints the three altitudes")
+def _():
+    cf.output("Altitude: 0\nAltitude: 50\nAltitude: 75", cf.run())
+
+@cf.test("updates altitude using its current value")
+def _():
+    updates = [n for n in ast.walk(cf.tree())
+               if (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "altitude" for t in n.targets)
+                   and any(isinstance(x, ast.Name) and x.id == "altitude" for x in ast.walk(n.value)))
+               or (isinstance(n, ast.AugAssign) and getattr(n.target, "id", "") == "altitude")]
+    cf.require(len(updates) >= 2, "Update altitude from its current value twice, e.g. altitude = altitude + 50.")
+
+@cf.test("final altitude is 75")
+def _():
+    cf.equal(75, cf.var("altitude"), "altitude at the end")
+--- hints
+- Repeat the pattern: update the variable, then print it.
+- `altitude = altitude + 50` reads the current value, adds 50 and stores the result.
+- After the second update the value is 75, so the last print shows `Altitude: 75`.
+--- why
+Each update evaluates the right side using the value stored *at that moment*, then rebinds the name. The prints happen between updates, so they show the value at each stage.
+--- mistakes
+- Writing `altitude = 50` and `altitude = 75` directly — it prints the right text but doesn't practise updating from the current value.
+- Printing before updating, which shifts every value by one step.
+
+=== lesson py-04-04
+title: The four basic types
+type: code
+difficulty: 1
+minutes: 6
+skills: data-types, variables
+--- objective
+Recognise `int`, `float`, `str` and `bool`, and check types with `type()`.
+--- explain
+Every value has a **type**, which decides what you can do with it:
+
+| Type | Meaning | Examples |
+|---|---|---|
+| `int` | whole number | `0`, `42`, `-7` |
+| `float` | number with a decimal point | `3.14`, `-0.5`, `2.0` |
+| `str` | text (a string) | `"hello"`, `'42'` |
+| `bool` | true or false | `True`, `False` |
+
+`type(value)` tells you a value's type:
+
+```python
+print(type(42))      # <class 'int'>
+print(type("42"))    # <class 'str'>
+```
+
+`42` and `"42"` look similar but are different types: one is a number you can do maths with, the other is text.
+--- task
+Create four variables with exactly these names and types:
+
+- `wheels` — the int `4`
+- `weight_kg` — the float `1.5`
+- `model` — the str `"Rover"`
+- `is_active` — the bool `True`
+
+Then print the type of each, one per line, using `type()`. The output must be:
+
+```
+<class 'int'>
+<class 'float'>
+<class 'str'>
+<class 'bool'>
+```
+--- starter
+wheels = 4
+
+print(type(wheels))
+--- solution
+wheels = 4
+weight_kg = 1.5
+model = "Rover"
+is_active = True
+
+print(type(wheels))
+print(type(weight_kg))
+print(type(model))
+print(type(is_active))
+--- tests
+@cf.test("prints the four types")
+def _():
+    cf.output("<class 'int'>\n<class 'float'>\n<class 'str'>\n<class 'bool'>", cf.run())
+
+@cf.test("variables have the right values and types")
+def _():
+    cf.equal(4, cf.var("wheels"), "wheels")
+    cf.equal(1.5, cf.var("weight_kg"), "weight_kg")
+    cf.equal("Rover", cf.var("model"), "model")
+    cf.equal(True, cf.var("is_active"), "is_active")
+--- hints
+- Floats need a decimal point; strings need quotes; booleans are `True` or `False` with a capital letter.
+- Add one `print(type(...))` per variable, in the order listed.
+- `is_active = True` — no quotes, capital T.
+--- why
+Python decides the type from how a value is written: digits only → `int`, digits with a point → `float`, quotes → `str`, `True`/`False` → `bool`. `type()` reports that decision.
+--- mistakes
+- Writing `true` in lowercase — Python's booleans are `True` and `False`.
+- Writing `"True"` with quotes — that's a string, not a bool.
+
+=== lesson py-04-05
+title: None and dynamic typing
+type: quiz
+minutes: 5
+skills: data-types, variables
+--- explain
+Python is **dynamically typed**: a variable doesn't have a fixed type — the *value* does. The same name can refer to an `int` now and a `str` later (although doing that on purpose is usually confusing).
+
+There is also a special value **`None`**, meaning "no value yet" or "nothing here". Its type is `NoneType`. It's commonly used as a placeholder:
+
+```python
+target = None      # not chosen yet
+target = "Mars"    # chosen later
+```
+--- predict
+What does this print?
+```python
+x = 10
+x = "ten"
+print(x, type(x))
+```
+> The second assignment replaces the int with a string. Variables follow their latest value.
+--- predict
+What does this print?
+```python
+a = 5
+b = a
+a = 7
+print(a, b)
+```
+> `b = a` copies the *value* 5 into `b` at that moment. Changing `a` afterwards doesn't affect `b`.
+--- question
+What is `None` used for?
+[ ] It is the same as the number 0
+[x] It represents "no value" — a placeholder for something not set yet
+[ ] It is an error message
+> `None` is its own value with its own type. It is not 0, not `False` and not an empty string, though all of these are "falsy" (you'll learn that soon).
+--- question
+Which of these is a `float`?
+[ ] `"3.5"`
+[x] `3.0`
+[ ] `3`
+> A decimal point makes it a float, even if the fractional part is zero. `"3.5"` is a string.
+
+=== lesson py-04-06
+title: Swap two values
+type: challenge
+difficulty: 2
+minutes: 6
+skills: variables
+--- objective
+Use a temporary variable (or tuple assignment) to swap two values.
+--- explain
+Swapping two variables is a classic puzzle. This doesn't work:
+
+```python
+a = b   # a's old value is lost!
+b = a
+```
+
+The traditional fix is a **temporary variable** that holds one value while you move the other. Python also allows a shortcut, `a, b = b, a`, which you'll learn more about in the Tuples chapter.
+--- task
+Two sensors were wired the wrong way round. Swap the values of `left` and `right` so that the program prints:
+
+```
+left: 48
+right: 12
+```
+
+Don't change the first two lines or the prints — add your swap in between.
+--- starter
+left = 12
+right = 48
+
+# swap here
+
+print("left:", left)
+print("right:", right)
+--- solution
+left = 12
+right = 48
+
+temp = left
+left = right
+right = temp
+
+print("left:", left)
+print("right:", right)
+--- tests
+import ast
+
+@cf.test("values are swapped")
+def _():
+    cf.output("left: 48\nright: 12", cf.run())
+
+@cf.test("swaps the variables rather than retyping numbers", hidden=True)
+def _():
+    consts = [n.value for n in ast.walk(cf.tree()) if isinstance(n, ast.Constant) and isinstance(n.value, int)]
+    cf.require(consts.count(12) == 1 and consts.count(48) == 1, "Swap the variables — don't assign 12 or 48 again.")
+--- hints
+- If you write `left = right` first, the original value of `left` is lost.
+- Save `left` in a third variable before overwriting it.
+- `temp = left`, then `left = right`, then `right = temp`.
+--- why
+`temp` keeps a copy of the original `left`. After `left` takes `right`'s value, `right` gets the saved copy from `temp`. (The one-liner `left, right = right, left` does the same thing.)
+--- mistakes
+- Assigning the numbers directly (`left = 48`) — it prints correctly but doesn't solve the general problem.
+- Forgetting that assignment order matters: each line uses the values as they are at that moment.
+
+=== lesson py-04-07
+title: Chapter exam — variables and types
+type: exam
+minutes: 6
+skills: variables, data-types
+--- question
+Which is a valid Python variable name?
+[ ] `3d_model`
+[ ] `max-speed`
+[x] `max_speed_2`
+[ ] `for`
+> Names may contain digits but can't start with one, can't contain `-`, and can't be keywords such as `for`.
+--- predict
+What does this print?
+```python
+count = 3
+count = count + 4
+print(count)
+```
+> The right side uses the current value 3, adds 4, and stores 7.
+--- question
+What is the type of `"False"`?
+[ ] bool
+[x] str
+[ ] NoneType
+> The quotes make it a string containing the letters F-a-l-s-e.
+--- predict
+What does this print?
+```python
+speed = 2.5
+print(type(speed))
+```
+> A number with a decimal point is a `float`.
+--- question
+After running `a = 1`, `b = a`, `a = 2`, what is `b`?
+[x] 1
+[ ] 2
+[ ] It causes an error
+> `b` received the value 1 when `b = a` ran. Reassigning `a` later doesn't change `b`.

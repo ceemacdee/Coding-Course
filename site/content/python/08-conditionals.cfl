@@ -1,0 +1,507 @@
+chapter: py-08
+title: Conditional statements
+level: beginner
+summary: Make programs choose what to do with if, elif and else, nest decisions, and write compact conditional expressions.
+
+=== lesson py-08-01
+title: if statements
+type: code
+difficulty: 1
+minutes: 6
+skills: conditionals, booleans
+--- objective
+Run code only when a condition is true, using `if` and indentation.
+--- explain
+An `if` statement runs a **block** of code only when its condition is truthy:
+
+```python
+fuel = 8
+if fuel < 10:
+    print("Warning: low fuel")
+    print("Return to base")
+print("Status check complete")
+```
+
+The rules:
+
+- The `if` line ends with a **colon** `:`.
+- The block underneath is **indented** (4 spaces is standard). Indentation is how Python knows which lines belong to the `if`.
+- The first line that is *not* indented is back outside the `if` and always runs.
+--- task
+Given `pressure` (set at the top), print `ALERT: pressure high` **only if** pressure is greater than 120. Then always print `Check done`.
+
+For `pressure = 135` the output is:
+
+```
+ALERT: pressure high
+Check done
+```
+--- starter
+pressure = 135
+--- solution
+pressure = 135
+if pressure > 120:
+    print("ALERT: pressure high")
+print("Check done")
+--- tests
+@cf.test("high pressure triggers the alert")
+def _():
+    cf.output("ALERT: pressure high\nCheck done", cf.run())
+
+@cf.test("normal pressure: no alert")
+def _():
+    cf.output("Check done", cf.run_with(pressure=100))
+
+@cf.test("exactly 120 is not high", hidden=True)
+def _():
+    cf.output("Check done", cf.run_with(pressure=120))
+
+@cf.test("uses an if statement")
+def _():
+    import ast
+    cf.require(cf.uses(ast.If), "Use an if statement.")
+--- hints
+- Start with `if pressure > 120:` — don't forget the colon.
+- Indent the alert `print` by 4 spaces so it belongs to the `if`.
+- `print("Check done")` is not indented, so it always runs.
+--- why
+The indented `print` only runs when `pressure > 120` is True. The final `print` is outside the block, so it runs either way.
+--- mistakes
+- Forgetting the colon → `SyntaxError: expected ':'`.
+- Indenting `print("Check done")` too, so it only appears when the alert fires.
+
+=== lesson py-08-02
+title: else — the other path
+type: code
+difficulty: 1
+minutes: 5
+skills: conditionals
+--- objective
+Choose between two blocks with `if`/`else`.
+--- explain
+`else` gives an `if` a second path that runs when the condition is **false**:
+
+```python
+if door_open:
+    print("Door open")
+else:
+    print("Door closed")
+```
+
+Exactly one of the two blocks runs — never both, never neither. `else` has no condition of its own and also ends with a colon.
+--- task
+A number-checking program has `n` set at the top. Print `even` if `n` is even, otherwise print `odd`.
+
+(Hint from the arithmetic chapter: a number is even when `n % 2 == 0`.)
+--- starter
+n = 14
+--- solution
+n = 14
+if n % 2 == 0:
+    print("even")
+else:
+    print("odd")
+--- tests
+@cf.test("14 is even")
+def _():
+    cf.output("even", cf.run())
+
+@cf.test("7 is odd")
+def _():
+    cf.output("odd", cf.run_with(n=7))
+
+@cf.test("0 and negatives", hidden=True)
+def _():
+    cf.output("even", cf.run_with(n=0), "With n=0")
+    cf.output("odd", cf.run_with(n=-3), "With n=-3")
+
+@cf.test("uses else")
+def _():
+    import ast
+    cf.require(any(isinstance(n, ast.If) and n.orelse for n in ast.walk(cf.tree())), "Use if ... else.")
+--- hints
+- The remainder of `n` divided by 2 tells you whether it's even.
+- `if n % 2 == 0:` then an indented print, then `else:` with another indented print.
+- `else:` lines up with `if`, not with the prints.
+--- why
+`n % 2 == 0` is True for even numbers (including 0 and negative even numbers), so the first block runs; for every other integer the `else` block runs.
+--- mistakes
+- Writing `else n % 2 == 1:` — `else` never takes a condition (that's what `elif` is for).
+- Indenting `else:` to the same level as the print.
+
+=== lesson py-08-03
+title: elif — many choices
+type: code
+difficulty: 2
+minutes: 7
+skills: conditionals
+--- objective
+Handle several mutually exclusive cases with `elif`.
+--- explain
+`elif` ("else if") adds more conditions. Python checks them **top to bottom** and runs the **first** block whose condition is true, then skips the rest:
+
+```python
+if speed > 100:
+    print("too fast")
+elif speed > 60:
+    print("cruising")
+elif speed > 0:
+    print("slow")
+else:
+    print("stopped")
+```
+
+Because order matters, put the most specific (or highest) checks first. For `speed = 120`, only "too fast" prints — even though `speed > 60` is also true.
+--- task
+Classify a battery `charge` percentage (0–100):
+
+| charge | print |
+|---|---|
+| 80 or more | `FULL` |
+| 40 to 79 | `GOOD` |
+| 15 to 39 | `LOW` |
+| below 15 | `CRITICAL` |
+--- starter
+charge = 55
+--- solution
+charge = 55
+if charge >= 80:
+    print("FULL")
+elif charge >= 40:
+    print("GOOD")
+elif charge >= 15:
+    print("LOW")
+else:
+    print("CRITICAL")
+--- tests
+@cf.test("55 is GOOD")
+def _():
+    cf.output("GOOD", cf.run())
+
+@cf.test("90 is FULL, 20 is LOW, 5 is CRITICAL")
+def _():
+    for value, label in [(90, "FULL"), (20, "LOW"), (5, "CRITICAL")]:
+        cf.output(label, cf.run_with(charge=value), f"With charge={value}")
+
+@cf.test("boundaries are correct", hidden=True)
+def _():
+    for value, label in [(80, "FULL"), (79, "GOOD"), (40, "GOOD"), (39, "LOW"), (15, "LOW"), (14, "CRITICAL"), (0, "CRITICAL"), (100, "FULL")]:
+        cf.output(label, cf.run_with(charge=value), f"With charge={value}")
+--- hints
+- Check the highest band first: `if charge >= 80:`.
+- Each `elif` only runs when the earlier checks failed, so `elif charge >= 40:` already means "40 to 79".
+- The final `else:` catches everything below 15.
+--- why
+Ordering the checks from highest to lowest means each `elif` only needs a lower bound — the upper bound is implied by the previous checks failing. Exactly one label prints.
+--- mistakes
+- Using separate `if` statements instead of `elif` — a charge of 90 would print FULL, GOOD *and* LOW.
+- Checking `charge >= 15` first, which catches almost everything.
+
+=== lesson py-08-04
+title: Nested decisions
+type: code
+difficulty: 2
+minutes: 7
+skills: conditionals, booleans
+--- objective
+Put `if` statements inside other `if` blocks, and know when `and` is cleaner.
+--- explain
+An `if` block can contain another `if` — a **nested** decision. Each level is indented further:
+
+```python
+if logged_in:
+    if is_admin:
+        print("Admin panel")
+    else:
+        print("Dashboard")
+else:
+    print("Please log in")
+```
+
+Nesting is natural when the inner question only makes sense once the outer one is answered. If you only need "both conditions true", `and` is often flatter and easier to read.
+--- task
+A door controller has `has_badge` (bool) and `clearance` (int 1–5). Print:
+
+- `ACCESS DENIED: no badge` if there's no badge
+- otherwise, `ACCESS GRANTED: lab` if clearance is 3 or more
+- otherwise `ACCESS GRANTED: lobby`
+--- starter
+has_badge = True
+clearance = 4
+--- solution
+has_badge = True
+clearance = 4
+if not has_badge:
+    print("ACCESS DENIED: no badge")
+else:
+    if clearance >= 3:
+        print("ACCESS GRANTED: lab")
+    else:
+        print("ACCESS GRANTED: lobby")
+--- tests
+@cf.test("badge + clearance 4 → lab")
+def _():
+    cf.output("ACCESS GRANTED: lab", cf.run())
+
+@cf.test("badge + clearance 1 → lobby")
+def _():
+    cf.output("ACCESS GRANTED: lobby", cf.run_with(has_badge=True, clearance=1))
+
+@cf.test("no badge is always denied")
+def _():
+    for c in (1, 5):
+        cf.output("ACCESS DENIED: no badge", cf.run_with(has_badge=False, clearance=c), f"With no badge and clearance={c}")
+
+@cf.test("clearance 3 is enough", hidden=True)
+def _():
+    cf.output("ACCESS GRANTED: lab", cf.run_with(has_badge=True, clearance=3))
+--- hints
+- Check the badge first; only then does clearance matter.
+- Inside the `else` of the badge check, put a second `if`/`else` for clearance.
+- `if not has_badge:` reads naturally as "if there's no badge".
+--- why
+The outer decision filters out visitors without a badge. Only badge-holders reach the inner decision, which picks the area by clearance level.
+--- mistakes
+- Checking clearance first — someone with no badge but clearance 5 would be let in.
+- Inconsistent indentation inside the nested block (Python raises `IndentationError`).
+
+=== lesson py-08-05
+title: Conditional expressions
+type: code
+difficulty: 2
+minutes: 5
+skills: conditionals
+--- objective
+Choose between two values in a single expression.
+--- explain
+When an `if`/`else` only exists to pick a **value**, Python offers a one-line **conditional expression**:
+
+```python
+label = "night" if hour >= 20 else "day"
+```
+
+Read it as: "label is *night* **if** hour ≥ 20, **else** *day*". It's an expression, so it can sit inside an assignment, a print, or an f-string. Use it for simple choices; use a full `if` statement for anything with several steps.
+--- task
+Set `status` with a single conditional expression: `"ONLINE"` when `ping_ms` is below 200, otherwise `"LAGGING"`. Then print:
+
+```
+Server: ONLINE (85 ms)
+```
+
+(for `ping_ms = 85`).
+--- starter
+ping_ms = 85
+--- solution
+ping_ms = 85
+status = "ONLINE" if ping_ms < 200 else "LAGGING"
+print(f"Server: {status} ({ping_ms} ms)")
+--- tests
+import ast
+
+@cf.test("85 ms → ONLINE")
+def _():
+    cf.output("Server: ONLINE (85 ms)", cf.run())
+
+@cf.test("450 ms → LAGGING")
+def _():
+    cf.output("Server: LAGGING (450 ms)", cf.run_with(ping_ms=450))
+
+@cf.test("uses a conditional expression")
+def _():
+    cf.require(cf.uses(ast.IfExp), "Use the form: value_if_true if condition else value_if_false.")
+--- hints
+- The pattern is `a if condition else b`.
+- `status = "ONLINE" if ping_ms < 200 else "LAGGING"`
+- Print with an f-string that includes both `status` and `ping_ms`.
+--- why
+The conditional expression evaluates the condition and returns one of the two values, which is stored in `status` — no multi-line `if` needed.
+--- mistakes
+- Putting the condition first like other languages (`ping_ms < 200 ? ...`) — Python's order is value, if, condition, else, value.
+- Forgetting the `else` part — it's required in an expression.
+
+=== lesson py-08-06
+title: Fix the thermostat
+type: debug
+difficulty: 2
+minutes: 7
+skills: conditionals, debugging
+--- objective
+Find logic errors in a chain of conditions.
+--- explain
+A **logic error** doesn't crash the program — it just gives the wrong answer. They're often caused by conditions in the wrong order, the wrong comparison, or `=` vs `==`.
+
+To debug, pick a few test values (especially **boundaries** like exactly 18 or 24) and trace which branch runs for each.
+--- task
+The thermostat should print:
+
+- `HEAT` when `temp` is below 18
+- `COOL` when `temp` is above 24
+- `IDLE` otherwise (18 to 24 inclusive)
+
+The code has two bugs. Fix them.
+--- starter
+temp = 30
+if temp < 18:
+    print("HEAT")
+elif temp > 18:
+    print("IDLE")
+elif temp > 24:
+    print("COOL")
+else:
+    print("IDLE")
+--- solution
+temp = 30
+if temp < 18:
+    print("HEAT")
+elif temp > 24:
+    print("COOL")
+else:
+    print("IDLE")
+--- tests
+@cf.test("30 → COOL")
+def _():
+    cf.output("COOL", cf.run())
+
+@cf.test("10 → HEAT, 20 → IDLE")
+def _():
+    cf.output("HEAT", cf.run_with(temp=10), "With temp=10")
+    cf.output("IDLE", cf.run_with(temp=20), "With temp=20")
+
+@cf.test("boundaries 18 and 24 → IDLE", hidden=True)
+def _():
+    for t in (18, 24):
+        cf.output("IDLE", cf.run_with(temp=t), f"With temp={t}")
+    cf.output("COOL", cf.run_with(temp=25), "With temp=25")
+    cf.output("HEAT", cf.run_with(temp=17), "With temp=17")
+--- hints
+- Trace `temp = 30`: which condition is True first?
+- `elif temp > 18` catches every warm temperature before the COOL check is reached.
+- Remove the bad `elif` (or make the order and comparisons match the spec): HEAT, then COOL, then IDLE.
+--- why
+The original second branch (`temp > 18` → IDLE) was checked before the COOL branch, so 30 printed IDLE. With HEAT and COOL checked first, everything in between correctly falls through to `else`.
+--- mistakes
+- Fixing only the example value (30) without checking boundaries like 18 and 24.
+- Adding more `elif`s rather than simplifying.
+
+=== lesson py-08-07
+title: Grade calculator
+type: challenge
+difficulty: 3
+minutes: 10
+skills: conditionals, booleans
+--- objective
+Combine conditions, validation and formatted output.
+--- explain
+Real programs must handle **invalid data**. Before deciding a grade, check the input is even sensible — this is called **validation**, and it usually comes first.
+--- task
+Given `score` (an int), print one line:
+
+- `Invalid score` if the score is below 0 or above 100
+- otherwise `Score 87: B` style output, using these grades:
+
+| score | grade |
+|---|---|
+| 90–100 | A |
+| 80–89 | B |
+| 70–79 | C |
+| 60–69 | D |
+| below 60 | F |
+
+Additionally, add ` (distinction)` to the end of the line for a score of **exactly 100**: `Score 100: A (distinction)`.
+--- starter
+score = 87
+--- solution
+score = 87
+if score < 0 or score > 100:
+    print("Invalid score")
+else:
+    if score >= 90:
+        grade = "A"
+    elif score >= 80:
+        grade = "B"
+    elif score >= 70:
+        grade = "C"
+    elif score >= 60:
+        grade = "D"
+    else:
+        grade = "F"
+    extra = " (distinction)" if score == 100 else ""
+    print(f"Score {score}: {grade}{extra}")
+--- tests
+@cf.test("87 → B")
+def _():
+    cf.output("Score 87: B", cf.run())
+
+@cf.test("other grades")
+def _():
+    for s, g in [(95, "A"), (72, "C"), (60, "D"), (12, "F")]:
+        cf.output(f"Score {s}: {g}", cf.run_with(score=s), f"With score={s}")
+
+@cf.test("invalid scores are rejected")
+def _():
+    for s in (-1, 101, 250):
+        cf.output("Invalid score", cf.run_with(score=s), f"With score={s}")
+
+@cf.test("100 earns a distinction", hidden=True)
+def _():
+    cf.output("Score 100: A (distinction)", cf.run_with(score=100))
+    cf.output("Score 0: F", cf.run_with(score=0), "With score=0")
+    cf.output("Score 90: A", cf.run_with(score=90), "With score=90")
+--- hints
+- Validate first: `if score < 0 or score > 100:`.
+- In the `else` branch, use an `if`/`elif` chain to set a `grade` variable.
+- Build the extra text with a conditional expression, then print once with an f-string.
+--- why
+Separating validation from grading keeps each part simple. Storing the grade in a variable means there's only one `print`, so the format can't drift between branches.
+--- mistakes
+- Using `and` in the validation (`score < 0 and score > 100` can never be True).
+- Forgetting that 100 is valid — it's the distinction case, not invalid.
+
+=== lesson py-08-08
+title: Chapter exam — conditionals
+type: exam
+minutes: 6
+skills: conditionals
+--- predict
+What does this print?
+```python
+x = 15
+if x > 10:
+    print("big")
+if x > 5:
+    print("medium")
+else:
+    print("small")
+```
+> These are two separate `if` statements, so both checks run: `big` and `medium` both print.
+--- predict
+What does this print?
+```python
+x = 15
+if x > 10:
+    print("big")
+elif x > 5:
+    print("medium")
+else:
+    print("small")
+```
+> With `elif`, only the first matching branch runs.
+--- question
+What marks the block of code that belongs to an `if`?
+[ ] Curly braces `{ }`
+[x] Indentation after a line ending in `:`
+[ ] The keyword `end`
+> Python uses indentation to define blocks.
+--- predict
+What does this print?
+```python
+age = 16
+print("adult" if age >= 18 else "minor")
+```
+> 16 ≥ 18 is False, so the expression evaluates to `"minor"`.
+--- question
+Which condition correctly checks that `level` is NOT between 1 and 5 inclusive?
+[ ] `level < 1 and level > 5`
+[x] `level < 1 or level > 5`
+[ ] `1 <= level <= 5`
+> A value outside the range is either below 1 **or** above 5 — it can't be both.
