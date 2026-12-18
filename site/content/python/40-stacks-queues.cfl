@@ -1,0 +1,175 @@
+chapter: py-40
+title: Stacks and queues
+level: advanced
+summary: LIFO stacks and FIFO queues — implementations, balanced brackets, expression evaluation and a simulated task queue.
+
+=== lesson py-40-01
+title: Balanced brackets with a stack
+type: code
+difficulty: 3
+minutes: 8
+skills: stacks, strings
+--- objective
+Use a stack (last in, first out) to match nested structures.
+--- explain
+A **stack** is LIFO — the last item pushed is the first popped. Python lists make good stacks: `append` pushes, `pop()` pops, both O(1).
+
+Stacks naturally match **nesting**: every opening bracket is pushed; each closing bracket must match the most recent unmatched opener — the top of the stack. Compilers, JSON parsers and HTML validators all do this.
+--- task
+Write `check_brackets(text)` returning `None` if `()`, `[]` and `{}` are balanced and correctly nested, otherwise the **index** of the first problem: a closing bracket that doesn't match, or (if openers are left over) the index of the first unclosed opener. Other characters are ignored.
+
+```python
+check_brackets("f(a[1]) {x}")   # None
+check_brackets("(a]")            # 2
+check_brackets("{[()")           # 0
+```
+--- starter
+def check_brackets(text):
+    return None if text.count("(") == text.count(")") else 0
+--- solution
+PAIRS = {")": "(", "]": "[", "}": "{"}
+
+
+def check_brackets(text):
+    stack = []
+    for i, ch in enumerate(text):
+        if ch in "([{":
+            stack.append((ch, i))
+        elif ch in PAIRS:
+            if not stack or stack[-1][0] != PAIRS[ch]:
+                return i
+            stack.pop()
+    return stack[0][1] if stack else None
+--- tests
+@cf.test("balanced and unbalanced")
+def _():
+    for text, expected in [("f(a[1]) {x}", None), ("(a]", 2), ("{[()", 0), ("", None), (")", 0), ("([)]", 2), ("a{b(c)d}e)", 9)]:
+        cf.equal(expected, cf.call("check_brackets", text), f"check_brackets({text!r})")
+--- hints
+- Push `(opener, index)` for each opening bracket.
+- For a closer, the stack must be non-empty and its top must be the matching opener; otherwise return the closer's index.
+- At the end, leftover openers mean the first one (bottom of the stack) is unclosed.
+--- why
+The stack always holds the currently open brackets in nesting order, so the top is exactly the one the next closer must match.
+--- mistakes
+- Only counting brackets, which accepts `([)]`.
+- Returning the index of the last unclosed opener instead of the first.
+
+=== lesson py-40-02
+title: Evaluating postfix expressions
+type: code
+difficulty: 3
+minutes: 9
+skills: stacks, algorithms
+--- objective
+Evaluate Reverse Polish Notation (postfix) with a stack.
+--- explain
+In **postfix notation** operators come after operands: `3 4 + 2 *` means `(3 + 4) * 2`. No brackets or precedence rules are needed, and evaluation is a simple stack algorithm:
+
+- number → push
+- operator → pop the right operand, pop the left operand, push the result
+
+Calculators (and the bytecode Python runs!) work on this principle.
+--- task
+Write `eval_rpn(expression)` for space-separated tokens supporting `+ - * /` (true division) and numbers (ints or decimals, possibly negative). Raise `ValueError` for malformed expressions (not enough operands, or leftover values).
+--- starter
+def eval_rpn(expression):
+    return eval(expression)
+--- solution
+def eval_rpn(expression):
+    stack = []
+    ops = {
+        "+": lambda a, b: a + b,
+        "-": lambda a, b: a - b,
+        "*": lambda a, b: a * b,
+        "/": lambda a, b: a / b,
+    }
+    for token in expression.split():
+        if token in ops:
+            if len(stack) < 2:
+                raise ValueError("not enough operands")
+            right = stack.pop()
+            left = stack.pop()
+            stack.append(ops[token](left, right))
+        else:
+            stack.append(float(token))
+    if len(stack) != 1:
+        raise ValueError("malformed expression")
+    return stack[0]
+--- tests
+@cf.test("evaluates")
+def _():
+    cf.near(14, cf.call("eval_rpn", "3 4 + 2 *"))
+    cf.near(-2.5, cf.call("eval_rpn", "5 -2 /"), what="5 -2 /")
+    cf.near(5, cf.call("eval_rpn", "15 7 1 1 + - / 3 * 2 1 1 + + -"), what="long expression")
+
+@cf.test("malformed expressions raise ValueError")
+def _():
+    f = cf.fn("eval_rpn")
+    cf.raises(ValueError, f, "1 +")
+    cf.raises(ValueError, f, "1 2")
+--- hints
+- Keep a list as the stack; `float(token)` for numbers.
+- For an operator, pop the **right** operand first, then the left.
+- At the end exactly one value must remain.
+--- why
+Each operator consumes the two most recent values and produces one, so a well-formed expression always leaves exactly one result.
+--- mistakes
+- Popping in the wrong order, which breaks `-` and `/`.
+- Using `eval` — unsafe on untrusted input, and it doesn't understand postfix anyway.
+
+=== lesson py-40-03
+title: A fair print queue
+type: code
+difficulty: 3
+minutes: 9
+skills: queues, classes
+--- objective
+Implement a FIFO queue and simulate round-robin processing.
+--- explain
+A **queue** is FIFO — first in, first out. Use `collections.deque` (`append` / `popleft`), not `list.pop(0)` which is O(n).
+
+**Round-robin scheduling** gives each job a fixed time slice: process a job for up to `slice` units; if it isn't finished, it goes to the back of the queue. Operating systems schedule processes this way so no job hogs the CPU.
+--- task
+Write `round_robin(jobs, time_slice)` where `jobs` is a list of `(name, units_needed)`. Return the list of job names in the order they **finish**.
+
+```python
+round_robin([("A", 3), ("B", 5), ("C", 1)], 2)   # ["C", "A", "B"]
+```
+--- starter
+def round_robin(jobs, time_slice):
+    return [name for name, units in jobs]
+--- solution
+from collections import deque
+
+
+def round_robin(jobs, time_slice):
+    queue = deque(jobs)
+    finished = []
+    while queue:
+        name, remaining = queue.popleft()
+        remaining -= time_slice
+        if remaining <= 0:
+            finished.append(name)
+        else:
+            queue.append((name, remaining))
+    return finished
+--- tests
+@cf.test("example")
+def _():
+    cf.equal(["C", "A", "B"], cf.call("round_robin", [("A", 3), ("B", 5), ("C", 1)], 2))
+
+@cf.test("other cases", hidden=True)
+def _():
+    cf.equal(["x", "y"], cf.call("round_robin", [("x", 1), ("y", 1)], 5))
+    cf.equal([], cf.call("round_robin", [], 3))
+    cf.equal(["b", "a"], cf.call("round_robin", [("a", 4), ("b", 1)], 1))
+--- hints
+- Put the jobs in a `deque`.
+- Repeatedly `popleft()`, subtract the slice, and either finish the job or `append` it back.
+- Loop until the queue is empty.
+--- why
+The deque models the waiting line exactly; unfinished jobs rejoin at the back, which gives every job a fair turn.
+--- mistakes
+- Using `list.pop(0)` — correct but O(n) per removal.
+- Treating a job that needs exactly one slice as unfinished (`< 0` instead of `<= 0`).

@@ -174,6 +174,22 @@
   {
    "file": "38-searching-sorting.cfl",
    "n": 38
+  },
+  {
+   "file": "39-linked-lists.cfl",
+   "n": 39
+  },
+  {
+   "file": "40-stacks-queues.cfl",
+   "n": 40
+  },
+  {
+   "file": "41-trees-graphs.cfl",
+   "n": 41
+  },
+  {
+   "file": "42-dynamic-programming.cfl",
+   "n": 42
   }
  ],
  "plan": [
@@ -531,6 +547,19 @@
    "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
    "lessons": [
     "py-17-06"
+   ]
+  },
+  {
+   "id": "py-pathfinding",
+   "title": "Pathfinding visualizer",
+   "kind": "guided",
+   "tags": [
+    "robotics",
+    "graphs"
+   ],
+   "description": "Plan a robot's shortest route across a grid map with obstacles using breadth-first search, and draw it.",
+   "lessons": [
+    "py-41-03"
    ]
   }
  ]

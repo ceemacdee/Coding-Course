@@ -1,0 +1,376 @@
+chapter: py-41
+title: Trees and graphs
+level: advanced
+summary: Binary search trees, tree traversals, graphs as adjacency lists, breadth- and depth-first search, and grid pathfinding for robots.
+
+=== lesson py-41-01
+title: Binary search trees
+type: code
+difficulty: 4
+minutes: 11
+skills: trees, recursion
+--- objective
+Insert into and search a binary search tree, and traverse it in order.
+--- explain
+A **binary search tree (BST)** is a tree where every node has up to two children and:
+
+- everything in the **left** subtree is **smaller** than the node,
+- everything in the **right** subtree is **larger**.
+
+Searching follows one path from the root, so a balanced BST finds values in O(log n). An **in-order traversal** (left subtree, node, right subtree) visits the values in sorted order.
+
+```python
+class TreeNode:
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
+```
+--- task
+Write `class BST` with `insert(value)` (ignore duplicates), `contains(value)`, `in_order()` (sorted list of values), and `height()` (number of levels; empty tree = 0). Use recursion or loops as you prefer.
+--- starter
+class TreeNode:
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
+
+
+class BST:
+    def __init__(self):
+        self.root = None
+--- solution
+class TreeNode:
+    def __init__(self, value):
+        self.value = value
+        self.left = None
+        self.right = None
+
+
+class BST:
+    def __init__(self):
+        self.root = None
+
+    def insert(self, value):
+        if self.root is None:
+            self.root = TreeNode(value)
+            return
+        node = self.root
+        while True:
+            if value == node.value:
+                return
+            if value < node.value:
+                if node.left is None:
+                    node.left = TreeNode(value)
+                    return
+                node = node.left
+            else:
+                if node.right is None:
+                    node.right = TreeNode(value)
+                    return
+                node = node.right
+
+    def contains(self, value):
+        node = self.root
+        while node is not None:
+            if value == node.value:
+                return True
+            node = node.left if value < node.value else node.right
+        return False
+
+    def in_order(self):
+        result = []
+
+        def walk(node):
+            if node is not None:
+                walk(node.left)
+                result.append(node.value)
+                walk(node.right)
+
+        walk(self.root)
+        return result
+
+    def height(self):
+        def h(node):
+            if node is None:
+                return 0
+            return 1 + max(h(node.left), h(node.right))
+
+        return h(self.root)
+--- tests
+@cf.test("insert, contains and in-order")
+def _():
+    t = cf.guard(cf.cls("BST"))
+    for v in [50, 30, 70, 20, 40, 60, 80, 30]:
+        cf.guard(t.insert, v)
+    cf.equal([20, 30, 40, 50, 60, 70, 80], cf.guard(t.in_order), "in_order()")
+    cf.equal(True, cf.guard(t.contains, 60), "contains(60)")
+    cf.equal(False, cf.guard(t.contains, 65), "contains(65)")
+
+@cf.test("height")
+def _():
+    t = cf.guard(cf.cls("BST"))
+    cf.equal(0, cf.guard(t.height), "empty tree")
+    for v in [50, 30, 70, 20]:
+        cf.guard(t.insert, v)
+    cf.equal(3, cf.guard(t.height), "height")
+    s = cf.guard(cf.cls("BST"))
+    for v in [1, 2, 3, 4]:
+        cf.guard(s.insert, v)
+    cf.equal(4, cf.guard(s.height), "sorted inserts make a tall, unbalanced tree")
+--- hints
+- Insert: walk left or right from the root until you find an empty spot.
+- In-order traversal: recurse left, record the value, recurse right.
+- Height of an empty subtree is 0; otherwise 1 + the larger child height.
+--- why
+The ordering rule means each comparison discards a whole subtree. The last test shows why balance matters: inserting sorted data produces a "tree" that's really a linked list, with O(n) searches.
+--- mistakes
+- Inserting duplicates on one side, breaking the strict ordering.
+- Returning `None` from recursive helpers instead of building the list.
+
+=== lesson py-41-02
+title: Graphs and breadth-first search
+type: code
+difficulty: 4
+minutes: 11
+skills: graphs, queues, algorithms
+--- objective
+Represent a graph as an adjacency list and find shortest paths with BFS.
+--- explain
+A **graph** is a set of nodes connected by edges — road networks, social networks, circuit connections. An **adjacency list** maps each node to its neighbours:
+
+```python
+graph = {"A": ["B", "C"], "B": ["D"], "C": ["D"], "D": []}
+```
+
+**Breadth-first search (BFS)** explores nodes in order of distance using a queue. In an unweighted graph, the first time BFS reaches a node is along a **shortest path**. Remember each node's *parent* to rebuild the path.
+--- task
+Write `shortest_path(graph, start, goal)` returning the list of nodes on a shortest path (including both ends), or `None` if `goal` is unreachable. Explore neighbours in the order they appear.
+--- starter
+def shortest_path(graph, start, goal):
+    return [start, goal]
+--- solution
+from collections import deque
+
+
+def shortest_path(graph, start, goal):
+    if start == goal:
+        return [start]
+    parent = {start: None}
+    queue = deque([start])
+    while queue:
+        node = queue.popleft()
+        for nxt in graph.get(node, []):
+            if nxt in parent:
+                continue
+            parent[nxt] = node
+            if nxt == goal:
+                path = [goal]
+                while parent[path[-1]] is not None:
+                    path.append(parent[path[-1]])
+                return path[::-1]
+            queue.append(nxt)
+    return None
+--- tests
+G = {"A": ["B", "C"], "B": ["D", "E"], "C": ["F"], "D": [], "E": ["F"], "F": ["G"], "G": [], "X": ["A"]}
+
+@cf.test("shortest paths")
+def _():
+    cf.equal(["A", "C", "F", "G"], cf.call("shortest_path", G, "A", "G"))
+    cf.equal(["A", "B", "E"], cf.call("shortest_path", G, "A", "E"))
+    cf.equal(["A"], cf.call("shortest_path", G, "A", "A"), "start == goal")
+
+@cf.test("unreachable", hidden=True)
+def _():
+    cf.equal(None, cf.call("shortest_path", G, "G", "A"))
+    cf.equal(None, cf.call("shortest_path", {"A": ["B"], "B": ["A"]}, "A", "Z"), "missing node with a cycle")
+--- hints
+- Use a `deque` as the queue and a `parent` dict that also serves as the "visited" set.
+- When you discover the goal, follow `parent` links back to the start and reverse.
+- Use `graph.get(node, [])` for nodes with no entry.
+--- why
+BFS processes nodes in increasing distance, so the first discovery of the goal comes along a shortest path. The parent dictionary records how each node was reached.
+--- mistakes
+- Using a stack (that's depth-first search — not shortest paths).
+- Forgetting to mark nodes visited, causing infinite loops on cycles.
+
+=== lesson py-41-03
+title: Pathfinding visualizer
+type: project
+difficulty: 4
+minutes: 15
+skills: graphs, algorithms, robotics
+project: py-pathfinding
+--- objective
+Find a robot's shortest route across a grid map with obstacles and draw it.
+--- explain
+Grids are graphs too: each open cell connects to its up/down/left/right neighbours. Warehouse robots, game characters and Mars rovers plan routes this way. (Production systems often use **A\***, which adds a heuristic to BFS to explore fewer cells; on an unweighted grid, BFS already finds the shortest route.)
+
+The map uses `#` for walls, `.` for open floor, `S` for the start and `G` for the goal.
+--- task
+Write `plan_route(grid)` taking a list of strings and returning a **new** list of strings with the shortest path marked by `*` (not overwriting `S` and `G`), or `None` if there's no route. Move only up, down, left and right; explore neighbours in the order up, down, left, right.
+
+```
+S.#.....     S*#.....
+.##.###.     *##.###.
+...#...G  →  ***#***G   (one possible shortest route)
+.#...#..     .#***#..
+```
+--- starter
+def plan_route(grid):
+    return grid
+--- solution
+from collections import deque
+
+
+def plan_route(grid):
+    rows, cols = len(grid), len(grid[0])
+    start = goal = None
+    for r, line in enumerate(grid):
+        for c, ch in enumerate(line):
+            if ch == "S":
+                start = (r, c)
+            elif ch == "G":
+                goal = (r, c)
+    parent = {start: None}
+    queue = deque([start])
+    while queue:
+        cell = queue.popleft()
+        if cell == goal:
+            break
+        r, c = cell
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] != "#" and (nr, nc) not in parent:
+                parent[(nr, nc)] = cell
+                queue.append((nr, nc))
+    if goal not in parent:
+        return None
+    rows_out = [list(line) for line in grid]
+    cell = parent[goal]
+    while cell != start:
+        rows_out[cell[0]][cell[1]] = "*"
+        cell = parent[cell]
+    return ["".join(row) for row in rows_out]
+--- tests
+from collections import deque
+
+def shortest_len(grid):
+    rows, cols = len(grid), len(grid[0])
+    s = next((r, c) for r in range(rows) for c in range(cols) if grid[r][c] == "S")
+    dist = {s: 0}
+    q = deque([s])
+    while q:
+        r, c = q.popleft()
+        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            n = (r + dr, c + dc)
+            if 0 <= n[0] < rows and 0 <= n[1] < cols and grid[n[0]][n[1]] != "#" and n not in dist:
+                dist[n] = dist[(r, c)] + 1
+                q.append(n)
+    g = next((r, c) for r in range(rows) for c in range(cols) if grid[r][c] == "G")
+    return dist.get(g)
+
+def check_route(grid, out):
+    cf.true(out is not None, "A route exists but plan_route returned None.")
+    cf.equal(len(grid), len(out), "number of rows")
+    stars = [(r, c) for r, line in enumerate(out) for c, ch in enumerate(line) if ch == "*"]
+    for r, line in enumerate(grid):
+        for c, ch in enumerate(line):
+            if ch in "#SG":
+                cf.equal(ch, out[r][c], f"cell ({r}, {c}) must be unchanged")
+    cf.equal(shortest_len(grid) - 1, len(stars), "number of * cells (the route must be a shortest one)")
+    cells = set(stars) | {(r, c) for r, l in enumerate(out) for c, ch in enumerate(l) if ch in "SG"}
+    s = next(p for p in cells if out[p[0]][p[1]] == "S")
+    seen, q = {s}, [s]
+    while q:
+        r, c = q.pop()
+        for n in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+            if n in cells and n not in seen:
+                seen.add(n)
+                q.append(n)
+    cf.true(len(seen) == len(cells), "The * cells must form one connected route from S to G.")
+
+MAP = ["S.#.....", ".##.###.", "...#...G", ".#...#.."]
+
+@cf.test("plans a shortest connected route")
+def _():
+    check_route(MAP, cf.call("plan_route", MAP))
+
+@cf.test("no route")
+def _():
+    cf.equal(None, cf.call("plan_route", ["S#G"]))
+
+@cf.test("open field and original unchanged", hidden=True)
+def _():
+    grid = ["S....", ".....", "....G"]
+    copy = list(grid)
+    check_route(grid, cf.call("plan_route", grid))
+    cf.equal(copy, grid, "the input grid")
+--- hints
+- Find `S` and `G`, then run BFS over cells, recording each cell's parent.
+- Neighbours: within bounds and not `#`.
+- Walk back from the goal's parent to the start, marking each cell with `*` in a copied grid.
+--- why
+Treating cells as graph nodes makes this exactly the BFS shortest-path problem; copying the rows as lists of characters lets you mark the route without touching the input.
+--- mistakes
+- Modifying strings in place (they're immutable) — convert rows to lists first.
+- Marking `S` or `G` with `*`.
+
+=== lesson py-41-04
+title: Depth-first search and connectivity
+type: code
+difficulty: 3
+minutes: 9
+skills: graphs, recursion
+--- objective
+Use DFS to find connected components.
+--- explain
+**Depth-first search (DFS)** goes as deep as possible before backtracking — naturally written with recursion or an explicit stack. It's ideal for questions like "which nodes can reach each other?" (connected components), cycle detection and topological sorting.
+--- task
+In an electrical network, `wires` is a list of `(a, b)` connections between terminal names (undirected). Write `components(terminals, wires)` returning a list of connected groups, each a **sorted** list, with the groups sorted by their first element.
+--- starter
+def components(terminals, wires):
+    return [sorted(terminals)]
+--- solution
+def components(terminals, wires):
+    graph = {t: [] for t in terminals}
+    for a, b in wires:
+        graph[a].append(b)
+        graph[b].append(a)
+    seen = set()
+    groups = []
+    for t in terminals:
+        if t in seen:
+            continue
+        stack = [t]
+        seen.add(t)
+        group = []
+        while stack:
+            node = stack.pop()
+            group.append(node)
+            for n in graph[node]:
+                if n not in seen:
+                    seen.add(n)
+                    stack.append(n)
+        groups.append(sorted(group))
+    return sorted(groups)
+--- tests
+@cf.test("finds networks")
+def _():
+    terms = ["A", "B", "C", "D", "E", "F"]
+    wires = [("A", "B"), ("C", "D"), ("B", "E")]
+    cf.equal([["A", "B", "E"], ["C", "D"], ["F"]], cf.call("components", terms, wires))
+
+@cf.test("cycles and single network", hidden=True)
+def _():
+    cf.equal([["P", "Q", "R"]], cf.call("components", ["R", "Q", "P"], [("P", "Q"), ("Q", "R"), ("R", "P")]))
+    cf.equal([], cf.call("components", [], []))
+--- hints
+- Build an undirected adjacency list (add each wire in both directions).
+- For every unvisited terminal, run DFS with a stack to collect its whole group.
+- Sort each group, then sort the list of groups.
+--- why
+Each DFS collects every terminal reachable from its starting point, and the shared `seen` set guarantees every terminal lands in exactly one group.
+--- mistakes
+- Adding edges in only one direction.
+- Marking nodes visited when popped instead of when pushed (duplicates can enter the stack).

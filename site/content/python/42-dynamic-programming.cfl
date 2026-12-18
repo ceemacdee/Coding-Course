@@ -1,0 +1,183 @@
+chapter: py-42
+title: Dynamic programming
+level: advanced
+summary: Solve optimisation problems by combining answers to overlapping subproblems — memoisation vs tabulation, coin change, knapsack and edit distance.
+
+=== lesson py-42-01
+title: Tabulation — coin change
+type: code
+difficulty: 4
+minutes: 11
+skills: dynamic-programming, algorithms
+--- objective
+Build a DP table bottom-up to find an optimal answer.
+--- explain
+**Dynamic programming (DP)** applies when a problem has:
+
+1. **optimal substructure** — the best answer is built from best answers to smaller problems, and
+2. **overlapping subproblems** — the same smaller problems recur.
+
+You met **memoisation** (top-down, cache recursive results) in the recursion chapter. **Tabulation** is bottom-up: fill a table from the smallest subproblem upwards.
+
+Coin change: the fewest coins to make amount `a` is `1 + min(best[a - coin])` over all coins. Greedy fails for coins `[1, 3, 4]` and amount 6; DP gets 2 (3 + 3).
+--- task
+Write `min_coins(coins, amount)` returning the minimum number of coins needed (unlimited supply of each), or `-1` if impossible. Use a table `best[0..amount]`.
+--- starter
+def min_coins(coins, amount):
+    count = 0
+    for coin in sorted(coins, reverse=True):
+        while amount >= coin:
+            amount -= coin
+            count += 1
+    return count if amount == 0 else -1
+--- solution
+def min_coins(coins, amount):
+    INF = float("inf")
+    best = [0] + [INF] * amount
+    for a in range(1, amount + 1):
+        for coin in coins:
+            if coin <= a and best[a - coin] + 1 < best[a]:
+                best[a] = best[a - coin] + 1
+    return best[amount] if best[amount] != INF else -1
+--- tests
+@cf.test("beats greedy")
+def _():
+    cf.equal(2, cf.call("min_coins", [1, 3, 4], 6), "coins [1, 3, 4], amount 6")
+
+@cf.test("other cases")
+def _():
+    cf.equal(3, cf.call("min_coins", [1, 2, 5], 11))
+    cf.equal(-1, cf.call("min_coins", [2], 3), "impossible")
+    cf.equal(0, cf.call("min_coins", [7], 0), "amount 0")
+
+@cf.test("larger amount", hidden=True)
+def _():
+    cf.equal(26, cf.call("min_coins", [1, 5, 10, 25, 50], 999))
+--- hints
+- `best[0] = 0`; every other entry starts at infinity.
+- For each amount from 1 upwards, try every coin: `best[a] = min(best[a], best[a - coin] + 1)`.
+- If `best[amount]` is still infinity, return -1.
+--- why
+When computing `best[a]`, all smaller amounts are already optimal, so trying each coin as the last one finds the optimum. It's O(amount × coins).
+--- mistakes
+- Greedy choice (the starter), which is wrong for many coin systems.
+- Off-by-one table size (you need `amount + 1` entries).
+
+=== lesson py-42-02
+title: 0/1 knapsack — choosing cargo
+type: code
+difficulty: 4
+minutes: 12
+skills: dynamic-programming, algorithms
+--- objective
+Choose the most valuable set of items under a weight limit.
+--- explain
+A delivery drone can carry at most `capacity` kg. Each item has a weight and a value and can be taken **once**. Which items maximise the value?
+
+Trying every subset is O(2ⁿ). DP is O(n × capacity): process items one at a time and keep `best[w]` = the best value achievable with weight limit `w`. Iterate `w` **downwards** so each item is used at most once.
+--- task
+Write `best_cargo(items, capacity)` where `items` is a list of `(name, weight, value)` with integer weights. Return `(total_value, sorted_names)` for an optimal choice.
+--- starter
+def best_cargo(items, capacity):
+    chosen, weight, value = [], 0, 0
+    for name, w, v in sorted(items, key=lambda i: -i[2]):
+        if weight + w <= capacity:
+            chosen.append(name)
+            weight += w
+            value += v
+    return value, sorted(chosen)
+--- solution
+def best_cargo(items, capacity):
+    best = [(0, ())] * (capacity + 1)
+    for name, weight, value in items:
+        for w in range(capacity, weight - 1, -1):
+            candidate_value = best[w - weight][0] + value
+            if candidate_value > best[w][0]:
+                best[w] = (candidate_value, best[w - weight][1] + (name,))
+    total, names = best[capacity]
+    return total, sorted(names)
+--- tests
+@cf.test("optimal choice beats greedy")
+def _():
+    items = [("camera", 5, 60), ("battery", 4, 50), ("sensor", 3, 40), ("toolkit", 2, 30)]
+    cf.equal((120, ["battery", "sensor", "toolkit"]), cf.call("best_cargo", items, 9))
+
+@cf.test("edge cases", hidden=True)
+def _():
+    cf.equal((0, []), cf.call("best_cargo", [("heavy", 50, 1000)], 10), "nothing fits")
+    cf.equal((0, []), cf.call("best_cargo", [], 10), "no items")
+    cf.equal((7, ["a", "b"]), cf.call("best_cargo", [("a", 1, 3), ("b", 2, 4), ("c", 3, 6)], 3))
+--- hints
+- Keep `best[w]` as a pair `(value, names_tuple)` for every capacity `w`.
+- For each item, loop `w` from `capacity` **down** to the item's weight.
+- Take the item if `best[w - weight] + value` beats `best[w]`.
+--- why
+Going downwards means `best[w - weight]` still describes choices made *without* the current item, so no item is counted twice. Storing names alongside values reconstructs the chosen set.
+--- mistakes
+- Iterating upwards, which allows the same item repeatedly (that's the unbounded knapsack).
+- Greedy by value or value/weight ratio, which isn't optimal for the 0/1 problem.
+
+=== lesson py-42-03
+title: Edit distance
+type: code
+difficulty: 4
+minutes: 12
+skills: dynamic-programming, strings
+--- objective
+Fill a 2D DP table to compute the minimum edits between two strings.
+--- explain
+The **Levenshtein edit distance** is the minimum number of single-character insertions, deletions or substitutions turning one string into another. Spell checkers, DNA alignment and "did you mean…?" features (like CodeForge's own Forge Guide!) use it.
+
+`dp[i][j]` = distance between the first `i` characters of `a` and the first `j` characters of `b`:
+
+- `dp[i][0] = i`, `dp[0][j] = j`
+- if `a[i-1] == b[j-1]`: `dp[i][j] = dp[i-1][j-1]`
+- else `1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])` (delete, insert, substitute)
+--- task
+Write `edit_distance(a, b)` using a 2D table, and `suggest(word, dictionary)` returning the dictionary word with the smallest distance (first one on ties).
+--- starter
+def edit_distance(a, b):
+    return abs(len(a) - len(b))
+
+
+def suggest(word, dictionary):
+    return dictionary[0]
+--- solution
+def edit_distance(a, b):
+    rows, cols = len(a) + 1, len(b) + 1
+    dp = [[0] * cols for _ in range(rows)]
+    for i in range(rows):
+        dp[i][0] = i
+    for j in range(cols):
+        dp[0][j] = j
+    for i in range(1, rows):
+        for j in range(1, cols):
+            if a[i - 1] == b[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1]
+            else:
+                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+    return dp[-1][-1]
+
+
+def suggest(word, dictionary):
+    return min(dictionary, key=lambda w: edit_distance(word, w))
+--- tests
+@cf.test("edit distances")
+def _():
+    for a, b, d in [("kitten", "sitting", 3), ("flaw", "lawn", 2), ("", "abc", 3), ("same", "same", 0), ("print", "pirnt", 2)]:
+        cf.equal(d, cf.call("edit_distance", a, b), f"edit_distance({a!r}, {b!r})")
+
+@cf.test("suggestions")
+def _():
+    words = ["print", "input", "range", "return", "len"]
+    cf.equal("print", cf.call("suggest", "pritn", words))
+    cf.equal("range", cf.call("suggest", "rnage", words))
+--- hints
+- Create a `(len(a)+1) × (len(b)+1)` table; fill the first row and column with 0..n.
+- Fill row by row using the recurrence in the explanation.
+- `suggest` is `min(dictionary, key=lambda w: edit_distance(word, w))`.
+--- why
+Each cell depends only on its left, upper and upper-left neighbours, so filling the table in order computes every subproblem exactly once — O(len(a) × len(b)).
+--- mistakes
+- Building rows with `[[0] * cols] * rows`, which aliases one row many times.
+- Indexing the strings with `i`/`j` instead of `i - 1`/`j - 1`.
