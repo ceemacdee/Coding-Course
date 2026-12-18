@@ -153,7 +153,7 @@ To observe growth, time the same function on sizes n, 2n, 4n and compare **ratio
 
 (Times in the browser vary more than on a desktop, so compare ratios, not absolute numbers.)
 --- task
-Write `growth_ratio(func, n)` that builds inputs `list(range(n))` and `list(range(2 * n))`, times `func` on each with `timeit` (`number=5`), and returns the ratio `time(2n) / time(n)` rounded to 1 decimal. Then write `classify(ratio)` returning `"linear"` if the ratio is below 3, else `"quadratic"`.
+Write `growth_ratio(func, n)` that builds inputs `list(range(n))` and `list(range(2 * n))`, times `func` on each with `timeit.repeat(..., number=5, repeat=3)` taking the **best** (minimum) of the repeats — a single timing can be thrown off by other activity — and returns the ratio `time(2n) / time(n)` rounded to 1 decimal. Then write `classify(ratio)` returning `"linear"` if the ratio is below 3, else `"quadratic"`.
 --- starter
 import timeit
 
@@ -171,8 +171,8 @@ import timeit
 def growth_ratio(func, n):
     small = list(range(n))
     large = list(range(2 * n))
-    t1 = timeit.timeit(lambda: func(small), number=5)
-    t2 = timeit.timeit(lambda: func(large), number=5)
+    t1 = min(timeit.repeat(lambda: func(small), number=5, repeat=3))
+    t2 = min(timeit.repeat(lambda: func(large), number=5, repeat=3))
     return round(t2 / t1, 1)
 
 
@@ -217,7 +217,7 @@ def _():
     cf.true(r >= 3.0, f"An O(n²) function should take about 4x longer when n doubles (got ratio {r}).")
 --- hints
 - Build the two input lists first, outside the timing.
-- `timeit.timeit(lambda: func(small), number=5)` returns total seconds.
+- `min(timeit.repeat(lambda: func(small), number=5, repeat=3))` gives the best of three timings, in seconds.
 - Return `round(t2 / t1, 1)`.
 --- why
 Comparing the times for n and 2n cancels out machine speed, leaving the growth factor — about 2 for linear code and about 4 for quadratic code.

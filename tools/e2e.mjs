@@ -52,8 +52,9 @@ check('failure shows expected vs actual', !!diffShown);
 await setEditor(page, 'print("Hello, CodeForge!")\n');
 await page.click('.action-bar button:has-text("Submit")');
 await page.waitForSelector('.celebrate', { timeout: 60000 });
-const xp = await page.textContent('.celebrate .xp-gain');
-check('passing submission celebrates', true, xp);
+let xp = '', prevXp = null;
+for (let i = 0; i < 30 && xp !== prevXp; i++) { prevXp = xp; await page.waitForTimeout(200); xp = await page.textContent('.celebrate .xp-gain'); }  // wait for the count-up animation to settle
+check('passing submission celebrates and awards XP', /\+[1-9]\d* XP/.test(xp), xp);
 await page.click('.celebrate button:has-text("Stay here")');
 
 // ── Syntax error + infinite loop handling ──

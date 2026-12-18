@@ -89,7 +89,8 @@ public static class Engine
     {
         try
         {
-            var dir = Path.Combine(Path.GetTempPath(), "codeforge-work", Interlocked.Increment(ref _counter).ToString());
+            var dir = Path.Combine(Path.GetTempPath(), "codeforge-work", Environment.ProcessId + "-" + Interlocked.Increment(ref _counter));
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);   // never reuse files from an earlier run
             Directory.CreateDirectory(dir);
             Directory.SetCurrentDirectory(dir);
         }

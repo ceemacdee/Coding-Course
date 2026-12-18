@@ -58,10 +58,9 @@ function runPython(jobs) {
 function runCsharp(jobs) {
   const proj = path.join(root, 'tools', 'csharp-validator');
   const dll = path.join(proj, 'bin', 'Release', 'net10.0', 'CsharpValidator.dll');
-  if (!fs.existsSync(dll)) {
-    const b = spawnSync('dotnet', ['build', proj, '-c', 'Release', '-nologo', '-v', 'q'], { stdio: 'inherit' });
-    if (b.status !== 0) throw new Error('C# validator build failed');
-  }
+  // Always build (incremental, fast when nothing changed) so edits to the shared Engine.cs are never stale.
+  const b = spawnSync('dotnet', ['build', proj, '-c', 'Release', '-nologo', '-v', 'q'], { stdio: 'inherit' });
+  if (b.status !== 0 || !fs.existsSync(dll)) throw new Error('C# validator build failed');
   const results = {};
   const BATCH = 40;
   for (let i = 0; i < jobs.length; i += BATCH) {
