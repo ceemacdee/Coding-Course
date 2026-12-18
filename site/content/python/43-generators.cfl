@@ -1,0 +1,284 @@
+chapter: py-43
+title: Iterators and generators
+level: advanced
+summary: The iterator protocol, writing generators with yield, lazy pipelines that process unlimited data, and generator expressions.
+
+=== lesson py-43-01
+title: The iterator protocol
+type: code
+difficulty: 3
+minutes: 9
+skills: iterators, classes
+--- objective
+Make your own objects work in `for` loops.
+--- explain
+A `for` loop works with any **iterable**. Under the hood:
+
+1. `iter(obj)` calls `obj.__iter__()` and returns an **iterator**.
+2. The loop repeatedly calls `next(iterator)` (`__next__`).
+3. When there are no more items, `__next__` raises `StopIteration` and the loop ends.
+
+```python
+class Countdown:
+    def __init__(self, start):
+        self.current = start
+    def __iter__(self):
+        return self
+    def __next__(self):
+        if self.current <= 0:
+            raise StopIteration
+        self.current -= 1
+        return self.current + 1
+```
+--- task
+Write a class `Range2(start, stop, step=1)` that behaves like a simplified `range` for **positive** steps: iterating yields `start, start+step, …` while `< stop`. Each call to `iter()` must start a **fresh** iteration (so the object can be looped over twice) — return a separate iterator object or use a generator in `__iter__`.
+--- starter
+class Range2:
+    def __init__(self, start, stop, step=1):
+        self.current = start
+        self.stop = stop
+        self.step = step
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.current >= self.stop:
+            raise StopIteration
+        value = self.current
+        self.current += self.step
+        return value
+--- solution
+class Range2:
+    def __init__(self, start, stop, step=1):
+        self.start = start
+        self.stop = stop
+        self.step = step
+
+    def __iter__(self):
+        value = self.start
+        while value < self.stop:
+            yield value
+            value += self.step
+--- tests
+@cf.test("iterates like range")
+def _():
+    R = cf.cls("Range2")
+    cf.equal([2, 5, 8], list(cf.guard(R, 2, 10, 3)))
+    cf.equal([0, 1, 2], list(cf.guard(R, 0, 3)), "default step")
+
+@cf.test("can be iterated more than once")
+def _():
+    r = cf.guard(cf.cls("Range2"), 1, 4)
+    cf.equal([1, 2, 3], list(r), "first loop")
+    cf.equal([1, 2, 3], list(r), "second loop")
+
+@cf.test("empty range", hidden=True)
+def _():
+    cf.equal([], list(cf.guard(cf.cls("Range2"), 5, 5)))
+--- hints
+- The starter is its own iterator, so it's "used up" after one loop.
+- Store `start` and create the iteration state inside `__iter__`.
+- The easiest way: make `__iter__` a generator with `yield` (next lesson explains why that works).
+--- why
+Returning a fresh iterator from each `__iter__` call keeps the *iterable* (the range description) separate from the *iteration state*, exactly like the built-in `range`.
+--- mistakes
+- Storing the current position on the iterable itself, so a second loop yields nothing.
+- Forgetting to raise `StopIteration` in a manual `__next__`, causing an infinite loop.
+
+=== lesson py-43-02
+title: Generators and yield
+type: code
+difficulty: 3
+minutes: 9
+skills: generators, functions
+--- objective
+Write generator functions that produce values lazily.
+--- explain
+A function containing `yield` is a **generator function**. Calling it doesn't run the body — it returns a generator. Each `next()` runs until the next `yield`, hands out a value, and **pauses**, keeping all local variables:
+
+```python
+def fibonacci():
+    a, b = 0, 1
+    while True:          # infinite — fine, values are made on demand
+        yield a
+        a, b = b, a + b
+
+from itertools import islice
+list(islice(fibonacci(), 8))   # [0, 1, 1, 2, 3, 5, 8, 13]
+```
+
+Generators use almost no memory however many values they produce, so they can model endless streams like sensor feeds.
+--- task
+Write generator functions:
+
+- `sensor_stream(readings)` — yields each reading from the list, but **skips** `None` values and stops completely at the first negative reading (a sensor fault).
+- `running_max(values)` — yields the maximum seen so far after each value.
+--- starter
+def sensor_stream(readings):
+    return [r for r in readings if r is not None]
+
+
+def running_max(values):
+    return values
+--- solution
+def sensor_stream(readings):
+    for r in readings:
+        if r is None:
+            continue
+        if r < 0:
+            return
+        yield r
+
+
+def running_max(values):
+    best = None
+    for v in values:
+        if best is None or v > best:
+            best = v
+        yield best
+--- tests
+import types
+
+@cf.test("sensor_stream")
+def _():
+    g = cf.call("sensor_stream", [3, None, 5, -1, 7])
+    cf.true(isinstance(g, types.GeneratorType), "sensor_stream should be a generator function (use yield).")
+    cf.equal([3, 5], list(g))
+
+@cf.test("running_max")
+def _():
+    g = cf.call("running_max", [2, 1, 4, 3, 9])
+    cf.true(isinstance(g, types.GeneratorType), "running_max should use yield.")
+    cf.equal([2, 2, 4, 4, 9], list(g))
+
+@cf.test("works on infinite input", hidden=True)
+def _():
+    from itertools import count, islice
+    cf.equal([0, 1, 2], list(islice(cf.call("running_max", count()), 3)), "running_max on an endless stream")
+--- hints
+- Use `yield value` instead of building and returning a list.
+- In `sensor_stream`, `continue` past `None`, and `return` (which ends a generator) on a negative reading.
+- In `running_max`, keep the best value so far and yield it every iteration.
+--- why
+Because generators produce values one at a time, `running_max` works even on an infinite stream — something a list-returning function could never do.
+--- mistakes
+- Returning a list (eager) instead of yielding (lazy).
+- Using `break` and then `yield` after the loop accidentally.
+
+=== lesson py-43-03
+title: Lazy data pipelines
+type: code
+difficulty: 4
+minutes: 11
+skills: generators, files
+--- objective
+Chain generators into a memory-efficient processing pipeline.
+--- explain
+Generators compose like Unix pipes. Each stage pulls items from the previous one only when needed:
+
+```python
+def read_lines(path):
+    with open(path) as f:
+        for line in f:
+            yield line.rstrip("\n")
+
+def parse(lines):
+    for line in lines:
+        yield float(line)
+
+total = sum(parse(read_lines("data.txt")))   # one line in memory at a time
+```
+
+**Generator expressions** are the lazy cousin of list comprehensions: `(x * x for x in values)` (round brackets).
+--- task
+A log file has lines like `2026-12-18T14:05:00 R7 TEMP 41.5`. Write three generator stages and a function that connects them:
+
+- `read_lines(path)` — yields stripped, non-empty lines
+- `parse(lines)` — yields `(robot, metric, value)` tuples, skipping malformed lines
+- `only(records, metric)` — yields records for one metric
+
+and `average_metric(path, metric)` returning the average value rounded to 2 decimals (or `None`), built from the pipeline.
+--- starter
+def read_lines(path):
+    pass
+
+
+def parse(lines):
+    pass
+
+
+def only(records, metric):
+    pass
+
+
+def average_metric(path, metric):
+    pass
+--- solution
+def read_lines(path):
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                yield line
+
+
+def parse(lines):
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 4:
+            continue
+        try:
+            yield parts[1], parts[2], float(parts[3])
+        except ValueError:
+            continue
+
+
+def only(records, metric):
+    return (r for r in records if r[1] == metric)
+
+
+def average_metric(path, metric):
+    total = 0.0
+    count = 0
+    for _, _, value in only(parse(read_lines(path)), metric):
+        total += value
+        count += 1
+    return round(total / count, 2) if count else None
+--- tests
+import types
+
+LOG = """2026-12-18T14:05:00 R7 TEMP 41.5
+2026-12-18T14:05:01 R7 BATT 88
+
+garbage line
+2026-12-18T14:05:02 R2 TEMP 38.5
+2026-12-18T14:05:03 R2 TEMP oops
+"""
+
+@cf.test("average from the pipeline")
+def _():
+    with open("robots.log", "w") as f:
+        f.write(LOG)
+    cf.equal(40.0, cf.call("average_metric", "robots.log", "TEMP"))
+    cf.equal(88.0, cf.call("average_metric", "robots.log", "BATT"))
+    cf.equal(None, cf.call("average_metric", "robots.log", "GPS"), "missing metric")
+
+@cf.test("stages are lazy generators")
+def _():
+    with open("robots.log", "w") as f:
+        f.write(LOG)
+    lines = cf.call("read_lines", "robots.log")
+    cf.true(isinstance(lines, types.GeneratorType), "read_lines should yield lines.")
+    parsed = cf.call("parse", iter(["a R1 X 1", "bad"]))
+    cf.true(isinstance(parsed, types.GeneratorType), "parse should yield records.")
+    cf.equal([("R1", "X", 1.0)], list(parsed), "parse output")
+--- hints
+- `read_lines` opens the file in a `with` block and yields each stripped non-empty line.
+- `parse` splits on whitespace and skips lines without 4 parts or with a non-numeric value.
+- `average_metric` loops over `only(parse(read_lines(path)), metric)`.
+--- why
+Each stage pulls one record at a time from the previous stage, so the whole pipeline uses constant memory regardless of the log's size — and each stage is small and testable.
+--- mistakes
+- Reading the whole file with `read()` in the first stage.
+- Letting a single bad line crash the whole pipeline.

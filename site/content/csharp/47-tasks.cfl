@@ -1,0 +1,308 @@
+chapter: cs-47
+title: Tasks
+level: advanced
+summary: Working with tasks in depth — handling failures across many tasks, Task.WhenAny, progress reporting, and producer/consumer pipelines with channels.
+
+=== lesson cs-47-01
+title: Handling failures in many tasks
+type: code
+difficulty: 4
+minutes: 10
+skills: tasks, exceptions
+--- objective
+Run many tasks, let some fail, and report every outcome.
+--- explain
+`await Task.WhenAll(tasks)` throws the **first** exception if any task fails — but you lose the results of the tasks that succeeded. When each outcome matters, catch per task:
+
+```csharp
+static async Task<string> Safe(Func<Task<string>> op)
+{
+    try { return await op(); }
+    catch (Exception ex) { return $"failed: {ex.Message}"; }
+}
+```
+
+Each task's `Status` (`RanToCompletion`, `Faulted`, `Canceled`), `Exception` and `Result` can also be inspected after `WhenAll` completes.
+--- task
+`static async Task<string> CheckAsync(string host)` is provided: it waits briefly, throws for hosts starting with `"bad"`, and otherwise returns `"<host> up"`. Write `static async Task<List<string>> CheckAllAsync(IEnumerable<string> hosts)` that checks all hosts **concurrently** and returns one line per host in input order: the result, or `"<host> failed: <message>"`.
+--- starter
+static async Task<string> CheckAsync(string host)
+{
+    await Task.Delay(50);
+    if (host.StartsWith("bad")) throw new InvalidOperationException("no response");
+    return $"{host} up";
+}
+
+static async Task<List<string>> CheckAllAsync(IEnumerable<string> hosts)
+{
+    var results = await Task.WhenAll(hosts.Select(CheckAsync));
+    return results.ToList();
+}
+--- solution
+static async Task<string> CheckAsync(string host)
+{
+    await Task.Delay(50);
+    if (host.StartsWith("bad")) throw new InvalidOperationException("no response");
+    return $"{host} up";
+}
+
+static async Task<string> SafeCheckAsync(string host)
+{
+    try
+    {
+        return await CheckAsync(host);
+    }
+    catch (Exception ex)
+    {
+        return $"{host} failed: {ex.Message}";
+    }
+}
+
+static async Task<List<string>> CheckAllAsync(IEnumerable<string> hosts)
+{
+    var results = await Task.WhenAll(hosts.Select(SafeCheckAsync));
+    return results.ToList();
+}
+--- tests
+using CodeForge.Testing;
+using System.Diagnostics;
+
+public static class LessonTests
+{
+    static async Task<List<string>> Check(params string[] hosts)
+    {
+        var ret = CF.Call("CheckAllAsync", (IEnumerable<string>)hosts);
+        return ret is Task<List<string>> t ? await t : (List<string>)ret!;
+    }
+
+    [Test("mixed results")]
+    public static async Task Mixed() => CF.Sequence(
+        new[] { "alpha up", "bad-gw failed: no response", "beta up" },
+        await Check("alpha", "bad-gw", "beta"));
+
+    [Test("concurrent")]
+    public static async Task Concurrent()
+    {
+        var sw = Stopwatch.StartNew();
+        var r = await Check(Enumerable.Range(0, 20).Select(i => i % 3 == 0 ? $"bad{i}" : $"h{i}").ToArray());
+        CF.Equal(20, r.Count, "results");
+        CF.True(sw.ElapsedMilliseconds < 600, $"20 checks took {sw.ElapsedMilliseconds} ms — run them concurrently.");
+    }
+}
+--- hints
+- Wrap one check in a helper with `try { return await CheckAsync(host); } catch (Exception ex) { ... }`.
+- Pass the helper to `Select` and await `Task.WhenAll`.
+- The helper never throws, so `WhenAll` always returns every result.
+--- why
+Handling each task's exception inside its own wrapper turns failures into ordinary results, so one bad host can't hide the others — and the tasks still run concurrently.
+--- mistakes
+- Catching around `Task.WhenAll`, which reports only the first failure and loses the successful results.
+- Awaiting checks one by one.
+
+=== lesson cs-47-02
+title: Progress and cancellation
+type: code
+difficulty: 4
+minutes: 11
+skills: tasks, cancellation, interfaces
+--- objective
+Report progress with `IProgress<T>` and stop cleanly when cancelled.
+--- explain
+Long operations should tell the user how far they are and be stoppable:
+
+```csharp
+static async Task UploadAsync(byte[][] chunks, IProgress<int>? progress, CancellationToken token)
+{
+    for (int i = 0; i < chunks.Length; i++)
+    {
+        token.ThrowIfCancellationRequested();
+        await SendAsync(chunks[i]);
+        progress?.Report((i + 1) * 100 / chunks.Length);     // percent done
+    }
+}
+```
+
+`Progress<T>` is the standard implementation (it raises an event on the UI thread); tests and libraries often pass their own `IProgress<T>`.
+--- task
+Write `static async Task<int> CalibrateAsync(int steps, IProgress<int>? progress, CancellationToken token)` that performs `steps` calibration steps. Each step: check the token, `await Task.Delay(5, token)`, then report the percentage complete (integer, `(i + 1) * 100 / steps`). Report only when the percentage **changes**. Return the number of steps completed. On cancellation, let `OperationCanceledException` propagate.
+--- starter
+static async Task<int> CalibrateAsync(int steps, IProgress<int>? progress, CancellationToken token)
+{
+    for (int i = 0; i < steps; i++)
+        await Task.Delay(5);
+    return steps;
+}
+--- solution
+static async Task<int> CalibrateAsync(int steps, IProgress<int>? progress, CancellationToken token)
+{
+    int lastPercent = -1;
+    for (int i = 0; i < steps; i++)
+    {
+        token.ThrowIfCancellationRequested();
+        await Task.Delay(5, token);
+        int percent = (i + 1) * 100 / steps;
+        if (percent != lastPercent)
+        {
+            progress?.Report(percent);
+            lastPercent = percent;
+        }
+    }
+    return steps;
+}
+--- tests
+using CodeForge.Testing;
+
+public class Recorder : IProgress<int>
+{
+    public List<int> Values { get; } = new();
+    public void Report(int value) => Values.Add(value);
+}
+
+public static class LessonTests
+{
+    static async Task<int> Run(int steps, IProgress<int>? p, CancellationToken token)
+    {
+        var ret = CF.Call("CalibrateAsync", steps, p, token);
+        return ret is Task<int> t ? await t : (int)ret!;
+    }
+
+    [Test("reports progress")]
+    public static async Task Progress()
+    {
+        var rec = new Recorder();
+        CF.Equal(4, await Run(4, rec, CancellationToken.None), "steps completed");
+        CF.Sequence(new[] { 25, 50, 75, 100 }, rec.Values, "progress reports");
+        var many = new Recorder();
+        await Run(150, many, CancellationToken.None);
+        CF.True(many.Values.Count == many.Values.Distinct().Count() && many.Values.Count <= 101 && many.Values.Last() == 100,
+            $"With 150 steps each percentage should be reported once, ending at 100 (got {many.Values.Count} reports).");
+        CF.Equal(0, await Run(0, null, CancellationToken.None), "zero steps with no progress object");
+    }
+
+    [Test("stops when cancelled")]
+    public static async Task Cancel()
+    {
+        using var cts = new CancellationTokenSource();
+        var rec = new Recorder();
+        cts.CancelAfter(60);
+        bool cancelled = false;
+        try { await Run(400, rec, cts.Token); }
+        catch (OperationCanceledException) { cancelled = true; }
+        catch (TestFailure tf) when (tf.InnerException is OperationCanceledException) { cancelled = true; }
+        CF.True(cancelled, "CalibrateAsync should throw OperationCanceledException when cancelled.");
+        CF.True(rec.Values.Count < 100, "Calibration should stop soon after cancellation.");
+    }
+}
+--- hints
+- Call `token.ThrowIfCancellationRequested()` at the start of each step and pass the token to `Task.Delay`.
+- Use `progress?.Report(...)` — the progress object may be null.
+- Remember the last reported percentage and skip duplicates.
+--- why
+Checking the token each step makes cancellation prompt; reporting only changed percentages keeps progress updates cheap even for thousands of steps.
+--- mistakes
+- Catching `OperationCanceledException` inside the method and returning normally — callers can't tell it was cancelled.
+- Dividing before multiplying (`(i + 1) / steps * 100`), which gives 0 until the end.
+
+=== lesson cs-47-03
+title: Producer/consumer with channels
+type: code
+difficulty: 5
+minutes: 12
+skills: tasks, channels, concurrency
+--- objective
+Build a concurrent processing pipeline with `System.Threading.Channels`.
+--- explain
+A **channel** is an async queue: producers `WriteAsync` items, consumers `ReadAllAsync` them, and `Complete()` signals there's no more data.
+
+```csharp
+using System.Threading.Channels;
+
+var channel = Channel.CreateUnbounded<int>();
+var consumers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+{
+    await foreach (var item in channel.Reader.ReadAllAsync())
+        await ProcessAsync(item);
+})).ToArray();
+
+foreach (var item in items) await channel.Writer.WriteAsync(item);
+channel.Writer.Complete();          // consumers finish once the channel is empty
+await Task.WhenAll(consumers);
+```
+
+Bounded channels (`Channel.CreateBounded<T>(capacity)`) apply **back-pressure**: producers wait when the queue is full.
+--- task
+Write `static async Task<List<int>> ProcessAsync(IEnumerable<int> items, int workers)` that pushes the items through a channel to `workers` concurrent consumers. Each consumer processes an item by awaiting `Task.Delay(10)` and producing `item * item`. Return the results **sorted**. (Collect results safely — consumers run concurrently: use `lock` or a `ConcurrentBag<int>`.)
+--- starter
+using System.Threading.Channels;
+
+static async Task<List<int>> ProcessAsync(IEnumerable<int> items, int workers)
+{
+    var results = new List<int>();
+    foreach (var item in items)
+    {
+        await Task.Delay(10);
+        results.Add(item * item);
+    }
+    results.Sort();
+    return results;
+}
+--- solution
+using System.Collections.Concurrent;
+using System.Threading.Channels;
+
+static async Task<List<int>> ProcessAsync(IEnumerable<int> items, int workers)
+{
+    var channel = Channel.CreateUnbounded<int>();
+    var results = new ConcurrentBag<int>();
+
+    var consumers = Enumerable.Range(0, workers).Select(async _ =>
+    {
+        await foreach (var item in channel.Reader.ReadAllAsync())
+        {
+            await Task.Delay(10);
+            results.Add(item * item);
+        }
+    }).ToArray();
+
+    foreach (var item in items) await channel.Writer.WriteAsync(item);
+    channel.Writer.Complete();
+    await Task.WhenAll(consumers);
+
+    var sorted = results.ToList();
+    sorted.Sort();
+    return sorted;
+}
+--- tests
+using CodeForge.Testing;
+using System.Diagnostics;
+
+public static class LessonTests
+{
+    static async Task<List<int>> Process(IEnumerable<int> items, int workers)
+    {
+        var ret = CF.Call("ProcessAsync", items, workers);
+        return ret is Task<List<int>> t ? await t : (List<int>)ret!;
+    }
+
+    [Test("processes every item")]
+    public static async Task All() => CF.Sequence(new[] { 0, 1, 4, 9, 16 }, await Process(new[] { 3, 1, 4, 0, 2 }, 2));
+
+    [Test("workers run concurrently")]
+    public static async Task Concurrent()
+    {
+        var sw = Stopwatch.StartNew();
+        var r = await Process(Enumerable.Range(0, 60), 10);
+        CF.Sequence(Enumerable.Range(0, 60).Select(i => i * i), r, "results");
+        CF.True(sw.ElapsedMilliseconds < 400, $"60 items with 10 workers took {sw.ElapsedMilliseconds} ms — consume the channel with several concurrent workers.");
+        CF.SourceContains("Channel.", "Use System.Threading.Channels.");
+    }
+}
+--- hints
+- Create `Channel.CreateUnbounded<int>()` and start `workers` consumer tasks before writing.
+- Each consumer: `await foreach (var item in channel.Reader.ReadAllAsync()) { ... }`.
+- After writing every item call `channel.Writer.Complete()`, then `await Task.WhenAll(consumers)`.
+--- why
+Consumers pull the next item as soon as they're free, so up to `workers` delays overlap; completing the writer ends every `ReadAllAsync` loop once the channel drains, and the concurrent bag collects results safely.
+--- mistakes
+- Forgetting `Complete()` — consumers wait forever.
+- Adding to a plain `List<int>` from several concurrent consumers without a lock.

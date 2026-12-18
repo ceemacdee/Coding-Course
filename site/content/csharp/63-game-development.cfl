@@ -1,0 +1,552 @@
+chapter: cs-63
+title: Game development fundamentals
+level: advanced
+summary: The core of every game engine — the game loop with a fixed timestep, vector physics and integration, collision detection — and a complete grid arcade game engine.
+
+=== lesson cs-63-01
+title: The game loop and fixed timestep
+type: code
+difficulty: 4
+minutes: 12
+skills: games, simulation
+--- objective
+Run game logic at a fixed rate regardless of the frame rate, using an accumulator.
+--- explain
+Every game runs a loop: **process input → update the world → render**. Frame times vary (a slow laptop renders 30 fps, a fast one 144 fps), but physics must behave the same everywhere. The standard solution is a **fixed timestep with an accumulator**:
+
+```csharp
+accumulator += frameTime;                // real time since last frame
+while (accumulator >= Step)              // e.g. Step = 1/60 s
+{
+    world.Update(Step);                  // always the same dt → deterministic physics
+    accumulator -= Step;
+}
+double alpha = accumulator / Step;       // 0..1: how far between updates, for smooth rendering
+```
+
+To avoid the "spiral of death" (a slow frame causes more updates, which makes the next frame slower…), cap the frame time.
+--- task
+Write `class FixedStepLoop(double step, double maxFrame)` with:
+
+- `int Advance(double frameTime, Action<double> update)` — clamps `frameTime` to `maxFrame`, adds it to the accumulator, calls `update(step)` as many times as fit, and returns that count
+- `double Alpha` — the leftover fraction `accumulator / step`
+- `long TotalUpdates`
+
+Avoid floating-point drift: compare with a tiny tolerance (`accumulator + 1e-9 >= step`).
+--- starter
+class FixedStepLoop(double step, double maxFrame)
+{
+    public int Advance(double frameTime, Action<double> update)
+    {
+        update(frameTime);
+        return 1;
+    }
+}
+--- solution
+class FixedStepLoop(double step, double maxFrame)
+{
+    private double _accumulator;
+
+    public double Alpha => _accumulator / step;
+    public long TotalUpdates { get; private set; }
+
+    public int Advance(double frameTime, Action<double> update)
+    {
+        _accumulator += Math.Min(frameTime, maxFrame);
+        int count = 0;
+        while (_accumulator + 1e-9 >= step)
+        {
+            update(step);
+            _accumulator -= step;
+            count++;
+        }
+        if (_accumulator < 0) _accumulator = 0;
+        TotalUpdates += count;
+        return count;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("fixed number of updates")]
+    public static void Updates()
+    {
+        var loop = new FixedStepLoop(1.0 / 60, 0.25);
+        var dts = new List<double>();
+        CF.Equal(2, loop.Advance(1.0 / 30, dts.Add), "a 30 fps frame runs two 60 Hz updates");
+        CF.Equal(0, loop.Advance(0.005, dts.Add), "a tiny frame runs no update");
+        CF.Near(0.3, loop.Alpha, 1e-6, "Alpha after 5 ms of leftover time");
+        CF.True(dts.All(d => Math.Abs(d - 1.0 / 60) < 1e-12), "update must always receive the fixed step");
+    }
+
+    [Test("same simulation at any frame rate")]
+    public static void Deterministic()
+    {
+        double Simulate(double fps)
+        {
+            var loop = new FixedStepLoop(0.01, 0.25);
+            double position = 0, velocity = 0;
+            for (int frame = 0; frame < (int)Math.Round(fps * 2); frame++)
+                loop.Advance(1.0 / fps, dt => { velocity += 9.81 * dt; position += velocity * dt; });
+            return position;
+        }
+        CF.Near(Simulate(30), Simulate(144), 1e-6, "position after 2 s at 30 fps vs 144 fps");
+    }
+
+    [Test("frame time is capped")]
+    public static void Capped()
+    {
+        var loop = new FixedStepLoop(0.1, 0.25);
+        CF.Equal(2, loop.Advance(5.0, _ => { }), "a 5-second hitch runs only 0.25 s of updates");
+        CF.Equal(2L, loop.TotalUpdates, "TotalUpdates");
+    }
+}
+--- hints
+- Add `Math.Min(frameTime, maxFrame)` to a private accumulator.
+- Loop `while (_accumulator + 1e-9 >= step)`, calling `update(step)` and subtracting `step`.
+- `Alpha` is `_accumulator / step`.
+--- why
+The world always advances in identical steps, so the simulation produces the same result at 30 or 144 frames per second; the cap prevents a long pause from triggering an avalanche of catch-up updates.
+--- mistakes
+- Passing the variable frame time to physics, making behaviour depend on the hardware.
+- Comparing doubles exactly, so 0.1 + 0.1 + 0.1 accumulations miss an update.
+
+=== lesson cs-63-02
+title: Physics with vectors
+type: code
+difficulty: 4
+minutes: 13
+skills: games, physics, structs
+--- objective
+Simulate motion with velocity, gravity and bouncing using semi-implicit Euler integration.
+--- explain
+Game physics integrates motion step by step:
+
+```csharp
+velocity += acceleration * dt;     // update velocity first (semi-implicit Euler: stable)
+position += velocity * dt;         // then position with the new velocity
+```
+
+Bouncing: when the ball goes below the floor, put it back on the floor and reverse the vertical velocity, multiplied by the **restitution** (0 = no bounce, 1 = perfectly elastic). Very small bounces are snapped to rest to avoid endless jitter.
+
+`System.Numerics.Vector2` gives fast vector maths with operators.
+--- task
+Write `class Ball` with `Vector2 Position`, `Vector2 Velocity`, constructor `(Vector2 position, Vector2 velocity, float restitution)`, and `void Step(float dt, float gravity = -9.81f, float floorY = 0)`:
+
+- semi-implicit Euler with acceleration `(0, gravity)`
+- if `Position.Y < floorY`: set `Y = floorY`, `Velocity.Y = -Velocity.Y * restitution`, and if the new upward speed is below `0.1f` set it to 0
+- count bounces in `int Bounces`
+
+Write `static (float MaxHeight, int Bounces, float X) Throw(float speed, float angleDegrees, float restitution, float seconds)` simulating a ball thrown from the origin at 100 steps per second (`dt = 0.01f`).
+--- starter
+using System.Numerics;
+
+class Ball
+{
+    public Vector2 Position { get; private set; }
+    public Vector2 Velocity { get; private set; }
+
+    public Ball(Vector2 position, Vector2 velocity, float restitution)
+    {
+        Position = position;
+        Velocity = velocity;
+    }
+
+    public void Step(float dt, float gravity = -9.81f, float floorY = 0) => Position += Velocity * dt;
+}
+
+static (float MaxHeight, int Bounces, float X) Throw(float speed, float angleDegrees, float restitution, float seconds) => (0, 0, 0);
+--- solution
+using System.Numerics;
+
+static (float MaxHeight, int Bounces, float X) Throw(float speed, float angleDegrees, float restitution, float seconds)
+{
+    float rad = angleDegrees * MathF.PI / 180;
+    var ball = new Ball(Vector2.Zero, new Vector2(MathF.Cos(rad), MathF.Sin(rad)) * speed, restitution);
+    float maxHeight = 0;
+    int steps = (int)MathF.Round(seconds / 0.01f);
+    for (int i = 0; i < steps; i++)
+    {
+        ball.Step(0.01f);
+        maxHeight = MathF.Max(maxHeight, ball.Position.Y);
+    }
+    return (maxHeight, ball.Bounces, ball.Position.X);
+}
+
+class Ball
+{
+    private readonly float _restitution;
+
+    public Vector2 Position { get; private set; }
+    public Vector2 Velocity { get; private set; }
+    public int Bounces { get; private set; }
+
+    public Ball(Vector2 position, Vector2 velocity, float restitution)
+    {
+        Position = position;
+        Velocity = velocity;
+        _restitution = restitution;
+    }
+
+    public void Step(float dt, float gravity = -9.81f, float floorY = 0)
+    {
+        Velocity += new Vector2(0, gravity) * dt;
+        Position += Velocity * dt;
+        if (Position.Y < floorY)
+        {
+            float vy = -Velocity.Y * _restitution;
+            if (vy < 0.1f) vy = 0;
+            else Bounces++;
+            Position = new Vector2(Position.X, floorY);
+            Velocity = new Vector2(Velocity.X, vy);
+        }
+    }
+}
+--- tests
+using CodeForge.Testing;
+using System.Numerics;
+
+public static class LessonTests
+{
+    [Test("free fall")]
+    public static void Fall()
+    {
+        var b = CF.New("Ball", new Vector2(0, 10), Vector2.Zero, 0.5f);
+        for (int i = 0; i < 100; i++) CF.Invoke(b, "Step", 0.01f, -9.81f, 0f);
+        var pos = (Vector2)CF.Get(b, "Position")!;
+        CF.Near(5.0455, pos.Y, 0.01, "height after 1 s of semi-implicit Euler from 10 m");
+    }
+
+    [Test("bouncing")]
+    public static void Bounce()
+    {
+        var b = CF.New("Ball", new Vector2(0, 1), Vector2.Zero, 0.6f);
+        float lowest = float.MaxValue;
+        for (int i = 0; i < 1000; i++)
+        {
+            CF.Invoke(b, "Step", 0.01f, -9.81f, 0f);
+            lowest = MathF.Min(lowest, ((Vector2)CF.Get(b, "Position")!).Y);
+        }
+        CF.True(lowest >= 0, "The ball must never go below the floor.");
+        var bounces = (int)CF.Get(b, "Bounces")!;
+        CF.True(bounces >= 3 && bounces <= 12, $"A ball with restitution 0.6 should bounce a handful of times, then rest (got {bounces}).");
+        CF.Near(0, ((Vector2)CF.Get(b, "Velocity")!).Y, 1e-6, "vertical velocity at rest");
+    }
+
+    [Test("projectile throw")]
+    public static void ThrowTest()
+    {
+        var (maxH, bounces, x) = CF.Call<(float, int, float)>("Throw", 10f, 45f, 0f, 3f);
+        CF.Near(2.55, maxH, 0.05, "max height of a 10 m/s throw at 45°");
+        CF.Equal(0, bounces, "no bounces with restitution 0");
+        CF.Near(21.21, x, 0.01, "horizontal distance after 3 s (it keeps sliding at 7.07 m/s)");
+    }
+}
+--- hints
+- Update velocity first, then position (`Velocity += new Vector2(0, gravity) * dt; Position += Velocity * dt;`).
+- `Vector2` is a struct: build new vectors (`new Vector2(Position.X, floorY)`) instead of changing components of a property.
+- In `Throw`, the initial velocity is `(cos θ, sin θ) * speed` with θ in radians.
+--- why
+Semi-implicit Euler stays stable for bouncing objects where plain Euler gains energy; restitution removes energy at each impact, and snapping tiny bounces to zero lets the ball come to rest.
+--- mistakes
+- Updating position before velocity (explicit Euler), which slowly adds energy.
+- Trying `Position.Y = 0` on a property returning a struct copy (compile error CS1612).
+
+=== lesson cs-63-03
+title: Collision detection
+type: code
+difficulty: 4
+minutes: 12
+skills: games, geometry
+--- objective
+Detect overlaps between rectangles and circles, and find all colliding pairs.
+--- explain
+Most 2D games use simple shapes for collision:
+
+- **AABB** (axis-aligned bounding box): overlap if they overlap on **both** axes:
+  `a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top`
+- **Circles**: overlap if the distance between centres is less than the sum of radii — compare **squared** distances to avoid `Math.Sqrt`.
+- **Circle vs rectangle**: clamp the circle's centre to the rectangle to find the closest point, then compare the distance to the radius.
+
+Checking every pair is O(n²); real engines first use a **broad phase** (grids, quadtrees) to skip far-apart objects.
+--- task
+Records `Box(double X, double Y, double W, double H)` (top-left corner, y grows downwards) and `Circle(double X, double Y, double R)` are provided. Write:
+
+- `static bool BoxesOverlap(Box a, Box b)` — touching edges don't count
+- `static bool CirclesOverlap(Circle a, Circle b)` — touching circles don't count
+- `static bool CircleBoxOverlap(Circle c, Box b)`
+
+(Top-level local functions can't be overloaded, which is why each has its own name.)
+- `static List<string> CollidingPairs(List<(string Name, Circle Shape)> objects)` — every overlapping pair as `"A-B"` (names in list order, pairs ordered by first then second index)
+--- starter
+static bool BoxesOverlap(Box a, Box b) => false;
+static bool CirclesOverlap(Circle a, Circle b) => false;
+static bool CircleBoxOverlap(Circle c, Box b) => false;
+static List<string> CollidingPairs(List<(string Name, Circle Shape)> objects) => new();
+
+record Box(double X, double Y, double W, double H);
+record Circle(double X, double Y, double R);
+--- solution
+static bool BoxesOverlap(Box a, Box b) =>
+    a.X < b.X + b.W && a.X + a.W > b.X && a.Y < b.Y + b.H && a.Y + a.H > b.Y;
+
+static bool CirclesOverlap(Circle a, Circle b)
+{
+    double dx = a.X - b.X, dy = a.Y - b.Y, r = a.R + b.R;
+    return dx * dx + dy * dy < r * r;
+}
+
+static bool CircleBoxOverlap(Circle c, Box b)
+{
+    double nearestX = Math.Clamp(c.X, b.X, b.X + b.W);
+    double nearestY = Math.Clamp(c.Y, b.Y, b.Y + b.H);
+    double dx = c.X - nearestX, dy = c.Y - nearestY;
+    return dx * dx + dy * dy < c.R * c.R;
+}
+
+static List<string> CollidingPairs(List<(string Name, Circle Shape)> objects)
+{
+    var pairs = new List<string>();
+    for (int i = 0; i < objects.Count; i++)
+        for (int j = i + 1; j < objects.Count; j++)
+            if (CirclesOverlap(objects[i].Shape, objects[j].Shape))
+                pairs.Add($"{objects[i].Name}-{objects[j].Name}");
+    return pairs;
+}
+
+record Box(double X, double Y, double W, double H);
+record Circle(double X, double Y, double R);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("boxes")]
+    public static void Boxes()
+    {
+        CF.Equal(true, CF.Call("BoxesOverlap", new Box(0, 0, 10, 10), new Box(5, 5, 10, 10)), "overlapping boxes");
+        CF.Equal(false, CF.Call("BoxesOverlap", new Box(0, 0, 10, 10), new Box(10, 0, 5, 5)), "touching edges");
+        CF.Equal(false, CF.Call("BoxesOverlap", new Box(0, 0, 10, 10), new Box(3, 20, 2, 2)), "apart vertically");
+    }
+
+    [Test("circles and circle-box")]
+    public static void Circles()
+    {
+        CF.Equal(true, CF.Call("CirclesOverlap", new Circle(0, 0, 5), new Circle(6, 0, 2)), "overlapping circles");
+        CF.Equal(false, CF.Call("CirclesOverlap", new Circle(0, 0, 3), new Circle(4, 3, 2)), "touching circles (distance 5 = 3 + 2)");
+        CF.Equal(true, CF.Call("CircleBoxOverlap", new Circle(12, 5, 3), new Box(0, 0, 10, 10)), "circle overlapping a box side");
+        CF.Equal(false, CF.Call("CircleBoxOverlap", new Circle(13, 13, 4), new Box(0, 0, 10, 10)), "circle near a corner but outside");
+        CF.Equal(true, CF.Call("CircleBoxOverlap", new Circle(5, 5, 1), new Box(0, 0, 10, 10)), "circle inside a box");
+    }
+
+    [Test("colliding pairs")]
+    public static void Pairs()
+    {
+        var objs = new List<(string, Circle)> { ("ship", new Circle(0, 0, 2)), ("rock", new Circle(3, 0, 2)), ("coin", new Circle(50, 50, 1)), ("mine", new Circle(1, 1, 1)) };
+        CF.Sequence(new[] { "ship-rock", "ship-mine", "rock-mine" }, CF.Call<List<string>>("CollidingPairs", objs));
+    }
+}
+--- hints
+- Boxes overlap when they overlap on the x-axis **and** on the y-axis.
+- Compare squared distance with the squared radius sum.
+- For circle–box, `Math.Clamp` the centre into the box to get the nearest point.
+- Loop `j` from `i + 1` so each pair appears once.
+--- why
+Each test is a few multiplications and comparisons, cheap enough to run thousands of times per frame; squared distances avoid square roots entirely.
+--- mistakes
+- Using `<=`, which counts objects that merely touch.
+- Checking each pair twice (`A-B` and `B-A`).
+
+=== lesson cs-63-04
+title: Grid arcade game engine
+type: project
+difficulty: 5
+minutes: 22
+skills: games, collections, enums, classes
+--- objective
+Build the complete, deterministic logic of a grid-based arcade game: a growing snake that collects energy cells.
+--- explain
+Separating **game logic** from **rendering** is a core engine principle: the logic is pure C# that you can test, and any renderer (console, browser canvas, Unity) just draws its state.
+
+Your engine models a snake on a `width × height` grid. Each `Tick(direction)`:
+
+1. ignores a direction that would reverse straight into the body (keep the current direction instead),
+2. moves the head one cell,
+3. ends the game if the head leaves the grid or hits the body (moving into the cell the tail is leaving is allowed when not growing),
+4. if the head reaches the energy cell: the snake grows by one, the score goes up by 10, and the next energy cell is taken from a queue given to the constructor (so games are reproducible); when the queue is empty, no more energy appears.
+
+A `LinkedList` or `Queue` plus a `HashSet` of occupied cells gives O(1) moves and collision checks.
+--- task
+Enums `Direction { Up, Down, Left, Right }` and `GameState { Running, Crashed }` are provided. Write `class SnakeGame(int width, int height, (int X, int Y) start, IEnumerable<(int X, int Y)> energyCells)`:
+
+- the snake starts with length 1 at `start`, moving `Right`; the first energy cell is taken from the sequence immediately
+- `GameState Tick(Direction direction)` (once crashed, further ticks change nothing)
+- `int Score`, `int Length`, `(int X, int Y) Head`, `(int X, int Y)? Energy`, `GameState State`
+- `string Render()` — `height` lines of `width` characters: `'@'` head, `'o'` body, `'*'` energy, `'.'` empty; lines joined with `'\n'`
+--- starter
+class SnakeGame
+{
+    public SnakeGame(int width, int height, (int X, int Y) start, IEnumerable<(int X, int Y)> energyCells) { }
+    public GameState Tick(Direction direction) => GameState.Running;
+}
+
+enum Direction { Up, Down, Left, Right }
+enum GameState { Running, Crashed }
+--- solution
+using System.Text;
+
+class SnakeGame
+{
+    private readonly int _width, _height;
+    private readonly LinkedList<(int X, int Y)> _body = new();
+    private readonly HashSet<(int X, int Y)> _occupied = new();
+    private readonly Queue<(int X, int Y)> _energyQueue;
+    private Direction _direction = Direction.Right;
+
+    public SnakeGame(int width, int height, (int X, int Y) start, IEnumerable<(int X, int Y)> energyCells)
+    {
+        _width = width;
+        _height = height;
+        _body.AddFirst(start);
+        _occupied.Add(start);
+        _energyQueue = new Queue<(int X, int Y)>(energyCells);
+        NextEnergy();
+    }
+
+    public int Score { get; private set; }
+    public int Length => _body.Count;
+    public (int X, int Y) Head => _body.First!.Value;
+    public (int X, int Y)? Energy { get; private set; }
+    public GameState State { get; private set; } = GameState.Running;
+
+    public GameState Tick(Direction direction)
+    {
+        if (State == GameState.Crashed) return State;
+        if (!IsReverse(direction) || Length == 1) _direction = direction;
+
+        var (x, y) = Head;
+        var next = _direction switch
+        {
+            Direction.Up => (x, y - 1),
+            Direction.Down => (x, y + 1),
+            Direction.Left => (x - 1, y),
+            _ => (x + 1, y)
+        };
+
+        bool grows = Energy == next;
+        if (!grows)
+        {
+            var tail = _body.Last!.Value;
+            _body.RemoveLast();
+            _occupied.Remove(tail);
+        }
+
+        if (next.Item1 < 0 || next.Item1 >= _width || next.Item2 < 0 || next.Item2 >= _height || _occupied.Contains(next))
+        {
+            State = GameState.Crashed;
+            return State;
+        }
+
+        _body.AddFirst(next);
+        _occupied.Add(next);
+        if (grows)
+        {
+            Score += 10;
+            NextEnergy();
+        }
+        return State;
+    }
+
+    public string Render()
+    {
+        var sb = new StringBuilder();
+        for (int y = 0; y < _height; y++)
+        {
+            if (y > 0) sb.Append('\n');
+            for (int x = 0; x < _width; x++)
+            {
+                var cell = (x, y);
+                sb.Append(cell == Head ? '@' : _occupied.Contains(cell) ? 'o' : Energy == cell ? '*' : '.');
+            }
+        }
+        return sb.ToString();
+    }
+
+    private bool IsReverse(Direction d) => (_direction, d) is
+        (Direction.Up, Direction.Down) or (Direction.Down, Direction.Up) or
+        (Direction.Left, Direction.Right) or (Direction.Right, Direction.Left);
+
+    private void NextEnergy() => Energy = _energyQueue.Count > 0 ? _energyQueue.Dequeue() : null;
+}
+
+enum Direction { Up, Down, Left, Right }
+enum GameState { Running, Crashed }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("moving, eating and growing")]
+    public static void Eat()
+    {
+        var g = new SnakeGame(6, 4, (1, 1), new[] { (3, 1), (3, 3) });
+        CF.Equal("......\n.@.*..\n......\n......", g.Render(), "initial board");
+        g.Tick(Direction.Right);
+        g.Tick(Direction.Right);
+        CF.Equal((10, 2), (g.Score, g.Length), "after eating the first energy cell");
+        CF.Equal("......\n..o@..\n......\n...*..", g.Render(), "board after eating");
+        g.Tick(Direction.Down);
+        g.Tick(Direction.Down);
+        CF.Equal((20, 3), (g.Score, g.Length), "after the second energy cell");
+        CF.True(g.Energy == null, "When the queue is empty there should be no energy cell (Energy == null).");
+    }
+
+    [Test("reversing is ignored")]
+    public static void Reverse()
+    {
+        var g = new SnakeGame(8, 3, (2, 1), new[] { (3, 1) });
+        g.Tick(Direction.Right);
+        g.Tick(Direction.Left);
+        CF.Equal((4, 1), g.Head, "a reverse turn keeps moving right");
+        CF.Equal(GameState.Running, g.State, "still running");
+    }
+
+    [Test("crashes")]
+    public static void Crash()
+    {
+        var wall = new SnakeGame(3, 3, (1, 1), Array.Empty<(int, int)>());
+        wall.Tick(Direction.Right);
+        CF.Equal(GameState.Crashed, wall.Tick(Direction.Right), "hitting the right wall");
+        CF.Equal(GameState.Crashed, wall.Tick(Direction.Up), "ticks after a crash");
+
+        var self = new SnakeGame(8, 8, (0, 0), new[] { (1, 0), (2, 0), (3, 0), (4, 0) });
+        foreach (var d in new[] { Direction.Right, Direction.Right, Direction.Right, Direction.Right })
+            self.Tick(d);
+        CF.Equal(5, self.Length, "length 5 after four energy cells");
+        self.Tick(Direction.Down);
+        self.Tick(Direction.Left);
+        CF.Equal(GameState.Crashed, self.Tick(Direction.Up), "turning into its own body");
+    }
+
+    [Test("following the tail is allowed")]
+    public static void Tail()
+    {
+        var g = new SnakeGame(5, 5, (0, 0), new[] { (1, 0), (2, 0), (3, 0) });
+        foreach (var d in new[] { Direction.Right, Direction.Right, Direction.Right }) g.Tick(d);
+        CF.Equal(4, g.Length, "length 4");
+        g.Tick(Direction.Down); g.Tick(Direction.Left); g.Tick(Direction.Up);
+        CF.Equal(GameState.Running, g.State, "moving into the cell the tail just left is fine");
+    }
+}
+--- hints
+- Keep the body in a `LinkedList<(int X, int Y)>` (head first) and a `HashSet` of occupied cells.
+- Remove the tail **before** the collision check when not growing — that's what lets the snake follow its own tail.
+- Use a `switch` expression for the next head position, and a tuple pattern for "is this a reverse?".
+- `Render` builds each row with a `StringBuilder`, checking head, body, energy, then empty.
+--- why
+The linked list moves the snake in O(1) (add a head, drop a tail) and the hash set makes collision checks O(1); because energy cells come from a queue, every game is reproducible and testable — the same principle used in replays and networked games.
+--- mistakes
+- Checking collisions before removing the tail, so following the tail counts as a crash.
+- Letting a reverse input turn the snake into itself.

@@ -1,0 +1,264 @@
+chapter: py-30
+title: Functional programming
+level: intermediate
+summary: Program with pure functions and transformations — map, filter, reduce, any/all, zip, itertools and functools.partial.
+
+=== lesson py-30-01
+title: map, filter and pure functions
+type: code
+difficulty: 2
+minutes: 8
+skills: functional, lambda
+--- objective
+Transform and filter data with `map` and `filter`, and write pure functions.
+--- explain
+**Functional programming** builds programs from **pure functions** — functions whose output depends only on their inputs and which change nothing else (no printing, no modifying arguments, no globals). Pure functions are easy to test and reason about.
+
+Two classic tools:
+
+```python
+list(map(lambda c: c * 9 / 5 + 32, [0, 100]))   # [32.0, 212.0]
+list(filter(lambda x: x > 0, [3, -1, 5]))       # [3, 5]
+```
+
+`map` and `filter` return **lazy iterators** — wrap them in `list()` to see the values. Comprehensions often do the same job more readably; both styles are common.
+--- task
+Write a **pure** function `process(readings)` that, using `filter` and `map`:
+
+1. removes `None` values,
+2. converts each remaining reading from millivolts to volts (÷ 1000),
+3. keeps only readings between 0 and 5 V inclusive,
+
+and returns a list of volts rounded to 3 decimals. It must **not** modify the input list.
+--- starter
+def process(readings):
+    for i in range(len(readings)):
+        if readings[i] is None:
+            readings[i] = 0
+    return readings
+--- solution
+def process(readings):
+    present = filter(lambda r: r is not None, readings)
+    volts = map(lambda mv: round(mv / 1000, 3), present)
+    return list(filter(lambda v: 0 <= v <= 5, volts))
+--- tests
+@cf.test("processes readings")
+def _():
+    cf.equal([3.3, 0.0, 5.0, 1.234], cf.call("process", [3300, None, 0, 5000, 7200, -100, 1234]))
+
+@cf.test("pure: input unchanged")
+def _():
+    data = [None, 1500]
+    cf.call("process", data)
+    cf.equal([None, 1500], data, "the input list after process()")
+
+@cf.test("uses map and filter", hidden=True)
+def _():
+    cf.require(cf.calls("map") and cf.calls("filter"), "Use map() and filter().")
+--- hints
+- `filter(lambda r: r is not None, readings)` drops the Nones.
+- `map(lambda mv: round(mv / 1000, 3), ...)` converts to volts.
+- A final `filter` keeps 0–5 V, and `list(...)` produces the result.
+--- why
+Each stage is a small pure transformation chained lazily; nothing is modified in place, so callers' data is safe.
+--- mistakes
+- Modifying the input list (the starter's bug).
+- Forgetting `list(...)`, returning a lazy iterator instead.
+
+=== lesson py-30-02
+title: reduce, any, all and zip
+type: code
+difficulty: 3
+minutes: 8
+skills: functional
+--- objective
+Aggregate with `reduce`, test with `any`/`all`, and combine sequences with `zip`.
+--- explain
+```python
+from functools import reduce
+reduce(lambda acc, x: acc * x, [1, 2, 3, 4], 1)   # 24 — folds a sequence into one value
+
+any(t > 90 for t in temps)    # True if at least one is true
+all(s.online for s in sensors) # True if every one is true
+
+list(zip(["a", "b"], [1, 2]))  # [('a', 1), ('b', 2)]
+```
+
+`sum`, `min` and `max` are specialised reductions — prefer them when they fit. `reduce` is for custom combinations.
+--- task
+Resistors in **series** add (`R = R1 + R2 + …`); in **parallel**, `1/R = 1/R1 + 1/R2 + …`. Write:
+
+- `series(rs)` and `parallel(rs)` using `functools.reduce` (round parallel to 2 decimals)
+- `all_within_tolerance(nominal, measured, pct)` returning `True` if every measured value is within `pct`% of its nominal value (use `zip` and `all`)
+--- starter
+from functools import reduce
+
+
+def series(rs):
+    pass
+
+
+def parallel(rs):
+    pass
+
+
+def all_within_tolerance(nominal, measured, pct):
+    pass
+--- solution
+from functools import reduce
+
+
+def series(rs):
+    return reduce(lambda total, r: total + r, rs, 0)
+
+
+def parallel(rs):
+    inverse = reduce(lambda total, r: total + 1 / r, rs, 0)
+    return round(1 / inverse, 2)
+
+
+def all_within_tolerance(nominal, measured, pct):
+    return all(abs(m - n) <= n * pct / 100 for n, m in zip(nominal, measured))
+--- tests
+@cf.test("series and parallel")
+def _():
+    cf.equal(600, cf.call("series", [100, 200, 300]), "series")
+    cf.near(54.55, cf.call("parallel", [100, 200, 300]), what="parallel([100, 200, 300])")
+    cf.near(50.0, cf.call("parallel", [100, 100]), what="two equal resistors")
+
+@cf.test("tolerance check")
+def _():
+    cf.equal(True, cf.call("all_within_tolerance", [100, 220], [104, 211], 5))
+    cf.equal(False, cf.call("all_within_tolerance", [100, 220], [106, 220], 5))
+
+@cf.test("uses reduce", hidden=True)
+def _():
+    cf.require(cf.calls("reduce"), "Use functools.reduce for series and parallel.")
+--- hints
+- `reduce(lambda total, r: total + r, rs, 0)` sums with an initial value of 0.
+- For parallel, reduce the reciprocals, then take `1 / total`.
+- `all(abs(m - n) <= n * pct / 100 for n, m in zip(nominal, measured))`.
+--- why
+`reduce` folds the list into a single total; providing the initial value `0` makes it work for any length. `zip` pairs each nominal value with its measurement and `all` checks every pair.
+--- mistakes
+- Forgetting the initial value, so an empty list raises `TypeError`.
+- Averaging resistances for parallel circuits (the reciprocals add, not the values).
+
+=== lesson py-30-03
+title: itertools and partial
+type: code
+difficulty: 3
+minutes: 8
+skills: functional, iterators
+--- objective
+Use `itertools` building blocks and `functools.partial`.
+--- explain
+`itertools` provides fast, composable iterator tools:
+
+```python
+from itertools import combinations, product, groupby, accumulate
+list(combinations("ABC", 2))       # [('A','B'), ('A','C'), ('B','C')]
+list(product([0, 1], repeat=2))    # all 2-bit patterns
+list(accumulate([1, 2, 3]))        # running totals [1, 3, 6]
+```
+
+`functools.partial` pre-fills some arguments of a function:
+
+```python
+from functools import partial
+to_hex = partial(int, base=16)
+to_hex("ff")    # 255
+```
+--- task
+Write:
+
+- `truth_table(n)` returning a list of all `n`-bit tuples of 0/1 in counting order (use `itertools.product`).
+- `pairs_summing_to(values, target)` returning a sorted list of unique 2-element tuples (sorted ascending) of values whose sum is `target` (use `combinations`).
+- `running_balance(transactions)` returning running totals (use `accumulate`).
+--- starter
+from itertools import product, combinations, accumulate
+
+
+def truth_table(n):
+    pass
+
+
+def pairs_summing_to(values, target):
+    pass
+
+
+def running_balance(transactions):
+    pass
+--- solution
+from itertools import product, combinations, accumulate
+
+
+def truth_table(n):
+    return list(product([0, 1], repeat=n))
+
+
+def pairs_summing_to(values, target):
+    pairs = {tuple(sorted(p)) for p in combinations(values, 2) if sum(p) == target}
+    return sorted(pairs)
+
+
+def running_balance(transactions):
+    return list(accumulate(transactions))
+--- tests
+@cf.test("truth table")
+def _():
+    cf.equal([(0, 0), (0, 1), (1, 0), (1, 1)], cf.call("truth_table", 2))
+    cf.equal(8, len(cf.call("truth_table", 3)), "number of 3-bit rows")
+
+@cf.test("pairs")
+def _():
+    cf.equal([(1, 9), (3, 7)], cf.call("pairs_summing_to", [3, 9, 1, 7, 5], 10))
+
+@cf.test("running balance and edge cases", hidden=True)
+def _():
+    cf.equal([100, 70, 120], cf.call("running_balance", [100, -30, 50]))
+    cf.equal([(5, 5)], cf.call("pairs_summing_to", [5, 5, 5], 10), "duplicates counted once")
+    cf.equal([()], cf.call("truth_table", 0), "zero bits")
+--- hints
+- `product([0, 1], repeat=n)` generates every bit pattern.
+- Sort each pair and put them in a set to remove duplicates, then sort the set.
+- `list(accumulate(transactions))` gives the running totals.
+--- why
+The itertools functions generate combinations lazily and correctly, replacing error-prone nested loops.
+--- mistakes
+- Using `permutations` (which includes both (1, 9) and (9, 1)).
+- Returning iterators instead of lists.
+
+=== lesson py-30-04
+title: Chapter exam — functional programming
+type: exam
+minutes: 5
+skills: functional
+--- predict
+What does this print?
+```python
+nums = [1, 2, 3, 4, 5]
+print(list(map(lambda x: x * x, filter(lambda x: x % 2, nums))))
+```
+> Keep odd numbers, then square them.
+--- question
+What makes a function "pure"?
+[x] Its result depends only on its arguments and it has no side effects
+[ ] It has no parameters
+[ ] It uses lambda
+> Pure functions don't print, mutate inputs or touch global state.
+--- predict
+What does this print?
+```python
+from functools import reduce
+print(reduce(lambda a, b: a + b, ["a", "b", "c"], ">"))
+print(any([]), all([]))
+```
+> reduce starts from ">"; any of nothing is False, all of nothing is True.
+--- predict
+What does this print?
+```python
+from itertools import accumulate
+print(list(accumulate([3, 1, 4, 1, 5], max)))
+```
+> accumulate with max produces the running maximum.

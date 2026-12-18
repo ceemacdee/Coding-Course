@@ -1,0 +1,468 @@
+chapter: py-16
+title: Error handling
+level: beginner
+summary: Catch and handle exceptions with try/except, clean up with else/finally, raise your own errors, and keep programs running when users make mistakes.
+
+=== lesson py-16-01
+title: try and except
+type: code
+difficulty: 2
+minutes: 6
+skills: exceptions
+--- objective
+Catch an exception so a program can recover instead of crashing.
+--- explain
+When something goes wrong at runtime, Python **raises an exception**. If nothing handles it, the program stops with a traceback. A `try`/`except` block lets you **catch** it and decide what to do:
+
+```python
+try:
+    value = int("abc")
+except ValueError:
+    value = 0
+print(value)   # 0
+```
+
+- The code in `try` runs normally until an exception happens.
+- If the exception matches the `except` type, that block runs and the program **continues**.
+- Catch **specific** exception types — a bare `except:` hides bugs you didn't expect.
+--- task
+Write `parse_reading(text)` that converts `text` to a `float` and returns it. If the text isn't a valid number, return `None` instead of crashing.
+
+```python
+parse_reading("21.5")   # 21.5
+parse_reading("N/A")    # None
+```
+--- starter
+def parse_reading(text):
+    return float(text)
+--- solution
+def parse_reading(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+--- tests
+@cf.test("valid numbers")
+def _():
+    cf.equal(21.5, cf.call("parse_reading", "21.5"))
+    cf.equal(-3.0, cf.call("parse_reading", " -3 "), "parse_reading(' -3 ')")
+
+@cf.test("invalid text returns None")
+def _():
+    cf.equal(None, cf.call("parse_reading", "N/A"))
+    cf.equal(None, cf.call("parse_reading", ""), "parse_reading('')")
+
+@cf.test("catches ValueError specifically", hidden=True)
+def _():
+    import ast
+    handlers = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.ExceptHandler)]
+    cf.require(handlers and all(h.type is not None for h in handlers), "Catch a specific exception type (ValueError), not a bare except.")
+--- hints
+- Put the conversion inside `try:`.
+- `float("N/A")` raises `ValueError`.
+- `except ValueError:` then `return None`.
+--- why
+If `float` succeeds, its result is returned from inside the `try`. If it raises `ValueError`, the `except` block runs and returns `None` — the caller decides what to do with missing data.
+--- mistakes
+- Using a bare `except:`, which would also hide unrelated bugs (like a typo in a variable name).
+- Catching `TypeError` instead — bad text produces `ValueError`.
+
+=== lesson py-16-02
+title: Handling different errors
+type: code
+difficulty: 2
+minutes: 7
+skills: exceptions
+--- objective
+Handle several exception types differently, and use `else` and `finally`.
+--- explain
+A `try` can have several `except` clauses, plus two optional extras:
+
+```python
+try:
+    result = total / count
+except ZeroDivisionError:
+    print("No data")
+except TypeError:
+    print("Bad data type")
+else:
+    print("Average:", result)   # runs only if no exception happened
+finally:
+    print("Done")               # runs no matter what
+```
+
+`except (A, B):` catches either type. `except ValueError as e:` gives you the exception object, so you can show its message with `str(e)`.
+--- task
+Write `safe_divide(a, b)` that returns a tuple `(result, message)`:
+
+- normal case → `(a / b, "ok")`
+- dividing by zero → `(None, "division by zero")`
+- non-numeric arguments (a `TypeError`) → `(None, "invalid input")`
+--- starter
+def safe_divide(a, b):
+    return a / b, "ok"
+--- solution
+def safe_divide(a, b):
+    try:
+        result = a / b
+    except ZeroDivisionError:
+        return None, "division by zero"
+    except TypeError:
+        return None, "invalid input"
+    else:
+        return result, "ok"
+--- tests
+@cf.test("normal division")
+def _():
+    cf.equal((2.5, "ok"), cf.call("safe_divide", 5, 2))
+
+@cf.test("division by zero")
+def _():
+    cf.equal((None, "division by zero"), cf.call("safe_divide", 1, 0))
+
+@cf.test("invalid input")
+def _():
+    cf.equal((None, "invalid input"), cf.call("safe_divide", "6", 3))
+    cf.equal((None, "invalid input"), cf.call("safe_divide", 6, None), "safe_divide(6, None)")
+--- hints
+- Use two `except` clauses: `ZeroDivisionError` and `TypeError`.
+- Put the successful return in an `else:` block (or directly in the `try`).
+- Each branch returns a two-item tuple.
+--- why
+Each exception type gets its own clause, so the message reflects exactly what went wrong. The `else` block runs only when the division succeeded.
+--- mistakes
+- Catching `Exception` for everything, which loses the distinction between the two errors.
+- Putting the `else` return inside the `try`, which is fine — but returning before the division happens is not.
+
+=== lesson py-16-03
+title: Raising exceptions
+type: code
+difficulty: 2
+minutes: 7
+skills: exceptions, functions
+--- objective
+Signal invalid input from your own functions with `raise`.
+--- explain
+Your functions can raise exceptions too. This is how a function says "I can't do that with these inputs":
+
+```python
+def set_speed(speed):
+    if speed < 0:
+        raise ValueError("speed cannot be negative")
+    ...
+```
+
+Raising early is better than returning a strange value (like `-1`) that the caller might not check. The caller can catch the exception with `try`/`except` if it knows how to recover.
+
+Choose a fitting built-in type: `ValueError` (right type, bad value), `TypeError` (wrong type), `KeyError`, `IndexError`…
+--- task
+Write `resistor_power(voltage, resistance)` that returns the power `V² / R` in watts.
+
+- If `resistance` is 0 or negative, raise `ValueError` with the message `"resistance must be positive"`.
+- If `voltage` is negative, raise `ValueError` with the message `"voltage cannot be negative"`.
+--- starter
+def resistor_power(voltage, resistance):
+    return voltage ** 2 / resistance
+--- solution
+def resistor_power(voltage, resistance):
+    if resistance <= 0:
+        raise ValueError("resistance must be positive")
+    if voltage < 0:
+        raise ValueError("voltage cannot be negative")
+    return voltage ** 2 / resistance
+--- tests
+@cf.test("computes power")
+def _():
+    cf.near(0.25, cf.call("resistor_power", 5, 100))
+
+@cf.test("rejects bad resistance")
+def _():
+    f = cf.fn("resistor_power")
+    cf.raises(ValueError, f, 5, 0)
+    cf.raises(ValueError, f, 5, -10)
+
+@cf.test("error messages", hidden=True)
+def _():
+    f = cf.fn("resistor_power")
+    for args, msg in [((5, 0), "resistance must be positive"), ((-1, 10), "voltage cannot be negative")]:
+        try:
+            f(*args)
+            cf.true(False, f"resistor_power{args} should raise ValueError")
+        except ValueError as e:
+            cf.equal(msg, str(e), f"message for resistor_power{args}")
+--- hints
+- Check the inputs at the start of the function.
+- `raise ValueError("resistance must be positive")`.
+- Only compute the power after both checks pass.
+--- why
+Validating first means the function never produces a nonsense result (or a `ZeroDivisionError` with a confusing message). The caller gets a clear `ValueError` explaining what was wrong.
+--- mistakes
+- Returning an error string instead of raising — callers might accidentally use it as a number.
+- `raise ValueError` without a message, which makes debugging harder.
+
+=== lesson py-16-04
+title: Retry until valid
+type: code
+difficulty: 3
+minutes: 8
+skills: exceptions, loops, user-input
+--- objective
+Combine a loop with `try`/`except` to keep asking until input is valid.
+--- explain
+A robust input loop keeps asking until the user provides something usable:
+
+```python
+while True:
+    try:
+        age = int(input("Age: "))
+        break                 # valid — leave the loop
+    except ValueError:
+        print("Please enter a whole number.")
+```
+
+This pattern appears in almost every interactive program. Add extra checks (like ranges) inside the `try` and `raise` or `continue` when they fail.
+--- task
+Write a program that asks `Speed (0-120): ` until the user enters a whole number between 0 and 120 (inclusive). For non-numbers print `Not a number`, for numbers out of range print `Out of range`. When valid, print `Speed set to N`.
+
+Example with inputs `fast`, `200`, `55`:
+
+```
+Speed (0-120): Not a number
+Speed (0-120): Out of range
+Speed (0-120): Speed set to 55
+```
+--- starter
+speed = int(input("Speed (0-120): "))
+print(f"Speed set to {speed}")
+--- solution
+while True:
+    try:
+        speed = int(input("Speed (0-120): "))
+    except ValueError:
+        print("Not a number")
+        continue
+    if 0 <= speed <= 120:
+        break
+    print("Out of range")
+print(f"Speed set to {speed}")
+--- tests
+P = "Speed (0-120): "
+
+@cf.test("retries until valid")
+def _():
+    cf.output(f"{P}Not a number\n{P}Out of range\n{P}Speed set to 55", cf.run(stdin="fast\n200\n55\n"))
+
+@cf.test("valid first time")
+def _():
+    cf.output(f"{P}Speed set to 0", cf.run(stdin="0\n"))
+
+@cf.test("negative and decimal input", hidden=True)
+def _():
+    cf.output(f"{P}Out of range\n{P}Not a number\n{P}Speed set to 120", cf.run(stdin="-1\n7.5\n120\n"))
+--- hints
+- Use `while True:` and put the `int(input(...))` inside `try:`.
+- In `except ValueError:` print the message and `continue`.
+- After the `try`, check the range; `break` when valid, otherwise print `Out of range`.
+--- why
+The loop only exits through `break` when the value is both numeric and in range. Invalid input is reported and the loop asks again — the program can never crash on bad input.
+--- mistakes
+- Putting the range check inside the `except` block.
+- Forgetting `continue` after "Not a number", so the range check uses an undefined or stale `speed`.
+
+=== lesson py-16-05
+title: Contact manager — step 2: command interface
+type: project
+difficulty: 3
+minutes: 15
+skills: exceptions, dictionaries, loops, user-input
+project: py-contacts
+continues: py-14-06
+--- objective
+Add a robust, menu-driven command loop to the contact manager.
+--- explain
+Your functions from step 1 are in the editor. Now you'll give the manager a **command-line interface**: it reads commands until the user types `quit`, and it must never crash on bad input.
+
+Wrap your command loop in a function `main()` and call it at the bottom under `if __name__ == "__main__":` — this standard idiom means "only run `main()` when this file is run directly", so the tests can still import your functions without starting the loop.
+--- task
+Keep your four functions and add a `main()` that repeatedly reads a command with `input("> ")`:
+
+| command | output |
+|---|---|
+| `add <name>;<phone>;<email>` | `Added <name>` or `Already exists: <name>` |
+| `find <name>` | `<name> | <phone> | <email>` or `Not found` |
+| `search <text>` | one matching name per line, or `No matches` |
+| `delete <name>` | `Deleted <name>` or `Not found` |
+| `quit` | `Goodbye` and stop |
+| anything else | `Unknown command` |
+
+If an `add` doesn't have exactly three `;`-separated parts, print `Usage: add name;phone;email`. Stop cleanly (as if `quit`) if input runs out (`EOFError`).
+--- starter
+def add_contact(book, name, phone, email):
+    pass
+--- solution
+def add_contact(book, name, phone, email):
+    key = name.lower()
+    if key in book:
+        return False
+    book[key] = {"name": name, "phone": phone, "email": email}
+    return True
+
+
+def find_contact(book, name):
+    return book.get(name.lower())
+
+
+def search(book, text):
+    needle = text.lower()
+    found = []
+    for contact in book.values():
+        if needle in contact["name"].lower() or needle in contact["email"].lower():
+            found.append(contact["name"])
+    return sorted(found)
+
+
+def delete_contact(book, name):
+    key = name.lower()
+    if key not in book:
+        return False
+    del book[key]
+    return True
+
+
+def main():
+    book = {}
+    while True:
+        try:
+            line = input("> ").strip()
+        except EOFError:
+            print("Goodbye")
+            break
+        command, _, rest = line.partition(" ")
+        rest = rest.strip()
+        if command == "quit":
+            print("Goodbye")
+            break
+        elif command == "add":
+            parts = rest.split(";")
+            if len(parts) != 3:
+                print("Usage: add name;phone;email")
+                continue
+            name, phone, email = parts[0].strip(), parts[1].strip(), parts[2].strip()
+            if add_contact(book, name, phone, email):
+                print(f"Added {name}")
+            else:
+                print(f"Already exists: {name}")
+        elif command == "find":
+            c = find_contact(book, rest)
+            print(f"{c['name']} | {c['phone']} | {c['email']}" if c else "Not found")
+        elif command == "search":
+            matches = search(book, rest)
+            if matches:
+                for m in matches:
+                    print(m)
+            else:
+                print("No matches")
+        elif command == "delete":
+            c = find_contact(book, rest)
+            if c and delete_contact(book, rest):
+                print(f"Deleted {c['name']}")
+            else:
+                print("Not found")
+        else:
+            print("Unknown command")
+
+
+if __name__ == "__main__":
+    main()
+--- tests
+def session(*lines):
+    return cf.run(stdin="".join(l + "\n" for l in lines))
+
+def expect(lines, outputs):
+    out = session(*lines)
+    shown = []
+    for o in outputs:
+        shown.append("> " + o)
+    cf.output("\n".join(shown), out)
+
+@cf.test("add, find and quit")
+def _():
+    expect(["add Ada Lovelace;555-0101;ada@engine.org", "find ada lovelace", "quit"],
+           ["Added Ada Lovelace", "Ada Lovelace | 555-0101 | ada@engine.org", "Goodbye"])
+
+@cf.test("duplicates, search and delete")
+def _():
+    expect(["add Ada;1;a@x.io", "add ADA;2;b@x.io", "add Alan;3;alan@x.io", "search a", "delete ada", "find Ada", "quit"],
+           ["Added Ada", "Already exists: ADA", "Added Alan", "Ada\nAlan", "Deleted Ada", "Not found", "Goodbye"])
+
+@cf.test("bad commands don't crash")
+def _():
+    expect(["add only-a-name", "dance", "search zzz", "delete ghost", "quit"],
+           ["Usage: add name;phone;email", "Unknown command", "No matches", "Not found", "Goodbye"])
+
+@cf.test("end of input stops cleanly", hidden=True)
+def _():
+    expect(["add Grace;9;g@navy.mil"], ["Added Grace", "Goodbye"])
+
+@cf.test("functions still importable", hidden=True)
+def _():
+    book = {}
+    cf.equal(True, cf.call("add_contact", book, "Linus", "4", "l@k.org"))
+    cf.equal(["Linus"], cf.call("search", book, "K.ORG"))
+--- hints
+- `line.partition(" ")` splits into `(command, " ", rest)` — handy for commands with arguments.
+- Wrap `input("> ")` in `try`/`except EOFError` and treat it like `quit`.
+- Reuse your step-1 functions for each command; for `add`, check `len(parts) != 3` before unpacking.
+--- why
+The loop only parses commands and prints results; the data logic stays in the tested step-1 functions. Validating the `add` arguments and catching `EOFError` means no input can crash the program, and the `__main__` guard keeps the functions importable.
+--- mistakes
+- Calling `main()` without the `if __name__ == "__main__":` guard — the tests importing your file would start the loop.
+- Unpacking `name, phone, email = rest.split(";")` before checking the length → `ValueError`.
+
+=== lesson py-16-06
+title: Chapter exam — error handling
+type: exam
+minutes: 6
+skills: exceptions
+--- predict
+What does this print?
+```python
+try:
+    print("A")
+    x = 1 / 0
+    print("B")
+except ZeroDivisionError:
+    print("C")
+else:
+    print("D")
+finally:
+    print("E")
+```
+> The exception skips the rest of the try (no B); the matching except runs (C); else is skipped because an exception occurred; finally always runs (E).
+--- question
+Why is a bare `except:` usually a bad idea?
+[x] It also catches errors you didn't expect, hiding real bugs
+[ ] It is a syntax error
+[ ] It makes the program slower
+> Catch the specific exceptions you know how to handle.
+--- predict
+What does this print?
+```python
+def check(n):
+    if n < 0:
+        raise ValueError("negative")
+    return n * 2
+
+try:
+    print(check(4))
+    print(check(-1))
+except ValueError as e:
+    print("Error:", e)
+```
+> check(4) prints 8; check(−1) raises, so the except block prints the message.
+--- question
+Which exception does `int("12.5")` raise?
+[ ] TypeError
+[x] ValueError
+[ ] ZeroDivisionError
+> The argument is a string (the right type) but its value isn't a whole number.

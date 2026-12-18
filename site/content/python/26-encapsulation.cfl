@@ -1,0 +1,245 @@
+chapter: py-26
+title: Encapsulation
+level: intermediate
+summary: Protect an object's internal state — naming conventions for private attributes, properties with getters and setters, validation and invariants.
+
+=== lesson py-26-01
+title: Private by convention
+type: code
+difficulty: 2
+minutes: 7
+skills: encapsulation, classes
+--- objective
+Hide internal attributes behind methods that keep the object valid.
+--- explain
+**Encapsulation** means an object controls access to its own data, so it can never get into an invalid state.
+
+Python doesn't enforce privacy, but it has strong **conventions**:
+
+- `_balance` — one leading underscore: "internal; don't touch from outside".
+- `__secret` — two leading underscores trigger *name mangling* (it becomes `_ClassName__secret`), which avoids accidental clashes in subclasses.
+
+```python
+class Account:
+    def __init__(self):
+        self._balance = 0
+
+    def deposit(self, amount):
+        if amount <= 0:
+            raise ValueError("deposit must be positive")
+        self._balance += amount
+```
+
+Outside code should use `deposit()`, not write `_balance` directly. The rule that "the balance is never negative" is called an **invariant** — encapsulation protects it.
+--- task
+Write `class FuelTank` with capacity in litres:
+
+- `__init__(self, capacity)` — store it in `_capacity`; start with `_level = 0`
+- `fill(litres)` — adds fuel; raises `ValueError` for non-positive amounts; returns how many litres **didn't fit** (overflow)
+- `use(litres)` — raises `ValueError` if more than available; otherwise subtracts
+- `level()` — returns the current level
+--- starter
+class FuelTank:
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.level = 0
+--- solution
+class FuelTank:
+    def __init__(self, capacity):
+        self._capacity = capacity
+        self._level = 0
+
+    def fill(self, litres):
+        if litres <= 0:
+            raise ValueError("fill amount must be positive")
+        space = self._capacity - self._level
+        added = min(space, litres)
+        self._level += added
+        return litres - added
+
+    def use(self, litres):
+        if litres > self._level:
+            raise ValueError("not enough fuel")
+        self._level -= litres
+
+    def level(self):
+        return self._level
+--- tests
+@cf.test("fill and overflow")
+def _():
+    t = cf.guard(cf.cls("FuelTank"), 50)
+    cf.equal(0, cf.guard(t.fill, 30), "fill(30)")
+    cf.equal(10, cf.guard(t.fill, 30), "fill(30) again (overflow)")
+    cf.equal(50, cf.guard(t.level), "level()")
+
+@cf.test("use and validation")
+def _():
+    t = cf.guard(cf.cls("FuelTank"), 40)
+    cf.guard(t.fill, 25)
+    cf.guard(t.use, 5)
+    cf.equal(20, cf.guard(t.level), "level after using 5")
+    cf.raises(ValueError, t.use, 21)
+    cf.raises(ValueError, t.fill, 0)
+    cf.equal(20, cf.guard(t.level), "level unchanged after errors")
+
+@cf.test("internal attributes are private", hidden=True)
+def _():
+    t = cf.guard(cf.cls("FuelTank"), 10)
+    cf.true(hasattr(t, "_level") and hasattr(t, "_capacity"), "Store the data in _level and _capacity.")
+--- hints
+- Rename the attributes to `_capacity` and `_level`.
+- In `fill`, compute the free space, add as much as fits, and return the rest.
+- Validate before changing anything, raising `ValueError` for bad amounts.
+--- why
+All changes go through methods that check the rules, so the level can never exceed capacity or drop below zero. Failed operations raise before modifying state.
+--- mistakes
+- Changing the level and then raising — the object is left in a bad state.
+- Exposing `level` as a writable attribute that outside code can set to anything.
+
+=== lesson py-26-02
+title: Properties
+type: code
+difficulty: 3
+minutes: 9
+skills: encapsulation, classes
+--- objective
+Use `@property` to expose computed or validated attributes with clean syntax.
+--- explain
+A **property** looks like an attribute but runs code:
+
+```python
+class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius        # goes through the setter below
+
+    @property
+    def celsius(self):
+        return self._celsius
+
+    @celsius.setter
+    def celsius(self, value):
+        if value < -273.15:
+            raise ValueError("below absolute zero")
+        self._celsius = value
+
+    @property
+    def fahrenheit(self):             # read-only computed property
+        return self._celsius * 9 / 5 + 32
+```
+
+`t.celsius = 25` calls the setter; `t.fahrenheit` calls the getter. You get validation **without** changing how callers write code — and you can start with a plain attribute and switch to a property later.
+--- task
+Write `class Resistor` with:
+
+- property `ohms` (getter + setter) that rejects values ≤ 0 with `ValueError`
+- read-only property `kilo_ohms` returning `ohms / 1000`
+- method `current(volts)` returning `volts / ohms`
+- `__init__(self, ohms)` that uses the setter (so invalid values are rejected at creation too)
+--- starter
+class Resistor:
+    def __init__(self, ohms):
+        self.ohms = ohms
+--- solution
+class Resistor:
+    def __init__(self, ohms):
+        self.ohms = ohms
+
+    @property
+    def ohms(self):
+        return self._ohms
+
+    @ohms.setter
+    def ohms(self, value):
+        if value <= 0:
+            raise ValueError("resistance must be positive")
+        self._ohms = value
+
+    @property
+    def kilo_ohms(self):
+        return self._ohms / 1000
+
+    def current(self, volts):
+        return volts / self._ohms
+--- tests
+@cf.test("property access")
+def _():
+    r = cf.guard(cf.cls("Resistor"), 4700)
+    cf.equal(4700, r.ohms, "r.ohms")
+    cf.near(4.7, r.kilo_ohms, what="r.kilo_ohms")
+    r.ohms = 220
+    cf.near(220 / 1000, r.kilo_ohms, what="kilo_ohms after setting ohms = 220")
+
+@cf.test("validation")
+def _():
+    R = cf.cls("Resistor")
+    cf.raises(ValueError, R, 0, what="Resistor(0)")
+    r = cf.guard(R, 100)
+    try:
+        r.ohms = -5
+        cf.true(False, "Setting ohms to -5 should raise ValueError")
+    except ValueError:
+        pass
+    cf.equal(100, r.ohms, "ohms unchanged after rejected value")
+
+@cf.test("kilo_ohms is read-only and current works", hidden=True)
+def _():
+    r = cf.guard(cf.cls("Resistor"), 450)
+    cf.near(0.02, cf.guard(r.current, 9), what="current(9)")
+    try:
+        r.kilo_ohms = 1
+        cf.true(False, "kilo_ohms should be read-only (no setter)")
+    except AttributeError:
+        pass
+--- hints
+- Decorate a getter with `@property` and the setter with `@ohms.setter`.
+- Store the real value in `self._ohms`.
+- `kilo_ohms` only needs a getter — without a setter, assignment raises `AttributeError`.
+--- why
+Because `__init__` assigns `self.ohms`, even construction goes through the validating setter. Callers use simple attribute syntax while the class enforces its rules.
+--- mistakes
+- Assigning `self.ohms = value` *inside* the setter → infinite recursion.
+- Storing the value in `self.ohms` and the property both — use a separate `_ohms`.
+
+=== lesson py-26-03
+title: Chapter exam — encapsulation
+type: exam
+minutes: 5
+skills: encapsulation
+--- question
+What does a single leading underscore (`_level`) signal in Python?
+[x] The attribute is internal — outside code shouldn't use it directly
+[ ] Python will refuse all outside access
+[ ] The attribute is a constant
+> It's a convention, but a strongly followed one.
+--- predict
+What does this print?
+```python
+class Box:
+    def __init__(self):
+        self.__secret = 42
+
+b = Box()
+print(hasattr(b, "__secret"), b._Box__secret)
+```
+> Double-underscore names are mangled to _ClassName__name.
+--- question
+Why use a property instead of a plain attribute?
+[ ] Properties are faster
+[x] To run validation or computation while keeping attribute-style syntax
+[ ] Properties can't be read
+> Callers write r.ohms = 5 but your setter still checks the value.
+--- predict
+What does this print?
+```python
+class Temp:
+    def __init__(self, c):
+        self._c = c
+    @property
+    def f(self):
+        return self._c * 9 / 5 + 32
+
+t = Temp(100)
+t._c = 0
+print(t.f)
+```
+> The property is computed on every access, so it reflects the current _c.

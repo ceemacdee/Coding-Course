@@ -1,0 +1,171 @@
+chapter: py-47
+title: Dataclasses
+level: advanced
+summary: Generate boilerplate with @dataclass — defaults, default_factory, frozen and ordered dataclasses, __post_init__ validation and asdict.
+
+=== lesson py-47-01
+title: @dataclass basics
+type: code
+difficulty: 3
+minutes: 9
+skills: dataclasses, classes
+--- objective
+Replace hand-written `__init__`, `__repr__` and `__eq__` with a dataclass.
+--- explain
+Classes that mainly hold data need a lot of boilerplate. `@dataclass` generates it from annotated fields:
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class Sensor:
+    name: str
+    unit: str = "C"
+    readings: list[float] = field(default_factory=list)   # a NEW list per instance
+
+    def latest(self):
+        return self.readings[-1] if self.readings else None
+```
+
+You get `__init__`, a readable `__repr__` and value-based `__eq__` automatically. Never use a mutable default like `readings: list = []` — all instances would share it; `field(default_factory=list)` creates a fresh one each time.
+--- task
+Write `@dataclass class InventoryItem` with fields `name: str`, `unit_price: float`, `quantity: int = 0` and `tags: list[str]` defaulting to a new empty list. Add methods `total_value()` (rounded to 2 decimals) and `restock(n)`.
+--- starter
+class InventoryItem:
+    def __init__(self, name, unit_price, quantity=0, tags=[]):
+        self.name = name
+        self.unit_price = unit_price
+        self.quantity = quantity
+        self.tags = tags
+--- solution
+from dataclasses import dataclass, field
+
+
+@dataclass
+class InventoryItem:
+    name: str
+    unit_price: float
+    quantity: int = 0
+    tags: list[str] = field(default_factory=list)
+
+    def total_value(self):
+        return round(self.unit_price * self.quantity, 2)
+
+    def restock(self, n):
+        self.quantity += n
+--- tests
+import dataclasses
+
+@cf.test("generated init, repr and eq")
+def _():
+    I = cf.cls("InventoryItem")
+    a = cf.guard(I, "bolt", 0.1, 40)
+    cf.equal("InventoryItem(name='bolt', unit_price=0.1, quantity=40, tags=[])", repr(a))
+    cf.true(a == cf.guard(I, "bolt", 0.1, 40), "equal items compare equal")
+    cf.equal(4.0, cf.guard(a.total_value))
+
+@cf.test("tags are not shared between instances")
+def _():
+    I = cf.cls("InventoryItem")
+    a, b = cf.guard(I, "a", 1.0), cf.guard(I, "b", 2.0)
+    a.tags.append("fragile")
+    cf.equal([], b.tags, "b.tags after changing a.tags")
+    cf.true(dataclasses.is_dataclass(I), "Use the @dataclass decorator.")
+--- hints
+- Import `dataclass` and `field` from `dataclasses`.
+- Fields are class-level annotations; defaults follow `=`.
+- `tags: list[str] = field(default_factory=list)`.
+--- why
+The decorator writes the repetitive methods for you from the field list, and `default_factory` ensures each item gets its own tag list — fixing the shared-mutable-default bug in the starter.
+--- mistakes
+- `tags: list = []` — dataclasses actually reject this with a `ValueError` to protect you.
+- Putting a field without a default after one with a default.
+
+=== lesson py-47-02
+title: Frozen, ordered and validated
+type: code
+difficulty: 4
+minutes: 10
+skills: dataclasses, validation
+--- objective
+Make immutable, sortable dataclasses that validate their data.
+--- explain
+Options on `@dataclass`:
+
+- `frozen=True` — instances are immutable (assignment raises `FrozenInstanceError`) and therefore hashable.
+- `order=True` — generates `<`, `<=`, … comparing fields **in declaration order**.
+
+`__post_init__` runs after the generated `__init__` — the place for validation:
+
+```python
+@dataclass(frozen=True, order=True)
+class Version:
+    major: int
+    minor: int
+    def __post_init__(self):
+        if self.major < 0:
+            raise ValueError("negative version")
+```
+
+`dataclasses.asdict(obj)` converts to a dict (handy for JSON) and `dataclasses.replace(obj, field=new)` makes a modified copy of a frozen instance.
+--- task
+Write `@dataclass(frozen=True, order=True) class Reading` with fields `timestamp: int`, `sensor: str`, `value: float`. Validate in `__post_init__`: timestamp ≥ 0 and sensor not empty (`ValueError`). Then write `to_json(readings)` returning a JSON array of the readings **sorted**, using `asdict`.
+--- starter
+from dataclasses import dataclass
+
+
+@dataclass
+class Reading:
+    timestamp: int
+    sensor: str
+    value: float
+
+
+def to_json(readings):
+    return "[]"
+--- solution
+import json
+from dataclasses import dataclass, asdict
+
+
+@dataclass(frozen=True, order=True)
+class Reading:
+    timestamp: int
+    sensor: str
+    value: float
+
+    def __post_init__(self):
+        if self.timestamp < 0:
+            raise ValueError("timestamp must be >= 0")
+        if not self.sensor:
+            raise ValueError("sensor name required")
+
+
+def to_json(readings):
+    return json.dumps([asdict(r) for r in sorted(readings)])
+--- tests
+import dataclasses
+
+@cf.test("sorted JSON")
+def _():
+    R = cf.cls("Reading")
+    rs = [cf.guard(R, 20, "T1", 21.5), cf.guard(R, 10, "T2", 19.0), cf.guard(R, 10, "T1", 18.5)]
+    cf.equal('[{"timestamp": 10, "sensor": "T1", "value": 18.5}, {"timestamp": 10, "sensor": "T2", "value": 19.0}, {"timestamp": 20, "sensor": "T1", "value": 21.5}]', cf.call("to_json", rs))
+
+@cf.test("frozen and validated")
+def _():
+    R = cf.cls("Reading")
+    r = cf.guard(R, 1, "T1", 2.0)
+    cf.raises(dataclasses.FrozenInstanceError, setattr, r, "value", 3.0, what="assigning to a frozen field")
+    cf.raises(ValueError, R, -1, "T1", 0.0, what="negative timestamp")
+    cf.raises(ValueError, R, 1, "", 0.0, what="empty sensor")
+    cf.equal(1, len({r, cf.guard(R, 1, "T1", 2.0)}), "frozen readings are hashable")
+--- hints
+- `@dataclass(frozen=True, order=True)`.
+- Raise `ValueError` inside `__post_init__(self)`.
+- `json.dumps([asdict(r) for r in sorted(readings)])`.
+--- why
+`order=True` compares `(timestamp, sensor, value)` tuples, so sorting orders by time then sensor. Frozen instances can't be modified after validation, so they always stay valid — and they're hashable.
+--- mistakes
+- Trying to "fix" values inside `__post_init__` of a frozen dataclass with normal assignment (it raises).
+- Declaring fields in a different order, which changes the sort order.

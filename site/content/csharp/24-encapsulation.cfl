@@ -1,0 +1,241 @@
+chapter: cs-24
+title: Encapsulation
+level: intermediate
+summary: Protect invariants by hiding state, exposing intent-revealing methods, returning read-only views of collections, and failing fast on invalid operations.
+
+=== lesson cs-24-01
+title: Guarding invariants
+type: code
+difficulty: 3
+minutes: 9
+skills: encapsulation, classes, exceptions
+--- objective
+Design a class whose state can only change through methods that keep it valid.
+--- explain
+An **invariant** is a rule that must always hold — "a fuel tank's level is between 0 and its capacity". Encapsulation protects invariants:
+
+- keep fields **private**,
+- expose **operations** (`Fill`, `Use`) instead of setters,
+- **validate before changing** anything, and throw if the operation is invalid (`InvalidOperationException` for "not allowed right now", `ArgumentException` for bad arguments).
+
+This way no caller — however buggy — can put the object into an impossible state.
+--- task
+Write `class FuelTank`:
+
+- constructor `FuelTank(double capacity)` (reject ≤ 0 with `ArgumentOutOfRangeException`)
+- read-only properties `Capacity` and `Level`
+- `double Fill(double litres)` — rejects non-positive amounts (`ArgumentOutOfRangeException`), fills as much as fits and **returns the overflow**
+- `void Use(double litres)` — throws `InvalidOperationException` if there isn't enough fuel; failed operations must leave `Level` unchanged
+--- starter
+class FuelTank
+{
+    public double Capacity;
+    public double Level;
+}
+--- solution
+class FuelTank
+{
+    public double Capacity { get; }
+    public double Level { get; private set; }
+
+    public FuelTank(double capacity)
+    {
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        Capacity = capacity;
+    }
+
+    public double Fill(double litres)
+    {
+        if (litres <= 0) throw new ArgumentOutOfRangeException(nameof(litres));
+        double added = Math.Min(Capacity - Level, litres);
+        Level += added;
+        return litres - added;
+    }
+
+    public void Use(double litres)
+    {
+        if (litres <= 0) throw new ArgumentOutOfRangeException(nameof(litres));
+        if (litres > Level) throw new InvalidOperationException("Not enough fuel.");
+        Level -= litres;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("fill and overflow")]
+    public static void Fill()
+    {
+        var t = CF.New("FuelTank", 50.0);
+        CF.Near(0, CF.Invoke(t, "Fill", 30.0), what: "Fill(30)");
+        CF.Near(10, CF.Invoke(t, "Fill", 30.0), what: "Fill(30) again");
+        CF.Near(50, CF.Get(t, "Level"), what: "Level");
+    }
+
+    [Test("invalid operations leave the tank unchanged")]
+    public static void Invalid()
+    {
+        var t = CF.New("FuelTank", 40.0);
+        CF.Invoke(t, "Fill", 25.0);
+        CF.Throws<InvalidOperationException>(() => CF.Invoke(t, "Use", 30.0), "Use(30) with 25 L");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Invoke(t, "Fill", 0.0), "Fill(0)");
+        CF.Near(25, CF.Get(t, "Level"), what: "Level after failed operations");
+    }
+
+    [Test("state is encapsulated", Hidden = true)]
+    public static void Encapsulated()
+    {
+        var p = CF.Type("FuelTank").GetProperty("Level");
+        CF.True(p != null && (p.SetMethod == null || !p.SetMethod.IsPublic), "Level must not be publicly settable.");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("FuelTank", 0.0), "new FuelTank(0)");
+    }
+}
+--- hints
+- Make `Level` a property with a `private set`, and `Capacity` get-only.
+- In `Fill`, compute how much fits (`Capacity - Level`) and return the rest.
+- Check every condition **before** modifying `Level`.
+--- why
+Outside code can't assign `Level`, and every method validates first, so the tank can never be overfilled or go negative — even when a caller makes a mistake.
+--- mistakes
+- Exposing a public setter "for convenience".
+- Throwing after partially updating the state.
+
+=== lesson cs-24-02
+title: Read-only collections
+type: code
+difficulty: 3
+minutes: 9
+skills: encapsulation, collections
+--- objective
+Expose collections without letting callers modify them.
+--- explain
+A classic encapsulation leak:
+
+```csharp
+public List<string> Items { get; } = new();   // callers can Items.Clear()!
+```
+
+Even a get-only property returns a reference to the **same list**. Instead, keep the list private and expose a **read-only view**:
+
+```csharp
+private readonly List<string> _items = new();
+public IReadOnlyList<string> Items => _items;   // callers can read, not modify
+public void Add(string item) { /* validate */ _items.Add(item); }
+```
+
+`IReadOnlyList<T>` has `Count` and indexing but no `Add`/`Remove`. (You'll study `List<T>` and interfaces in detail soon.)
+--- task
+Write `class Playlist` with:
+
+- `IReadOnlyList<string> Tracks` (read-only view of a private list)
+- `void Add(string track)` — rejects blank names (`ArgumentException`) and duplicates (ignore case; `InvalidOperationException`)
+- `bool Remove(string track)` — returns whether something was removed (ignore case)
+- an `int Count` property
+--- starter
+class Playlist
+{
+    public List<string> Tracks = new List<string>();
+}
+--- solution
+class Playlist
+{
+    private readonly List<string> _tracks = new List<string>();
+
+    public IReadOnlyList<string> Tracks => _tracks;
+
+    public int Count => _tracks.Count;
+
+    public void Add(string track)
+    {
+        if (string.IsNullOrWhiteSpace(track)) throw new ArgumentException("Track name required.", nameof(track));
+        foreach (var t in _tracks)
+        {
+            if (string.Equals(t, track, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Duplicate track.");
+        }
+        _tracks.Add(track);
+    }
+
+    public bool Remove(string track)
+    {
+        for (int i = 0; i < _tracks.Count; i++)
+        {
+            if (string.Equals(_tracks[i], track, StringComparison.OrdinalIgnoreCase))
+            {
+                _tracks.RemoveAt(i);
+                return true;
+            }
+        }
+        return false;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("add and remove")]
+    public static void AddRemove()
+    {
+        var p = CF.New("Playlist");
+        CF.Invoke(p, "Add", "Intro");
+        CF.Invoke(p, "Add", "Launch");
+        CF.Equal(true, CF.Invoke(p, "Remove", "INTRO"), "Remove(\"INTRO\")");
+        CF.Equal(false, CF.Invoke(p, "Remove", "missing"), "Remove(\"missing\")");
+        CF.Sequence(new[] { "Launch" }, (IEnumerable<string>)CF.Get(p, "Tracks")!, "Tracks");
+        CF.Equal(1, CF.Get(p, "Count"), "Count");
+    }
+
+    [Test("validation")]
+    public static void Validation()
+    {
+        var p = CF.New("Playlist");
+        CF.Invoke(p, "Add", "Orbit");
+        CF.Throws<InvalidOperationException>(() => CF.Invoke(p, "Add", "orbit"), "duplicate (different case)");
+        CF.Throws<ArgumentException>(() => CF.Invoke(p, "Add", "  "), "blank name");
+    }
+
+    [Test("Tracks can't be modified from outside", Hidden = true)]
+    public static void ReadOnlyView()
+    {
+        var p = CF.New("Playlist");
+        CF.Invoke(p, "Add", "A");
+        var tracks = CF.Get(p, "Tracks");
+        CF.True(tracks is IReadOnlyList<string>, "Tracks should be an IReadOnlyList<string>.");
+        var prop = CF.Type("Playlist").GetProperty("Tracks");
+        CF.True(prop != null && prop.PropertyType == typeof(IReadOnlyList<string>), "Declare Tracks with the type IReadOnlyList<string>.");
+    }
+}
+--- hints
+- Store the data in `private readonly List<string> _tracks = new List<string>();`.
+- `public IReadOnlyList<string> Tracks => _tracks;` exposes a read-only view.
+- Use `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)` for case-insensitive checks.
+--- why
+Callers can enumerate and index `Tracks`, but adding or removing must go through `Add`/`Remove`, which enforce the no-blank and no-duplicate rules.
+--- mistakes
+- Exposing the `List<string>` itself (anyone can call `Clear`).
+- Comparing names case-sensitively.
+
+=== lesson cs-24-03
+title: Chapter exam — encapsulation
+type: exam
+minutes: 4
+skills: encapsulation
+--- question
+A class exposes `public List<int> Scores { get; }`. Can callers add scores?
+[x] Yes — the getter returns the actual list, which callers can modify
+[ ] No — get-only properties are fully read-only
+[ ] Only inside the class
+> get-only prevents replacing the list, not modifying it.
+--- question
+Which exception best signals "this operation isn't valid in the object's current state"?
+[ ] ArgumentNullException
+[x] InvalidOperationException
+[ ] FormatException
+> For example, withdrawing more than the balance or using a closed connection.
+--- question
+What is an invariant?
+[x] A rule about an object's state that must always be true
+[ ] A variable that never changes type
+[ ] A method with no parameters
+> Encapsulation exists to protect invariants.

@@ -1,0 +1,421 @@
+chapter: cs-53
+title: Algorithms
+level: advanced
+summary: Classic algorithms in C# — binary search, merge sort with comparers, breadth-first search for robot path planning, and Dijkstra's shortest paths.
+
+=== lesson cs-53-01
+title: Binary search
+type: code
+difficulty: 3
+minutes: 10
+skills: algorithms, searching
+--- objective
+Find items in sorted data in O(log n) — and find where a missing item would go.
+--- explain
+**Binary search** repeatedly halves the search range of a **sorted** array:
+
+```csharp
+int lo = 0, hi = a.Length - 1;
+while (lo <= hi)
+{
+    int mid = lo + (hi - lo) / 2;      // avoids overflow of (lo + hi)
+    if (a[mid] == target) return mid;
+    if (a[mid] < target) lo = mid + 1; else hi = mid - 1;
+}
+return -1;
+```
+
+A million items need at most 20 comparisons. `Array.BinarySearch` returns the bitwise complement (`~index`) of the insertion point when the item is missing.
+--- task
+Write:
+
+- `static int IndexOf(int[] sorted, int target)` — index or -1, using your own binary search (no `Array.BinarySearch`)
+- `static int LowerBound(int[] sorted, int target)` — the first index whose value is ≥ target (`sorted.Length` if none); works with duplicates
+- `static int CountInRange(int[] sorted, int low, int high)` — how many values are in `[low, high]`, using `LowerBound`
+--- starter
+static int IndexOf(int[] sorted, int target) => Array.IndexOf(sorted, target);
+
+static int LowerBound(int[] sorted, int target) => 0;
+
+static int CountInRange(int[] sorted, int low, int high) => sorted.Count(v => v >= low && v <= high);
+--- solution
+static int IndexOf(int[] sorted, int target)
+{
+    int lo = 0, hi = sorted.Length - 1;
+    while (lo <= hi)
+    {
+        int mid = lo + (hi - lo) / 2;
+        if (sorted[mid] == target) return mid;
+        if (sorted[mid] < target) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return -1;
+}
+
+static int LowerBound(int[] sorted, int target)
+{
+    int lo = 0, hi = sorted.Length;
+    while (lo < hi)
+    {
+        int mid = lo + (hi - lo) / 2;
+        if (sorted[mid] < target) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+static int CountInRange(int[] sorted, int low, int high) =>
+    high < low ? 0 : LowerBound(sorted, high + 1) - LowerBound(sorted, low);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static readonly int[] Data = { 2, 4, 4, 4, 7, 9, 12, 15 };
+
+    [Test("IndexOf")]
+    public static void Index()
+    {
+        CF.Equal(4, CF.Call("IndexOf", Data, 7), "IndexOf 7");
+        CF.Equal(-1, CF.Call("IndexOf", Data, 8), "IndexOf 8");
+        CF.Equal(-1, CF.Call("IndexOf", new int[0], 1), "empty array");
+        CF.True(new[] { 1, 2, 3 }.Contains((int)CF.Call("IndexOf", Data, 4)!), "IndexOf 4 should return the index of one of the 4s");
+    }
+
+    [Test("LowerBound and CountInRange")]
+    public static void Bounds()
+    {
+        CF.Equal(1, CF.Call("LowerBound", Data, 4), "LowerBound 4 (first of the duplicates)");
+        CF.Equal(4, CF.Call("LowerBound", Data, 5), "LowerBound 5");
+        CF.Equal(8, CF.Call("LowerBound", Data, 99), "LowerBound 99");
+        CF.Equal(0, CF.Call("LowerBound", Data, -5), "LowerBound -5");
+        CF.Equal(5, CF.Call("CountInRange", Data, 4, 9), "values in [4, 9]");
+        CF.Equal(0, CF.Call("CountInRange", Data, 10, 11), "values in [10, 11]");
+    }
+
+    [Test("really binary search", Hidden = true)]
+    public static void Structure()
+    {
+        CF.SourceLacks("Array.IndexOf", "Write the search yourself.");
+        CF.SourceLacks("BinarySearch(", "Write the search yourself.");
+        CF.SourceLacks(".Count(", "Use LowerBound in CountInRange instead of counting every element.");
+    }
+}
+--- hints
+- Use `mid = lo + (hi - lo) / 2`.
+- For `LowerBound`, search the half-open range `[lo, hi)`: if `sorted[mid] < target` move `lo` past `mid`, otherwise move `hi` to `mid`.
+- `CountInRange` = `LowerBound(high + 1) - LowerBound(low)`.
+--- why
+`LowerBound` never stops early on a match — it keeps narrowing until it finds the very first position where the value could go, which makes counting ranges two O(log n) searches.
+--- mistakes
+- `while (lo < hi)` vs `lo <= hi` mix-ups that skip the last element or loop forever.
+- `(lo + hi) / 2` overflowing for huge arrays.
+
+=== lesson cs-53-02
+title: Merge sort with comparers
+type: code
+difficulty: 4
+minutes: 12
+skills: algorithms, sorting, generics, recursion
+--- objective
+Implement a stable, generic merge sort that accepts any comparison.
+--- explain
+**Merge sort** splits the array in half, sorts each half recursively, then merges the two sorted halves. It's **O(n log n)** in every case and **stable** (equal items keep their order) — the basis of many library sorts.
+
+Generic sorting takes a comparison so it works for any type and any ordering:
+
+```csharp
+static void Sort<T>(T[] items, Comparison<T> compare);
+Sort(robots, (a, b) => a.Battery.CompareTo(b.Battery));
+```
+
+`Comparison<T>` returns negative / zero / positive like `CompareTo`. `Comparer<T>.Default.Compare` uses `IComparable<T>`.
+--- task
+Write `static List<T> MergeSort<T>(IReadOnlyList<T> items, Comparison<T> compare)` returning a new sorted list (don't call any built-in sort), **stable**, and `static List<T> SortDefault<T>(IReadOnlyList<T> items) where T : IComparable<T>` that calls `MergeSort` with the default ordering. (Local functions can't be overloaded, so the second one needs a different name.)
+--- starter
+static List<T> MergeSort<T>(IReadOnlyList<T> items, Comparison<T> compare) => items.ToList();
+
+static List<T> SortDefault<T>(IReadOnlyList<T> items) where T : IComparable<T> => items.ToList();
+--- solution
+static List<T> MergeSort<T>(IReadOnlyList<T> items, Comparison<T> compare)
+{
+    if (items.Count <= 1) return items.ToList();
+    int mid = items.Count / 2;
+    var left = MergeSort(items.Take(mid).ToList(), compare);
+    var right = MergeSort(items.Skip(mid).ToList(), compare);
+
+    var merged = new List<T>(items.Count);
+    int i = 0, j = 0;
+    while (i < left.Count && j < right.Count)
+    {
+        if (compare(right[j], left[i]) < 0) merged.Add(right[j++]);
+        else merged.Add(left[i++]);
+    }
+    while (i < left.Count) merged.Add(left[i++]);
+    while (j < right.Count) merged.Add(right[j++]);
+    return merged;
+}
+
+static List<T> SortDefault<T>(IReadOnlyList<T> items) where T : IComparable<T> =>
+    MergeSort(items, Comparer<T>.Default.Compare);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("sorts numbers")]
+    public static void Numbers()
+    {
+        var m = CF.Function("SortDefault", 1).MakeGenericMethod(typeof(int));
+        var rnd = new Random(7);
+        var data = Enumerable.Range(0, 500).Select(_ => rnd.Next(-1000, 1000)).ToList();
+        CF.Sequence(data.OrderBy(x => x), (List<int>)m.Invoke(null, new object[] { data })!, "500 random numbers");
+        CF.Equal(0, ((List<int>)m.Invoke(null, new object[] { new List<int>() })!).Count, "empty list");
+    }
+
+    [Test("stable with a custom comparison")]
+    public static void Stable()
+    {
+        var m = CF.Function("MergeSort", 2).MakeGenericMethod(typeof((string, int)));
+        var robots = new List<(string, int)> { ("R1", 50), ("R2", 20), ("R3", 50), ("R4", 20), ("R5", 90) };
+        var sorted = (List<(string, int)>)m.Invoke(null, new object[] { robots, (Comparison<(string, int)>)((a, b) => a.Item2.CompareTo(b.Item2)) })!;
+        CF.Sequence(new[] { "R2", "R4", "R1", "R3", "R5" }, sorted.Select(r => r.Item1), "sorted by battery (equal batteries keep their order)");
+        CF.Equal("R1", robots[0].Item1, "the input list should not be modified");
+    }
+
+    [Test("no built-in sort", Hidden = true)]
+    public static void NoBuiltIn()
+    {
+        CF.SourceLacks(".Sort(", "Implement the merge yourself instead of calling Sort.");
+        CF.SourceLacks("OrderBy", "Implement the merge yourself instead of OrderBy.");
+    }
+}
+--- hints
+- Base case: 0 or 1 items are already sorted.
+- Sort the left and right halves recursively, then merge with two indices.
+- For stability, take from the **left** half when items compare equal (only take from the right when it's strictly smaller).
+- `SortDefault` can pass `Comparer<T>.Default.Compare` to `MergeSort`.
+--- why
+Each level of recursion does O(n) merging work and there are log n levels; preferring the left item on ties keeps equal items in their original order.
+--- mistakes
+- Using `<=` the wrong way round in the merge, which breaks stability.
+- Forgetting to copy the leftovers from whichever half isn't empty.
+
+=== lesson cs-53-03
+title: Robot path planning with BFS
+type: code
+difficulty: 4
+minutes: 13
+skills: algorithms, graphs, robotics
+--- objective
+Find the shortest path on a grid with breadth-first search.
+--- explain
+A warehouse robot moves on a grid (up, down, left, right) and must avoid shelves. **Breadth-first search** explores cells in order of distance from the start, so the first time it reaches the goal it has found a shortest path.
+
+```
+queue ← [start]; cameFrom[start] = start
+while queue not empty:
+    cell ← dequeue
+    if cell == goal: rebuild path by following cameFrom back
+    for each free neighbour not yet seen: cameFrom[n] = cell; enqueue n
+```
+--- task
+Write `static List<(int Row, int Col)>? ShortestPath(string[] grid)` where the grid uses `S` (start), `G` (goal), `#` (wall) and `.` (free). Return the path from S to G inclusive, or `null` if unreachable. When several shortest paths exist any is fine. Neighbours: up, down, left, right.
+--- starter
+static List<(int Row, int Col)>? ShortestPath(string[] grid) => null;
+--- solution
+static List<(int Row, int Col)>? ShortestPath(string[] grid)
+{
+    (int, int) Find(char c)
+    {
+        for (int r = 0; r < grid.Length; r++)
+        {
+            int col = grid[r].IndexOf(c);
+            if (col >= 0) return (r, col);
+        }
+        throw new ArgumentException($"grid has no '{c}'");
+    }
+
+    var start = Find('S');
+    var goal = Find('G');
+    var cameFrom = new Dictionary<(int, int), (int, int)> { [start] = start };
+    var queue = new Queue<(int, int)>();
+    queue.Enqueue(start);
+    var moves = new[] { (-1, 0), (1, 0), (0, -1), (0, 1) };
+
+    while (queue.Count > 0)
+    {
+        var cell = queue.Dequeue();
+        if (cell == goal)
+        {
+            var path = new List<(int Row, int Col)>();
+            for (var c = goal; c != start; c = cameFrom[c]) path.Add(c);
+            path.Add(start);
+            path.Reverse();
+            return path;
+        }
+        foreach (var (dr, dc) in moves)
+        {
+            var (r, col) = (cell.Item1 + dr, cell.Item2 + dc);
+            if (r < 0 || r >= grid.Length || col < 0 || col >= grid[r].Length) continue;
+            if (grid[r][col] == '#' || cameFrom.ContainsKey((r, col))) continue;
+            cameFrom[(r, col)] = cell;
+            queue.Enqueue((r, col));
+        }
+    }
+    return null;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static List<(int, int)>? Path(params string[] grid) => (List<(int, int)>?)CF.Call("ShortestPath", (object)grid);
+
+    static void CheckPath(string[] grid, List<(int, int)>? path, int expectedSteps)
+    {
+        CF.True(path != null, "Expected a path but got null.");
+        CF.Equal(expectedSteps, path!.Count - 1, "number of moves");
+        CF.Equal('S', grid[path[0].Item1][path[0].Item2], "the path should start at S");
+        CF.Equal('G', grid[path[^1].Item1][path[^1].Item2], "the path should end at G");
+        for (int i = 1; i < path.Count; i++)
+        {
+            var (r, c) = path[i];
+            CF.True(grid[r][c] != '#', $"The path goes through a wall at ({r}, {c}).");
+            CF.True(Math.Abs(r - path[i - 1].Item1) + Math.Abs(c - path[i - 1].Item2) == 1, $"Step {i} isn't a single up/down/left/right move.");
+        }
+    }
+
+    [Test("finds a shortest path")]
+    public static void Finds()
+    {
+        var g = new[] { "S.#.....", "..#.##.#", "..#..#..", "....#..G" };
+        CheckPath(g, Path(g), 16);
+        var open = new[] { "S..", "...", "..G" };
+        CheckPath(open, Path(open), 4);
+    }
+
+    [Test("unreachable goal")]
+    public static void Blocked() => CF.Equal(null, Path("S#G"), "S#G");
+}
+--- hints
+- Find the S and G coordinates first.
+- Use a `Queue<(int, int)>` and a `Dictionary` mapping each cell to the cell you came from (it also marks cells as seen).
+- When you dequeue the goal, follow `cameFrom` back to the start and reverse.
+--- why
+BFS expands cells in waves of equal distance, so the goal is first reached by a shortest route; the `cameFrom` map records that route so it can be reconstructed.
+--- mistakes
+- Marking cells as seen when dequeued instead of when enqueued (cells get queued many times).
+- Using a stack (depth-first), which finds *a* path but not necessarily the shortest.
+
+=== lesson cs-53-04
+title: Dijkstra's shortest paths
+type: code
+difficulty: 5
+minutes: 14
+skills: algorithms, graphs, data-structures
+--- objective
+Compute shortest routes in a weighted network with Dijkstra's algorithm and a priority queue.
+--- explain
+When edges have different costs (road lengths, travel times, cable losses), BFS isn't enough. **Dijkstra's algorithm** always expands the unvisited node with the smallest known distance:
+
+```
+dist[start] = 0; pq.Enqueue(start, 0)
+while pq not empty:
+    (node, d) = pq.Dequeue()
+    if d > dist[node]: continue          // stale entry
+    for each (next, w) of node:
+        if d + w < dist[next]: dist[next] = d + w; prev[next] = node; pq.Enqueue(next, d + w)
+```
+
+It requires non-negative weights and runs in O((V + E) log V) with a priority queue.
+--- task
+Write `static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end)` treating roads as **two-way**. Return the minimum total cost and the route (start to end, inclusive), or `null` if unreachable. Start == end → `(0, [start])`.
+--- starter
+static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end) => null;
+--- solution
+static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end)
+{
+    var graph = new Dictionary<string, List<(string To, int Cost)>>();
+    void Link(string a, string b, int c)
+    {
+        if (!graph.TryGetValue(a, out var list)) graph[a] = list = new();
+        list.Add((b, c));
+    }
+    foreach (var (from, to, cost) in roads)
+    {
+        Link(from, to, cost);
+        Link(to, from, cost);
+    }
+
+    var dist = new Dictionary<string, int> { [start] = 0 };
+    var prev = new Dictionary<string, string>();
+    var pq = new PriorityQueue<string, int>();
+    pq.Enqueue(start, 0);
+
+    while (pq.TryDequeue(out var node, out var d))
+    {
+        if (d > dist[node]) continue;
+        if (node == end) break;
+        foreach (var (next, w) in graph.GetValueOrDefault(node, new()))
+        {
+            int nd = d + w;
+            if (!dist.TryGetValue(next, out var old) || nd < old)
+            {
+                dist[next] = nd;
+                prev[next] = node;
+                pq.Enqueue(next, nd);
+            }
+        }
+    }
+
+    if (!dist.ContainsKey(end)) return null;
+    var route = new List<string> { end };
+    for (var n = end; n != start; n = prev[n]) route.Add(prev[n]);
+    route.Reverse();
+    return (dist[end], route);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static readonly List<(string, string, int)> Roads = new()
+    {
+        ("depot", "A", 7), ("depot", "B", 9), ("depot", "F", 14), ("A", "B", 10), ("A", "C", 15),
+        ("B", "C", 11), ("B", "F", 2), ("C", "D", 6), ("D", "E", 9), ("E", "F", 9)
+    };
+
+    static (int, List<string>)? Run(string a, string b, List<(string, string, int)>? roads = null) =>
+        ((int, List<string>)?)CF.Call("Cheapest", roads ?? Roads, a, b);
+
+    [Test("cheapest routes")]
+    public static void Routes()
+    {
+        var r = Run("depot", "E");
+        CF.True(r != null, "depot → E should be reachable");
+        CF.Equal(20, r!.Value.Item1, "cost depot → E");
+        CF.Sequence(new[] { "depot", "B", "F", "E" }, r.Value.Item2, "route depot → E");
+        CF.Equal(20, Run("E", "depot")!.Value.Item1, "roads are two-way");
+        CF.Equal(20, Run("depot", "C")!.Value.Item1, "cost depot → C");
+    }
+
+    [Test("edge cases")]
+    public static void Edges()
+    {
+        var same = Run("A", "A");
+        CF.Equal(0, same!.Value.Item1, "same start and end");
+        CF.Sequence(new[] { "A" }, same.Value.Item2, "route to itself");
+        var islands = new List<(string, string, int)> { ("X", "Y", 1), ("P", "Q", 1) };
+        CF.Equal(null, Run("X", "Q", islands), "unreachable");
+    }
+}
+--- hints
+- Build an adjacency list: `Dictionary<string, List<(string To, int Cost)>>`, adding each road in both directions.
+- Use `PriorityQueue<string, int>` keyed by distance; skip entries whose distance is larger than the best known (stale).
+- Record `prev[next] = node` when you improve a distance, then walk back from the end.
+--- why
+Nodes come out of the priority queue in order of their final shortest distance, so once a node is dequeued with its best distance nothing can improve it; `prev` remembers how each best distance was reached.
+--- mistakes
+- Treating roads as one-way.
+- Not skipping stale queue entries, which wastes work (and can give wrong routes if `prev` is overwritten carelessly).

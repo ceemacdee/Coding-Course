@@ -1,0 +1,218 @@
+chapter: cs-26
+title: Polymorphism
+level: intermediate
+summary: Treat objects of different classes uniformly through a shared base type, rely on virtual dispatch, and use type tests and pattern matching only where needed.
+
+=== lesson cs-26-01
+title: One call, many behaviours
+type: code
+difficulty: 3
+minutes: 9
+skills: polymorphism, inheritance
+--- objective
+Process a mixed collection through a base-class reference.
+--- explain
+**Polymorphism** lets code work with a base type while each object behaves according to its real type:
+
+```csharp
+List<Shape> shapes = new() { new Circle(1), new Square(2) };
+foreach (Shape s in shapes)
+    Console.WriteLine(s.Area());    // each class's own override runs
+```
+
+The calling code depends only on `Shape`'s **interface** — adding a new shape class needs no changes to the loop. This is *virtual dispatch*: the runtime picks the override based on the object's actual type.
+--- task
+Create `abstract`-free base class `SmartDevice(string name)` with a `virtual string Report()` returning `"<name>: online"`. Derive `Light` (brightness %), `Thermostat` (target °C) and `Door` (locked bool), each overriding `Report()`:
+
+- Light → `"<name>: light at <b>%"`
+- Thermostat → `"<name>: heating to <t>°C"`
+- Door → `"<name>: locked"` / `"<name>: UNLOCKED"`
+
+Write `static string StatusReport(List<SmartDevice> devices)` joining all reports with `"\n"` — with **no** type checks.
+--- starter
+class SmartDevice
+{
+}
+--- solution
+static string StatusReport(List<SmartDevice> devices)
+{
+    var lines = new List<string>();
+    foreach (var d in devices) lines.Add(d.Report());
+    return string.Join("\n", lines);
+}
+
+class SmartDevice
+{
+    public string Name { get; }
+    public SmartDevice(string name) => Name = name;
+    public virtual string Report() => $"{Name}: online";
+}
+
+class Light : SmartDevice
+{
+    public int Brightness { get; }
+    public Light(string name, int brightness) : base(name) => Brightness = brightness;
+    public override string Report() => $"{Name}: light at {Brightness}%";
+}
+
+class Thermostat : SmartDevice
+{
+    public double Target { get; }
+    public Thermostat(string name, double target) : base(name) => Target = target;
+    public override string Report() => $"{Name}: heating to {Target}°C";
+}
+
+class Door : SmartDevice
+{
+    public bool Locked { get; }
+    public Door(string name, bool locked) : base(name) => Locked = locked;
+    public override string Report() => $"{Name}: {(Locked ? "locked" : "UNLOCKED")}";
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static IList Devices()
+    {
+        var listType = typeof(List<>).MakeGenericType(CF.Type("SmartDevice"));
+        var list = (IList)Activator.CreateInstance(listType)!;
+        list.Add(CF.New("Light", "Hall", 80));
+        list.Add(CF.New("Thermostat", "Lounge", 21.0));
+        list.Add(CF.New("Door", "Front", false));
+        return list;
+    }
+
+    [Test("status report")]
+    public static void Report() => CF.Equal("Hall: light at 80%\nLounge: heating to 21°C\nFront: UNLOCKED", CF.Call("StatusReport", Devices()), "StatusReport(...)");
+
+    [Test("base device and no type checks", Hidden = true)]
+    public static void Base()
+    {
+        CF.Equal("Hub: online", CF.Invoke(CF.New("SmartDevice", "Hub"), "Report"), "SmartDevice.Report()");
+        CF.False(CF.Code.Contains(" is ") || CF.Code.Contains("GetType"), "StatusReport should rely on Report() instead of checking types.");
+    }
+}
+--- hints
+- Give `SmartDevice` a constructor, a `Name` property and a `virtual` Report.
+- Each subclass calls `: base(name)` and overrides `Report`.
+- `StatusReport` just calls `d.Report()` for every device.
+--- why
+`StatusReport` knows only about `SmartDevice`; virtual dispatch selects each subclass's `Report` at runtime, so new device types plug in without touching it.
+--- mistakes
+- Forgetting `virtual` on the base method — overrides won't compile.
+- Writing `if (d is Light) ... else if (d is Door) ...` in StatusReport.
+
+=== lesson cs-26-02
+title: Type tests and pattern matching
+type: code
+difficulty: 3
+minutes: 8
+skills: polymorphism, pattern-matching
+--- objective
+Use `is`, `as` and type patterns safely when you genuinely need the concrete type.
+--- explain
+Sometimes you do need to know the concrete type — e.g. only some objects support an extra operation:
+
+```csharp
+if (device is Light light)          // type test + new variable in one step
+    light.Dim(50);
+
+var door = device as Door;          // null if it isn't a Door
+door?.Lock();
+
+string kind = device switch
+{
+    Light l when l.Brightness > 90 => "bright light",
+    Light => "light",
+    Door { Locked: true } => "locked door",     // property pattern
+    _ => "other",
+};
+```
+
+Prefer virtual methods for behaviour shared by all types; reserve type tests for special cases.
+--- task
+Given `Shape`, `Circle(double r)`, `Rectangle(double w, double h)` (provided), write `static string Classify(Shape s)` using a **switch expression with type and property patterns**:
+
+- a `Rectangle` with equal sides → `"square"`
+- any other `Rectangle` → `"rectangle"`
+- a `Circle` with radius > 10 → `"large circle"`
+- any other `Circle` → `"circle"`
+- anything else → `"unknown"`
+--- starter
+static string Classify(Shape s) => "unknown";
+
+class Shape { }
+class Circle(double r) : Shape { public double R { get; } = r; }
+class Rectangle(double w, double h) : Shape { public double W { get; } = w; public double H { get; } = h; }
+--- solution
+static string Classify(Shape s) => s switch
+{
+    Rectangle r when r.W == r.H => "square",
+    Rectangle => "rectangle",
+    Circle { R: > 10 } => "large circle",
+    Circle => "circle",
+    _ => "unknown",
+};
+
+class Shape { }
+class Circle(double r) : Shape { public double R { get; } = r; }
+class Rectangle(double w, double h) : Shape { public double W { get; } = w; public double H { get; } = h; }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("classifies shapes")]
+    public static void Classify()
+    {
+        CF.Equal("square", CF.Call("Classify", CF.New("Rectangle", 3.0, 3.0)), "3 x 3 rectangle");
+        CF.Equal("rectangle", CF.Call("Classify", CF.New("Rectangle", 3.0, 4.0)), "3 x 4 rectangle");
+        CF.Equal("large circle", CF.Call("Classify", CF.New("Circle", 12.0)), "radius 12");
+        CF.Equal("circle", CF.Call("Classify", CF.New("Circle", 10.0)), "radius 10");
+        CF.Equal("unknown", CF.Call("Classify", CF.New("Shape")), "plain Shape");
+    }
+
+    [Test("uses a switch expression", Hidden = true)]
+    public static void Switch() => CF.SourceMatches(@"switch\s*\{", "Use a switch expression with patterns.");
+}
+--- hints
+- `s switch { Rectangle r when r.W == r.H => "square", ... }`.
+- A property pattern looks like `Circle { R: > 10 }`.
+- Put specific arms before general ones, and finish with `_ => "unknown"`.
+--- why
+Patterns test the runtime type and properties in one readable expression. Ordering from most to least specific ensures squares aren't classified as plain rectangles.
+--- mistakes
+- Putting `Rectangle =>` before the square arm (the compiler reports the later arm as unreachable).
+- Casting with `(Circle)s` without checking first (InvalidCastException).
+
+=== lesson cs-26-03
+title: Chapter exam — polymorphism
+type: exam
+minutes: 4
+skills: polymorphism
+--- predict
+What does this print?
+```csharp
+Shape[] shapes = { new Sq(2), new Ci(1) };
+foreach (var s in shapes) Console.Write($"{s.Name()} ");
+Console.WriteLine();
+
+abstract class Shape { public abstract string Name(); }
+class Sq(int side) : Shape { public override string Name() => $"square{side}"; }
+class Ci(int r) : Shape { public override string Name() => $"circle{r}"; }
+```
+> Each element's own override runs.
+--- question
+What does `obj as Door` return if `obj` isn't a Door?
+[x] `null`
+[ ] It throws InvalidCastException
+[ ] An empty Door
+> A direct cast `(Door)obj` would throw instead.
+--- question
+When is a chain of `if (x is A) ... else if (x is B)` a design smell?
+[x] When the behaviour could be a virtual method each class overrides
+[ ] Always — type tests are illegal
+[ ] Never
+> Polymorphism keeps the decision inside each class.

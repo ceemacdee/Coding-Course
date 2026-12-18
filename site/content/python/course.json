@@ -1,0 +1,783 @@
+{
+ "id": "python",
+ "lang": "python",
+ "title": "Python",
+ "tagline": "From your first print() to async services, algorithms and databases.",
+ "description": "A complete path from zero programming experience to advanced Python: data structures, OOP, testing, algorithms, generators, decorators, async, sqlite3 and software design \u2014 all running on real CPython in your browser.",
+ "difficulty": "Beginner \u2192 Advanced",
+ "icon": "python",
+ "mainFile": "main.py",
+ "runtime": "Pyodide (CPython 3.14 on WebAssembly)",
+ "tiers": [
+  {
+   "id": "beginner",
+   "title": "Foundations"
+  },
+  {
+   "id": "intermediate",
+   "title": "Intermediate"
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced"
+  }
+ ],
+ "chapters": [
+  {
+   "file": "01-intro.cfl",
+   "n": 1
+  },
+  {
+   "file": "02-execution.cfl",
+   "n": 2
+  },
+  {
+   "file": "03-printing.cfl",
+   "n": 3
+  },
+  {
+   "file": "04-variables.cfl",
+   "n": 4
+  },
+  {
+   "file": "05-arithmetic.cfl",
+   "n": 5
+  },
+  {
+   "file": "06-strings.cfl",
+   "n": 6
+  },
+  {
+   "file": "07-booleans.cfl",
+   "n": 7
+  },
+  {
+   "file": "08-conditionals.cfl",
+   "n": 8
+  },
+  {
+   "file": "09-input.cfl",
+   "n": 9
+  },
+  {
+   "file": "10-loops.cfl",
+   "n": 10
+  },
+  {
+   "file": "11-functions.cfl",
+   "n": 11
+  },
+  {
+   "file": "12-lists.cfl",
+   "n": 12
+  },
+  {
+   "file": "13-tuples.cfl",
+   "n": 13
+  },
+  {
+   "file": "14-dictionaries.cfl",
+   "n": 14
+  },
+  {
+   "file": "15-sets.cfl",
+   "n": 15
+  },
+  {
+   "file": "16-errors.cfl",
+   "n": 16
+  },
+  {
+   "file": "17-debugging.cfl",
+   "n": 17
+  },
+  {
+   "file": "18-scope.cfl",
+   "n": 18
+  },
+  {
+   "file": "19-modules.cfl",
+   "n": 19
+  },
+  {
+   "file": "20-files.cfl",
+   "n": 20
+  },
+  {
+   "file": "21-json-csv.cfl",
+   "n": 21
+  },
+  {
+   "file": "22-comprehensions.cfl",
+   "n": 22
+  },
+  {
+   "file": "23-oop.cfl",
+   "n": 23
+  },
+  {
+   "file": "24-classes.cfl",
+   "n": 24
+  },
+  {
+   "file": "25-inheritance.cfl",
+   "n": 25
+  },
+  {
+   "file": "26-encapsulation.cfl",
+   "n": 26
+  },
+  {
+   "file": "27-polymorphism.cfl",
+   "n": 27
+  },
+  {
+   "file": "28-recursion.cfl",
+   "n": 28
+  },
+  {
+   "file": "29-lambda.cfl",
+   "n": 29
+  },
+  {
+   "file": "30-functional.cfl",
+   "n": 30
+  },
+  {
+   "file": "31-type-hints.cfl",
+   "n": 31
+  },
+  {
+   "file": "32-unit-testing.cfl",
+   "n": 32
+  },
+  {
+   "file": "33-regex.cfl",
+   "n": 33
+  },
+  {
+   "file": "34-apis.cfl",
+   "n": 34
+  },
+  {
+   "file": "35-data-structures.cfl",
+   "n": 35
+  },
+  {
+   "file": "36-algorithms.cfl",
+   "n": 36
+  },
+  {
+   "file": "37-big-o.cfl",
+   "n": 37
+  },
+  {
+   "file": "38-searching-sorting.cfl",
+   "n": 38
+  },
+  {
+   "file": "39-linked-lists.cfl",
+   "n": 39
+  },
+  {
+   "file": "40-stacks-queues.cfl",
+   "n": 40
+  },
+  {
+   "file": "41-trees-graphs.cfl",
+   "n": 41
+  },
+  {
+   "file": "42-dynamic-programming.cfl",
+   "n": 42
+  },
+  {
+   "file": "43-generators.cfl",
+   "n": 43
+  },
+  {
+   "file": "44-decorators.cfl",
+   "n": 44
+  },
+  {
+   "file": "45-context-managers.cfl",
+   "n": 45
+  },
+  {
+   "file": "46-advanced-oop.cfl",
+   "n": 46
+  },
+  {
+   "file": "47-dataclasses.cfl",
+   "n": 47
+  },
+  {
+   "file": "48-async.cfl",
+   "n": 48
+  },
+  {
+   "file": "49-concurrency.cfl",
+   "n": 49
+  },
+  {
+   "file": "50-memory.cfl",
+   "n": 50
+  },
+  {
+   "file": "51-architecture.cfl",
+   "n": 51
+  },
+  {
+   "file": "52-design-patterns.cfl",
+   "n": 52
+  },
+  {
+   "file": "53-performance.cfl",
+   "n": 53
+  },
+  {
+   "file": "54-databases.cfl",
+   "n": 54
+  },
+  {
+   "file": "55-backend.cfl",
+   "n": 55
+  },
+  {
+   "file": "56-professional.cfl",
+   "n": 56
+  },
+  {
+   "file": "57-capstone.cfl",
+   "n": 57
+  }
+ ],
+ "plan": [
+  {
+   "n": 1,
+   "title": "Introduction to programming",
+   "level": "beginner"
+  },
+  {
+   "n": 2,
+   "title": "How computers execute code",
+   "level": "beginner"
+  },
+  {
+   "n": 3,
+   "title": "Printing and comments",
+   "level": "beginner"
+  },
+  {
+   "n": 4,
+   "title": "Variables and data types",
+   "level": "beginner"
+  },
+  {
+   "n": 5,
+   "title": "Arithmetic and operators",
+   "level": "beginner"
+  },
+  {
+   "n": 6,
+   "title": "Strings and formatting",
+   "level": "beginner"
+  },
+  {
+   "n": 7,
+   "title": "Boolean logic",
+   "level": "beginner"
+  },
+  {
+   "n": 8,
+   "title": "Conditional statements",
+   "level": "beginner"
+  },
+  {
+   "n": 9,
+   "title": "User input",
+   "level": "beginner"
+  },
+  {
+   "n": 10,
+   "title": "Loops",
+   "level": "beginner"
+  },
+  {
+   "n": 11,
+   "title": "Functions",
+   "level": "beginner"
+  },
+  {
+   "n": 12,
+   "title": "Lists",
+   "level": "beginner"
+  },
+  {
+   "n": 13,
+   "title": "Tuples",
+   "level": "beginner"
+  },
+  {
+   "n": 14,
+   "title": "Dictionaries",
+   "level": "beginner"
+  },
+  {
+   "n": 15,
+   "title": "Sets",
+   "level": "beginner"
+  },
+  {
+   "n": 16,
+   "title": "Error handling",
+   "level": "beginner"
+  },
+  {
+   "n": 17,
+   "title": "Debugging",
+   "level": "beginner"
+  },
+  {
+   "n": 18,
+   "title": "Scope and namespaces",
+   "level": "intermediate"
+  },
+  {
+   "n": 19,
+   "title": "Modules and imports",
+   "level": "intermediate"
+  },
+  {
+   "n": 20,
+   "title": "File handling (virtual files)",
+   "level": "intermediate"
+  },
+  {
+   "n": 21,
+   "title": "JSON and CSV",
+   "level": "intermediate"
+  },
+  {
+   "n": 22,
+   "title": "List and dictionary comprehensions",
+   "level": "intermediate"
+  },
+  {
+   "n": 23,
+   "title": "Object-oriented programming",
+   "level": "intermediate"
+  },
+  {
+   "n": 24,
+   "title": "Classes and objects",
+   "level": "intermediate"
+  },
+  {
+   "n": 25,
+   "title": "Inheritance",
+   "level": "intermediate"
+  },
+  {
+   "n": 26,
+   "title": "Encapsulation",
+   "level": "intermediate"
+  },
+  {
+   "n": 27,
+   "title": "Polymorphism",
+   "level": "intermediate"
+  },
+  {
+   "n": 28,
+   "title": "Recursion",
+   "level": "intermediate"
+  },
+  {
+   "n": 29,
+   "title": "Lambda functions",
+   "level": "intermediate"
+  },
+  {
+   "n": 30,
+   "title": "Functional programming",
+   "level": "intermediate"
+  },
+  {
+   "n": 31,
+   "title": "Type hints",
+   "level": "intermediate"
+  },
+  {
+   "n": 32,
+   "title": "Unit testing",
+   "level": "intermediate"
+  },
+  {
+   "n": 33,
+   "title": "Regular expressions",
+   "level": "intermediate"
+  },
+  {
+   "n": 34,
+   "title": "Working with APIs (mock data)",
+   "level": "intermediate"
+  },
+  {
+   "n": 35,
+   "title": "Advanced data structures",
+   "level": "advanced"
+  },
+  {
+   "n": 36,
+   "title": "Algorithms",
+   "level": "advanced"
+  },
+  {
+   "n": 37,
+   "title": "Big O notation",
+   "level": "advanced"
+  },
+  {
+   "n": 38,
+   "title": "Searching and sorting",
+   "level": "advanced"
+  },
+  {
+   "n": 39,
+   "title": "Linked lists",
+   "level": "advanced"
+  },
+  {
+   "n": 40,
+   "title": "Stacks and queues",
+   "level": "advanced"
+  },
+  {
+   "n": 41,
+   "title": "Trees and graphs",
+   "level": "advanced"
+  },
+  {
+   "n": 42,
+   "title": "Dynamic programming",
+   "level": "advanced"
+  },
+  {
+   "n": 43,
+   "title": "Iterators and generators",
+   "level": "advanced"
+  },
+  {
+   "n": 44,
+   "title": "Decorators",
+   "level": "advanced"
+  },
+  {
+   "n": 45,
+   "title": "Context managers",
+   "level": "advanced"
+  },
+  {
+   "n": 46,
+   "title": "Advanced object-oriented programming",
+   "level": "advanced"
+  },
+  {
+   "n": 47,
+   "title": "Dataclasses",
+   "level": "advanced"
+  },
+  {
+   "n": 48,
+   "title": "Asynchronous programming",
+   "level": "advanced"
+  },
+  {
+   "n": 49,
+   "title": "Concurrency concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 50,
+   "title": "Memory management",
+   "level": "advanced"
+  },
+  {
+   "n": 51,
+   "title": "Software architecture",
+   "level": "advanced"
+  },
+  {
+   "n": 52,
+   "title": "Design patterns",
+   "level": "advanced"
+  },
+  {
+   "n": 53,
+   "title": "Performance optimization",
+   "level": "advanced"
+  },
+  {
+   "n": 54,
+   "title": "Database fundamentals (sqlite3)",
+   "level": "advanced"
+  },
+  {
+   "n": 55,
+   "title": "Backend development concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 56,
+   "title": "Professional software development practices",
+   "level": "advanced"
+  },
+  {
+   "n": 57,
+   "title": "Final capstone project",
+   "level": "advanced"
+  }
+ ],
+ "projects": [
+  {
+   "id": "py-calculator",
+   "title": "Interactive calculator",
+   "kind": "guided",
+   "tags": [
+    "input",
+    "conditionals"
+   ],
+   "description": "Read numbers and an operator from the user, handle division by zero and bad input, and format results neatly.",
+   "lessons": [
+    "py-09-04",
+    "py-09-05",
+    "py-09-06"
+   ]
+  },
+  {
+   "id": "py-guessing",
+   "title": "Number guessing game",
+   "kind": "guided",
+   "tags": [
+    "loops",
+    "random"
+   ],
+   "description": "A complete game loop with random secrets, hints and attempt counting.",
+   "lessons": [
+    "py-10-07",
+    "py-10-08"
+   ]
+  },
+  {
+   "id": "py-contacts",
+   "title": "Contact management system",
+   "kind": "guided",
+   "tags": [
+    "dictionaries",
+    "error handling"
+   ],
+   "description": "Store, search and delete contacts in nested dictionaries, then drive it from a robust command-line interface.",
+   "lessons": [
+    "py-14-06",
+    "py-16-05"
+   ]
+  },
+  {
+   "id": "py-robot",
+   "title": "Robot movement simulator",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "functions"
+   ],
+   "description": "Model a grid robot's heading and position with small, testable functions.",
+   "lessons": [
+    "py-11-07"
+   ]
+  },
+  {
+   "id": "py-mission-control",
+   "title": "Drone mission control",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "boss"
+   ],
+   "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
+   "lessons": [
+    "py-17-06"
+   ]
+  },
+  {
+   "id": "py-pathfinding",
+   "title": "Pathfinding visualizer",
+   "kind": "guided",
+   "tags": [
+    "robotics",
+    "graphs"
+   ],
+   "description": "Plan a robot's shortest route across a grid map with obstacles using breadth-first search, and draw it.",
+   "lessons": [
+    "py-41-03"
+   ]
+  },
+  {
+   "id": "py-electronics",
+   "title": "Electronics toolkit",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "arithmetic",
+    "booleans"
+   ],
+   "description": "Ohm's law calculations and logic-gate truth tables \u2014 the maths behind every circuit.",
+   "lessons": [
+    "py-05-06",
+    "py-07-04"
+   ]
+  },
+  {
+   "id": "py-inventory",
+   "title": "Workshop inventory report",
+   "kind": "independent",
+   "tags": [
+    "lists",
+    "formatting"
+   ],
+   "description": "Summarise stock levels and flag parts that need reordering.",
+   "lessons": [
+    "py-12-07"
+   ]
+  },
+  {
+   "id": "py-csv-json",
+   "title": "CSV to JSON converter",
+   "kind": "independent",
+   "tags": [
+    "files",
+    "json",
+    "csv"
+   ],
+   "description": "Convert a sensor CSV export into a structured JSON report.",
+   "lessons": [
+    "py-21-03"
+   ]
+  },
+  {
+   "id": "py-api-client",
+   "title": "Resilient API client",
+   "kind": "independent",
+   "tags": [
+    "apis",
+    "exceptions"
+   ],
+   "description": "Page through an API and retry failed requests with backoff.",
+   "lessons": [
+    "py-34-03"
+   ]
+  },
+  {
+   "id": "py-weather",
+   "title": "Weather station analyser",
+   "kind": "independent",
+   "tags": [
+    "engineering",
+    "databases",
+    "data"
+   ],
+   "description": "Load hourly weather readings into SQLite and compute daily extremes and the wettest day.",
+   "lessons": [
+    "py-54-05"
+   ]
+  },
+  {
+   "id": "py-tasks",
+   "title": "Task manager",
+   "kind": "independent",
+   "tags": [
+    "databases",
+    "classes"
+   ],
+   "description": "A persistent, validated task manager backed by SQLite.",
+   "lessons": [
+    "py-54-06"
+   ]
+  },
+  {
+   "id": "py-rest-api",
+   "title": "REST API simulator",
+   "kind": "guided",
+   "tags": [
+    "backend",
+    "json",
+    "http"
+   ],
+   "description": "Routing, validation and storage combined into a complete in-memory REST API.",
+   "lessons": [
+    "py-55-02",
+    "py-55-03",
+    "py-55-05"
+   ]
+  },
+  {
+   "id": "py-file-organizer",
+   "title": "File organizer CLI",
+   "kind": "independent",
+   "tags": [
+    "files",
+    "cli",
+    "pathlib"
+   ],
+   "description": "A command-line tool that sorts files into folders by type, with dry-run mode.",
+   "lessons": [
+    "py-56-05"
+   ]
+  },
+  {
+   "id": "py-ground-station",
+   "title": "Telemetry ground station (capstone)",
+   "kind": "guided",
+   "tags": [
+    "robotics",
+    "engineering",
+    "databases",
+    "capstone"
+   ],
+   "description": "Parse rover telemetry, analyse it in real time and produce database-backed mission reports.",
+   "lessons": [
+    "py-57-01",
+    "py-57-02",
+    "py-57-03"
+   ]
+  },
+  {
+   "id": "py-circuits",
+   "title": "Electronics circuit simulator",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "classes",
+    "recursion"
+   ],
+   "description": "Model nested series/parallel resistor networks and compute resistance, current and power.",
+   "lessons": [
+    "py-57-04"
+   ]
+  },
+  {
+   "id": "py-pid",
+   "title": "PID heater control simulation",
+   "kind": "independent",
+   "tags": [
+    "engineering",
+    "control",
+    "simulation"
+   ],
+   "description": "Implement a PID controller with anti-windup and tune a simulated heater to its setpoint.",
+   "lessons": [
+    "py-57-05"
+   ]
+  }
+ ]
+}

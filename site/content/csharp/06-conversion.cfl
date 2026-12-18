@@ -1,0 +1,299 @@
+chapter: cs-06
+title: Type conversion
+level: beginner
+summary: Convert between types safely — implicit widening, explicit casts, parsing text into numbers with Parse and TryParse, and formatting numbers back into text.
+
+=== lesson cs-06-01
+title: Implicit and explicit conversions
+type: code
+difficulty: 2
+minutes: 6
+skills: type-conversion
+--- objective
+Know when C# converts automatically and when you must cast.
+--- explain
+Some conversions are **implicit** (automatic) because no information can be lost — for example `int` → `long` or `int` → `double`:
+
+```csharp
+int whole = 42;
+double d = whole;     // fine: 42.0
+```
+
+Conversions that **might lose information** require an explicit **cast**:
+
+```csharp
+double reading = 9.87;
+int truncated = (int)reading;   // 9 — the fraction is discarded (not rounded!)
+```
+
+Without the cast, the compiler reports `CS0266: Cannot implicitly convert type 'double' to 'int'. An explicit conversion exists (are you missing a cast?)`.
+
+To round instead of truncate, use `Math.Round(reading)` (returns a double) and then cast.
+--- task
+A sensor reports `double voltage = 4.86;`. Print, separated by spaces:
+
+1. the voltage truncated to an `int` with a cast
+2. the voltage rounded to the nearest whole number, as an `int`
+3. the truncated value converted back to a `double` divided by 2
+
+```
+4 5 2
+```
+--- starter
+double voltage = 4.86;
+int truncated = voltage;
+--- solution
+double voltage = 4.86;
+int truncated = (int)voltage;
+int rounded = (int)Math.Round(voltage);
+double half = (double)truncated / 2;
+Console.WriteLine($"{truncated} {rounded} {half}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 4 5 2")]
+    public static void Output() => CF.Output("4 5 2", CF.Run());
+
+    [Test("uses an explicit cast")]
+    public static void Cast() => CF.SourceMatches(@"\(\s*int\s*\)\s*voltage", "Truncate with an explicit cast: (int)voltage.");
+}
+--- hints
+- The starter fails with CS0266 — add `(int)` before `voltage`.
+- `Math.Round(voltage)` gives `5` as a double; cast it to `int`.
+- `(double)truncated / 2` is 2 (printed as `2`).
+--- why
+The cast tells the compiler you accept losing the fraction, which simply chops it off. `Math.Round` rounds first, so the cast then has nothing left to lose.
+--- mistakes
+- Expecting `(int)4.86` to be 5 — casts truncate towards zero.
+- Casting the result of the division instead of an operand, e.g. `(double)(truncated / 2)` performs integer division first.
+
+=== lesson cs-06-02
+title: Parsing text into numbers
+type: code
+difficulty: 2
+minutes: 6
+skills: type-conversion, strings
+--- objective
+Turn strings into numbers with `int.Parse` and `double.Parse`.
+--- explain
+Text that *looks* like a number is still a `string`. `"5" + "3"` is `"53"`. To do maths, **parse** it:
+
+```csharp
+string text = "42";
+int n = int.Parse(text);         // 42
+double d = double.Parse("3.75"); // 3.75
+```
+
+If the text isn't a valid number (`int.Parse("4x")`), Parse throws a `FormatException` at runtime. Next lesson shows a safer alternative.
+
+(Parsing follows culture rules for decimal separators. CodeForge uses the invariant culture, where `.` is the decimal point.)
+--- task
+A data packet arrives as the string `"12,7.5,3"` — a quantity, a unit price and a discount. Split it with `.Split(',')`, parse the parts, and print the total `quantity × price − discount`:
+
+```
+Total: 87
+```
+--- starter
+string packet = "12,7.5,3";
+string[] parts = packet.Split(',');
+Console.WriteLine("Total: " + parts[0] + parts[1] + parts[2]);
+--- solution
+string packet = "12,7.5,3";
+string[] parts = packet.Split(',');
+int quantity = int.Parse(parts[0]);
+double price = double.Parse(parts[1]);
+double discount = double.Parse(parts[2]);
+Console.WriteLine($"Total: {quantity * price - discount}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the total")]
+    public static void Output() => CF.Output("Total: 87", CF.Run());
+
+    [Test("parses the values")]
+    public static void Parses() => CF.SourceMatches(@"(int|double)\.Parse\s*\(", "Convert the parts with int.Parse / double.Parse.");
+}
+--- hints
+- `parts[0]`, `parts[1]` and `parts[2]` are strings.
+- `int.Parse(parts[0])` and `double.Parse(parts[1])` convert them.
+- 12 × 7.5 − 3 = 87.
+--- why
+`Split` gives an array of strings; parsing converts each to a number so arithmetic replaces concatenation.
+--- mistakes
+- Using `int.Parse` for `"7.5"` → `FormatException`.
+- Concatenating strings, which prints `127.53`.
+
+=== lesson cs-06-03
+title: TryParse — safe parsing
+type: code
+difficulty: 3
+minutes: 7
+skills: type-conversion, booleans
+--- objective
+Parse untrusted text without exceptions using `TryParse`.
+--- explain
+`int.TryParse` attempts the conversion and **returns a bool** saying whether it worked. The parsed value comes back through an **`out` parameter**:
+
+```csharp
+if (int.TryParse("123", out int value))
+{
+    Console.WriteLine(value * 2);   // 246
+}
+else
+{
+    Console.WriteLine("Not a number");
+}
+```
+
+`out int value` declares a variable that the method fills in. If parsing fails, `value` is `0` and the method returns `false` — no exception, no crash. This is the preferred way to handle user input.
+
+(You'll meet `if`/`else` properly in the Conditional Statements chapter; this pattern is all you need here.)
+--- task
+Each string in `inputs` may or may not be a valid whole number. Using `int.TryParse`, print one line per input:
+
+- valid → `<text> -> <value * 10>`
+- invalid → `<text> -> invalid`
+
+```
+42 -> 420
+4x -> invalid
+-7 -> -70
+ -> invalid
+```
+
+(The last input is an empty string.) Use the `foreach` loop provided.
+--- starter
+string[] inputs = { "42", "4x", "-7", "" };
+foreach (string text in inputs)
+{
+    int value = int.Parse(text);
+    Console.WriteLine($"{text} -> {value * 10}");
+}
+--- solution
+string[] inputs = { "42", "4x", "-7", "" };
+foreach (string text in inputs)
+{
+    if (int.TryParse(text, out int value))
+    {
+        Console.WriteLine($"{text} -> {value * 10}");
+    }
+    else
+    {
+        Console.WriteLine($"{text} -> invalid");
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("handles valid and invalid inputs")]
+    public static void Output() => CF.Output("42 -> 420\n4x -> invalid\n-7 -> -70\n -> invalid", CF.Run());
+
+    [Test("uses TryParse")]
+    public static void TryParse() => CF.SourceMatches(@"int\.TryParse\s*\(", "Use int.TryParse(text, out int value).");
+}
+--- hints
+- Replace `int.Parse` with `int.TryParse(text, out int value)` inside an `if`.
+- Print the multiplied value in the `if` branch.
+- Print `invalid` in the `else` branch.
+--- why
+`TryParse` never throws: it reports success with its return value and provides the number through `out`. The `if` picks the right message for each input.
+--- mistakes
+- Using `value` in the `else` branch — it's 0 there, not meaningful.
+- Forgetting `out` in the call (`CS1620`).
+
+=== lesson cs-06-04
+title: Numbers to text — formatting
+type: code
+difficulty: 2
+minutes: 6
+skills: type-conversion, strings
+--- objective
+Format numbers as text with `ToString` and format strings.
+--- explain
+Every value has `.ToString()`. Numbers also accept a **format string**:
+
+| Format | Meaning | `1234.5678.ToString(...)` |
+|---|---|---|
+| `"F2"` | fixed, 2 decimals | `1234.57` |
+| `"N0"` | thousands separators, 0 decimals | `1,235` |
+| `"P1"` | percentage, 1 decimal | `0.875` → `87.5 %` (culture-dependent spacing) |
+| `"0000"` | zero-padded custom format | `42` → `0042` |
+
+The same formats work inside interpolation after a colon: `$"{price:F2}"`, `$"{count:N0}"`. You can also set a width: `$"{name,-10}"` left-aligns in 10 characters, `$"{value,8:F2}"` right-aligns in 8.
+--- task
+Print a parts row: the part code zero-padded to 4 digits, the name left-aligned in 10 characters, and the price right-aligned in 9 characters with 2 decimals:
+
+```
+0042 servo         12.50
+```
+--- starter
+int code = 42;
+string name = "servo";
+double price = 12.5;
+Console.WriteLine($"{code} {name} {price}");
+--- solution
+int code = 42;
+string name = "servo";
+double price = 12.5;
+Console.WriteLine($"{code:0000} {name,-10}{price,9:F2}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("formats the row")]
+    public static void Output()
+    {
+        string actual = CF.Run();
+        CF.Equal("0042 servo         12.50", actual.TrimEnd('\n', '\r'), "The formatted row");
+    }
+}
+--- hints
+- `{code:0000}` pads with zeros to four digits.
+- `{name,-10}` left-aligns the name in 10 characters.
+- `{price,9:F2}` right-aligns with width 9 and 2 decimals.
+--- why
+Alignment (`,width`) and format (`:format`) can be combined in interpolation holes, producing columns that line up across rows.
+--- mistakes
+- Using `{code:D4}` is also correct (`D4` pads integers) — but `{code:F4}` adds decimals.
+- Forgetting that a negative width means left-align.
+
+=== lesson cs-06-05
+title: Checkpoint — type conversion
+type: quiz
+minutes: 5
+skills: type-conversion
+--- predict
+What does this print?
+```csharp
+double d = 7.9;
+int i = (int)d;
+Console.WriteLine($"{i} {(int)-7.9} {Math.Round(7.5)} {Math.Round(8.5)}");
+```
+> Casts truncate toward zero. Math.Round uses "banker's rounding" by default: halves round to the nearest even number, so 7.5 → 8 and 8.5 → 8.
+--- question
+What happens with `int.Parse("12.5")`?
+[ ] It returns 12
+[ ] It returns 13
+[x] It throws a FormatException
+> int.Parse only accepts whole-number text.
+--- question
+Why is `TryParse` preferred for user input?
+[x] It reports failure with a bool instead of throwing an exception
+[ ] It's the only way to parse negative numbers
+[ ] It rounds decimals automatically
+> Invalid input is normal for users, so handling it without exceptions is cleaner.
+--- predict
+What does this print?
+```csharp
+int a = 7;
+int b = 2;
+Console.WriteLine($"{a / b} {(double)a / b} {a / (double)b:F1}");
+```
+> int / int is integer division (3). Casting either operand to double gives 3.5.

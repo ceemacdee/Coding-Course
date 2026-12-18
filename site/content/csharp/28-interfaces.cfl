@@ -1,0 +1,222 @@
+chapter: cs-28
+title: Interfaces
+level: intermediate
+summary: Define contracts with interfaces, implement several of them, program against abstractions, and use built-in interfaces like IComparable.
+
+=== lesson cs-28-01
+title: Defining and implementing interfaces
+type: code
+difficulty: 3
+minutes: 9
+skills: interfaces, polymorphism
+--- objective
+Declare an interface and implement it in unrelated classes.
+--- explain
+An **interface** is a contract: a list of members a type promises to provide, with no state:
+
+```csharp
+interface IChargeable
+{
+    int ChargePercent { get; }
+    void Charge(int amount);
+}
+
+class Phone : IChargeable { ... }
+class Drone : IChargeable { ... }
+```
+
+- A class can implement **many** interfaces (but inherit only one class).
+- Unrelated types can share an interface — a phone and a drone aren't related by inheritance, but both are chargeable.
+- Code that accepts `IChargeable` works with any implementer. Interface names start with `I` by convention.
+--- task
+Declare `interface IMeasurable { string Unit { get; } double Measure(); }`. Implement it in `Thermometer(double celsius)` (unit `"C"`) and `Scale(double kg)` (unit `"kg"`). Write `static string Summary(IEnumerable<IMeasurable> items)` returning lines `"<value:F1> <unit>"` joined with `", "`.
+--- starter
+interface IMeasurable
+{
+}
+--- solution
+static string Summary(IEnumerable<IMeasurable> items)
+{
+    var parts = new List<string>();
+    foreach (var item in items) parts.Add($"{item.Measure():F1} {item.Unit}");
+    return string.Join(", ", parts);
+}
+
+interface IMeasurable
+{
+    string Unit { get; }
+    double Measure();
+}
+
+class Thermometer(double celsius) : IMeasurable
+{
+    public string Unit => "C";
+    public double Measure() => celsius;
+}
+
+class Scale(double kg) : IMeasurable
+{
+    public string Unit => "kg";
+    public double Measure() => kg;
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    [Test("summary of mixed measurables")]
+    public static void Summary()
+    {
+        var listType = typeof(List<>).MakeGenericType(CF.Type("IMeasurable"));
+        var list = (IList)Activator.CreateInstance(listType)!;
+        list.Add(CF.New("Thermometer", 21.46));
+        list.Add(CF.New("Scale", 3.0));
+        CF.Equal("21.5 C, 3.0 kg", CF.Call("Summary", list), "Summary(...)");
+    }
+
+    [Test("classes implement the interface")]
+    public static void Implements()
+    {
+        var i = CF.Type("IMeasurable");
+        CF.True(i.IsInterface, "IMeasurable should be an interface.");
+        CF.True(i.IsAssignableFrom(CF.Type("Thermometer")) && i.IsAssignableFrom(CF.Type("Scale")), "Thermometer and Scale should implement IMeasurable.");
+    }
+}
+--- hints
+- Interface members have no bodies and no access modifiers: `double Measure();`.
+- Implement with `class Thermometer(double celsius) : IMeasurable`.
+- Implementations must be `public`.
+--- why
+`Summary` depends only on the `IMeasurable` contract, so any present or future measurable type works with it.
+--- mistakes
+- Forgetting `public` on the implementing members (CS0737).
+- Adding fields to the interface (interfaces can't hold instance state).
+
+=== lesson cs-28-02
+title: IComparable and built-in interfaces
+type: code
+difficulty: 3
+minutes: 9
+skills: interfaces, sorting
+--- objective
+Implement `IComparable<T>` so your objects can be sorted.
+--- explain
+.NET defines many interfaces your types can implement to plug into the framework:
+
+- `IComparable<T>` — natural ordering; enables `List.Sort()`, `Array.Sort`, `Max`.
+- `IEquatable<T>` — value equality.
+- `IEnumerable<T>` — can be looped over with `foreach`.
+- `IDisposable` — has resources to release (used with `using`).
+
+```csharp
+class Version : IComparable<Version>
+{
+    public int CompareTo(Version? other) => /* negative, 0 or positive */;
+}
+```
+
+`CompareTo` returns a negative number if `this` comes first, 0 if equal, positive if `this` comes after.
+--- task
+Write `class Version : IComparable<Version>` with `Major`, `Minor`, `Patch` (constructor `Version(int major, int minor, int patch)`), a static `Parse("1.4.2")`, `CompareTo` (by major, then minor, then patch; `null` sorts first) and `ToString()` returning `"1.4.2"`. Sorting `1.10.0, 1.2.5, 0.9.9` must give `0.9.9, 1.2.5, 1.10.0`.
+--- starter
+class Version
+{
+}
+--- solution
+class Version : IComparable<Version>
+{
+    public int Major { get; }
+    public int Minor { get; }
+    public int Patch { get; }
+
+    public Version(int major, int minor, int patch)
+    {
+        Major = major;
+        Minor = minor;
+        Patch = patch;
+    }
+
+    public static Version Parse(string text)
+    {
+        var parts = text.Split('.');
+        return new Version(int.Parse(parts[0]), int.Parse(parts[1]), int.Parse(parts[2]));
+    }
+
+    public int CompareTo(Version? other)
+    {
+        if (other is null) return 1;
+        if (Major != other.Major) return Major.CompareTo(other.Major);
+        if (Minor != other.Minor) return Minor.CompareTo(other.Minor);
+        return Patch.CompareTo(other.Patch);
+    }
+
+    public override string ToString() => $"{Major}.{Minor}.{Patch}";
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    [Test("sorting is numeric")]
+    public static void Sorting()
+    {
+        var t = CF.Type("Version");
+        var listType = typeof(List<>).MakeGenericType(t);
+        var list = (IList)Activator.CreateInstance(listType)!;
+        foreach (var s in new[] { "1.10.0", "1.2.5", "0.9.9" }) list.Add(CF.CallOn("Version", "Parse", s));
+        listType.GetMethod("Sort", Type.EmptyTypes)!.Invoke(list, null);
+        var names = new List<string>();
+        foreach (var v in list) names.Add(v!.ToString()!);
+        CF.Sequence(new[] { "0.9.9", "1.2.5", "1.10.0" }, names, "sorted versions");
+    }
+
+    [Test("implements IComparable<Version>")]
+    public static void Implements()
+    {
+        var t = CF.Type("Version");
+        CF.True(typeof(IComparable<>).MakeGenericType(t).IsAssignableFrom(t), "Version should implement IComparable<Version>.");
+        var a = CF.New("Version", 2, 0, 0);
+        CF.Equal(0, CF.Invoke(a, "CompareTo", CF.New("Version", 2, 0, 0)), "CompareTo an equal version");
+    }
+}
+--- hints
+- `class Version : IComparable<Version>` and implement `public int CompareTo(Version? other)`.
+- Compare `Major`, then `Minor`, then `Patch` using `int.CompareTo`.
+- `List<Version>.Sort()` uses your `CompareTo` automatically.
+--- why
+Implementing the framework's comparison interface lets every sorting API in .NET order versions numerically — no custom sort code needed at the call sites.
+--- mistakes
+- Comparing the version strings ("1.10" < "1.2" alphabetically).
+- Returning only -1/1 and never 0 for equal versions.
+
+=== lesson cs-28-03
+title: Chapter exam — interfaces
+type: exam
+minutes: 5
+skills: interfaces
+--- question
+What's a key difference between an interface and an abstract class?
+[x] A class can implement many interfaces but inherit only one class; interfaces hold no instance state
+[ ] Interfaces can have constructors
+[ ] Abstract classes can't have abstract methods
+> Use an abstract class to share state and code; an interface to define a capability.
+--- predict
+What does this print?
+```csharp
+IGreeter[] gs = { new En(), new Fr() };
+foreach (var g in gs) Console.Write(g.Hello() + " ");
+Console.WriteLine();
+
+interface IGreeter { string Hello(); }
+class En : IGreeter { public string Hello() => "Hello"; }
+class Fr : IGreeter { public string Hello() => "Bonjour"; }
+```
+> Code typed against the interface calls each implementation.
+--- question
+What should `CompareTo` return when `this` should come after `other`?
+[ ] A negative number
+[ ] Zero
+[x] A positive number
+> Negative = before, zero = equal, positive = after.

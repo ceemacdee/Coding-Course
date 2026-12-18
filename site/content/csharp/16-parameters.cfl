@@ -1,0 +1,411 @@
+chapter: cs-16
+title: Parameters and return values
+level: beginner
+summary: Optional and named arguments, params arrays, ref and out parameters, returning tuples, and validating arguments.
+
+=== lesson cs-16-01
+title: Optional and named arguments
+type: code
+difficulty: 2
+minutes: 6
+skills: methods
+--- objective
+Give parameters default values and call methods with named arguments.
+--- explain
+Parameters can have **default values**, making them optional:
+
+```csharp
+static string Format(double value, string unit = "V", int decimals = 2)
+    => value.ToString($"F{decimals}") + " " + unit;
+
+Format(3.3);                 // "3.30 V"
+Format(0.12345, "A", 3);     // "0.123 A"
+Format(12, decimals: 0);     // "12 V"  — named argument skips 'unit'
+```
+
+Optional parameters must come after required ones. **Named arguments** (`decimals: 0`) make calls self-documenting.
+--- task
+Write `static string FormatReading(double value, string unit = "V", int decimals = 2)` producing `"<value formatted> <unit>"` as above.
+--- starter
+static string FormatReading(double value)
+{
+    return value.ToString();
+}
+--- solution
+static string FormatReading(double value, string unit = "V", int decimals = 2)
+    => value.ToString($"F{decimals}") + " " + unit;
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("default unit and decimals")]
+    public static void Defaults() => CF.Equal("3.30 V", CF.Call<string>("FormatReading", 3.3, "V", 2), "FormatReading(3.3)");
+
+    [Test("custom values")]
+    public static void Custom() => CF.Equal("0.123 A", CF.Call<string>("FormatReading", 0.12345, "A", 3));
+
+    [Test("has optional parameters")]
+    public static void Optional()
+    {
+        var m = CF.Function("FormatReading", 3);
+        var ps = m.GetParameters();
+        CF.True(ps[1].HasDefaultValue && (string?)ps[1].DefaultValue == "V", "unit should default to \"V\".");
+        CF.True(ps[2].HasDefaultValue && (int)ps[2].DefaultValue! == 2, "decimals should default to 2.");
+    }
+}
+--- hints
+- Add `string unit = "V", int decimals = 2` after `value`.
+- `value.ToString($"F{decimals}")` builds the format string at runtime.
+- Join the number, a space and the unit.
+--- why
+Defaults make the common call short while allowing full control. Building `"F2"`, `"F3"`, … from `decimals` lets one method handle any precision.
+--- mistakes
+- Putting an optional parameter before a required one (CS1737).
+- Using `Math.Round`, which drops trailing zeros.
+
+=== lesson cs-16-02
+title: params arrays
+type: code
+difficulty: 2
+minutes: 6
+skills: methods, arrays
+--- objective
+Accept a variable number of arguments with `params`.
+--- explain
+A `params` parameter lets callers pass any number of arguments, which arrive as an array:
+
+```csharp
+static int Sum(params int[] numbers)
+{
+    int total = 0;
+    foreach (int n in numbers) total += n;
+    return total;
+}
+
+Sum(1, 2, 3);        // 6
+Sum();               // 0
+Sum(new[] { 4, 5 }); // an array works too
+```
+
+Only one `params` parameter is allowed, and it must be last.
+--- task
+Write `static double Average(params double[] values)` that returns the mean, or `0` when no values are given. Print `Average(2, 4, 9)` and `Average()`:
+
+```
+5
+0
+```
+--- starter
+static double Average(double[] values)
+{
+    return 0;
+}
+--- solution
+Console.WriteLine(Average(2, 4, 9));
+Console.WriteLine(Average());
+
+static double Average(params double[] values)
+{
+    if (values.Length == 0) return 0;
+    double total = 0;
+    foreach (double v in values) total += v;
+    return total / values.Length;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the averages")]
+    public static void Output() => CF.Output("5\n0", CF.Run());
+
+    [Test("averages correctly")]
+    public static void Values()
+    {
+        CF.Near(2.5, CF.Call("Average", new object?[] { new[] { 1.0, 4.0 } }), what: "Average(1, 4)");
+        CF.Near(0, CF.Call("Average", new object?[] { new double[0] }), what: "Average()");
+    }
+
+    [Test("uses params")]
+    public static void Params() => CF.SourceMatches(@"params\s+double\s*\[\]", "Declare the parameter as params double[] values.");
+}
+--- hints
+- Add the `params` keyword: `params double[] values`.
+- Return 0 when `values.Length == 0` to avoid dividing by zero.
+- Sum with a `foreach`, then divide by `values.Length`.
+--- why
+`params` packs the arguments into an array automatically, so the method works for any number of values — including none.
+--- mistakes
+- Dividing by zero for an empty call (the result would be NaN).
+- Declaring a parameter after the `params` one.
+
+=== lesson cs-16-03
+title: ref and out
+type: code
+difficulty: 3
+minutes: 8
+skills: methods
+--- objective
+Pass variables by reference with `ref` and return extra results with `out`.
+--- explain
+By default, arguments are **copied** — a method can't change the caller's variable. Two modifiers change that:
+
+- `ref` — pass the variable itself; the method can read and modify it. The variable must be assigned before the call.
+- `out` — the method **must** assign it; used for extra outputs (like `int.TryParse(text, out int value)`).
+
+```csharp
+static void Swap(ref int a, ref int b) { (a, b) = (b, a); }
+
+int x = 1, y = 2;
+Swap(ref x, ref y);   // x = 2, y = 1
+```
+
+Both the declaration **and** the call must say `ref`/`out`.
+--- task
+Write:
+
+- `static void Clamp(ref int value, int min, int max)` — limits `value` to the range in place.
+- `static bool TryDivide(int a, int b, out int quotient, out int remainder)` — returns `false` (and sets both outputs to 0) when `b` is 0; otherwise computes them and returns `true`.
+
+Then print the results of `Clamp` on `150` with range 0–100 and `TryDivide(17, 5, ...)`:
+
+```
+100
+True 3 2
+```
+--- starter
+int level = 150;
+Clamp(level, 0, 100);
+Console.WriteLine(level);
+
+static void Clamp(int value, int min, int max)
+{
+    value = Math.Clamp(value, min, max);
+}
+--- solution
+int level = 150;
+Clamp(ref level, 0, 100);
+Console.WriteLine(level);
+bool ok = TryDivide(17, 5, out int q, out int r);
+Console.WriteLine($"{ok} {q} {r}");
+
+static void Clamp(ref int value, int min, int max)
+{
+    value = Math.Clamp(value, min, max);
+}
+
+static bool TryDivide(int a, int b, out int quotient, out int remainder)
+{
+    if (b == 0)
+    {
+        quotient = 0;
+        remainder = 0;
+        return false;
+    }
+    quotient = a / b;
+    remainder = a % b;
+    return true;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the results")]
+    public static void Output() => CF.Output("100\nTrue 3 2", CF.Run());
+
+    [Test("TryDivide handles zero")]
+    public static void Zero()
+    {
+        var m = CF.Function("TryDivide", 4);
+        var args = new object?[] { 5, 0, null, null };
+        var ok = (bool)m.Invoke(null, args)!;
+        CF.False(ok, "TryDivide(5, 0, ...) should return false.");
+        CF.Equal(0, args[2], "quotient when dividing by zero");
+    }
+
+    [Test("uses ref and out")]
+    public static void Modifiers()
+    {
+        CF.SourceMatches(@"ref\s+int\s+value", "Declare Clamp's first parameter as ref int value.");
+        CF.SourceMatches(@"out\s+int\s+quotient", "Declare quotient as an out parameter.");
+    }
+}
+--- hints
+- Add `ref` in both the declaration and the call: `Clamp(ref level, 0, 100);`.
+- Every `out` parameter must be assigned on every path before returning.
+- `TryDivide(17, 5, out int q, out int r)` declares the variables inline.
+--- why
+`ref` lets `Clamp` modify the caller's `level`; `out` lets `TryDivide` return two numbers plus a success flag — the same pattern as `int.TryParse`.
+--- mistakes
+- Forgetting `ref` at the call site (CS1620).
+- Returning early without assigning the `out` parameters (CS0177).
+
+=== lesson cs-16-04
+title: Returning tuples
+type: code
+difficulty: 2
+minutes: 6
+skills: methods, return-values
+--- objective
+Return several values with a named tuple and deconstruct them.
+--- explain
+Tuples are often clearer than `out` parameters:
+
+```csharp
+static (int Min, int Max) Range(int[] values)
+{
+    int min = values[0], max = values[0];
+    foreach (int v in values) { if (v < min) min = v; if (v > max) max = v; }
+    return (min, max);
+}
+
+var r = Range(data);
+Console.WriteLine(r.Min);           // use by name
+var (lo, hi) = Range(data);         // or deconstruct
+```
+--- task
+Write `static (int Hours, int Minutes, int Seconds) SplitTime(int totalSeconds)`. Print `SplitTime(3725)` deconstructed as `1h 2m 5s`.
+--- starter
+static int SplitTime(int totalSeconds)
+{
+    return totalSeconds / 3600;
+}
+--- solution
+var (h, m, s) = SplitTime(3725);
+Console.WriteLine($"{h}h {m}m {s}s");
+
+static (int Hours, int Minutes, int Seconds) SplitTime(int totalSeconds)
+    => (totalSeconds / 3600, totalSeconds % 3600 / 60, totalSeconds % 60);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 1h 2m 5s")]
+    public static void Output() => CF.Output("1h 2m 5s", CF.Run());
+
+    [Test("returns a tuple")]
+    public static void Tuple()
+    {
+        CF.Equal((27, 46, 40), ((int, int, int))CF.Call("SplitTime", 100000)!, "SplitTime(100000)");
+        CF.Equal((0, 0, 0), ((int, int, int))CF.Call("SplitTime", 0)!, "SplitTime(0)");
+    }
+}
+--- hints
+- The return type is `(int Hours, int Minutes, int Seconds)`.
+- Return `(totalSeconds / 3600, totalSeconds % 3600 / 60, totalSeconds % 60)`.
+- Deconstruct with `var (h, m, s) = SplitTime(3725);`.
+--- why
+A named tuple returns several related values with no extra types or `out` parameters; deconstruction unpacks them into variables.
+--- mistakes
+- Returning a formatted string instead of numbers (callers can't compute with it).
+- Mixing up the order of the tuple elements.
+
+=== lesson cs-16-05
+title: Validating arguments
+type: code
+difficulty: 3
+minutes: 7
+skills: methods, exceptions
+--- objective
+Reject invalid arguments by throwing exceptions.
+--- explain
+A method should refuse inputs that make no sense, rather than return a misleading value. Throw an **exception**:
+
+```csharp
+static double ResistorPower(double voltage, double resistance)
+{
+    if (resistance <= 0)
+        throw new ArgumentOutOfRangeException(nameof(resistance), "Resistance must be positive.");
+    return voltage * voltage / resistance;
+}
+```
+
+- `ArgumentException` — an argument is invalid.
+- `ArgumentOutOfRangeException` — outside the allowed range.
+- `ArgumentNullException` — `null` where a value is required (`ArgumentNullException.ThrowIfNull(x)`).
+
+`nameof(resistance)` gives the parameter name as a string and stays correct if you rename it. You'll learn to catch exceptions in the Exception Handling chapter.
+--- task
+Write `static double ResistorPower(double voltage, double resistance)` returning `V² / R`. Throw `ArgumentOutOfRangeException` if `resistance <= 0` and `ArgumentException` if `voltage < 0`.
+--- starter
+static double ResistorPower(double voltage, double resistance)
+{
+    return voltage * voltage / resistance;
+}
+--- solution
+static double ResistorPower(double voltage, double resistance)
+{
+    if (resistance <= 0)
+        throw new ArgumentOutOfRangeException(nameof(resistance), "Resistance must be positive.");
+    if (voltage < 0)
+        throw new ArgumentException("Voltage cannot be negative.", nameof(voltage));
+    return voltage * voltage / resistance;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("computes power")]
+    public static void Power() => CF.Near(0.25, CF.Call("ResistorPower", 5.0, 100.0));
+
+    [Test("rejects bad resistance")]
+    public static void BadR()
+    {
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("ResistorPower", 5.0, 0.0), "ResistorPower(5, 0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("ResistorPower", 5.0, -10.0), "ResistorPower(5, -10)");
+    }
+
+    [Test("rejects negative voltage", Hidden = true)]
+    public static void BadV() => CF.Throws<ArgumentException>(() => CF.Call("ResistorPower", -1.0, 10.0), "ResistorPower(-1, 10)");
+}
+--- hints
+- Check the arguments at the top of the method.
+- `throw new ArgumentOutOfRangeException(nameof(resistance), "...");`
+- Only compute the power after both checks pass.
+--- why
+Throwing stops the method immediately with a precise exception type, so callers can't silently use a nonsense value (like `Infinity` from dividing by zero).
+--- mistakes
+- Returning `-1` or `0` to signal errors — callers may not check.
+- Checking after computing (the division by zero has already happened).
+
+=== lesson cs-16-06
+title: Chapter exam — parameters
+type: exam
+minutes: 5
+skills: methods
+--- predict
+What does this print?
+```csharp
+int a = 1;
+Inc(ref a);
+Inc(ref a);
+Console.WriteLine(a);
+
+static void Inc(ref int x) => x++;
+```
+> ref passes the variable itself, so both increments affect a.
+--- question
+What must an `out` parameter do?
+[x] Be assigned by the method before it returns
+[ ] Be assigned by the caller before the call
+[ ] Hold a default value
+> out parameters are outputs; the compiler enforces assignment inside the method.
+--- predict
+What does this print?
+```csharp
+Console.WriteLine(Join("-", "a", "b", "c"));
+Console.WriteLine(Join("+"));
+
+static string Join(string sep, params string[] parts) => string.Join(sep, parts) + $" ({parts.Length})";
+```
+> params collects the remaining arguments into an array (empty when none are given).
+--- question
+Which call uses a named argument?
+[ ] `Format(12, 0)`
+[x] `Format(12, decimals: 0)`
+[ ] `Format(decimals = 0)`
+> Named arguments use `name: value`.

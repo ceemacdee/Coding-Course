@@ -1,0 +1,181 @@
+chapter: py-31
+title: Type hints
+level: intermediate
+summary: Annotate functions and variables with types, use collection and optional types, and understand what hints do (and don't do) at runtime.
+
+=== lesson py-31-01
+title: Annotating functions
+type: code
+difficulty: 2
+minutes: 7
+skills: type-hints, functions
+--- objective
+Add parameter and return type annotations to functions.
+--- explain
+**Type hints** document what types a function expects and returns:
+
+```python
+def area(width: float, height: float) -> float:
+    return width * height
+
+def greet(name: str, times: int = 1) -> None:
+    ...
+```
+
+Important: Python **doesn't enforce** hints at runtime — `area("a", 3)` still runs (and fails with its own error). Hints are read by **people**, by editors (for autocomplete) and by **type checkers** like mypy, which find bugs before the program runs.
+
+Hints are stored in the function's `__annotations__`.
+--- task
+Add type hints to the three functions (don't change their behaviour):
+
+- `fahrenheit(celsius)` takes and returns a float
+- `label(name, count)` takes a str and an int, returns a str
+- `log_reading(value)` takes a float and returns nothing (`None`)
+--- starter
+def fahrenheit(celsius):
+    return celsius * 9 / 5 + 32
+
+
+def label(name, count):
+    return f"{name} x{count}"
+
+
+def log_reading(value):
+    print(f"reading: {value}")
+--- solution
+def fahrenheit(celsius: float) -> float:
+    return celsius * 9 / 5 + 32
+
+
+def label(name: str, count: int) -> str:
+    return f"{name} x{count}"
+
+
+def log_reading(value: float) -> None:
+    print(f"reading: {value}")
+--- tests
+@cf.test("fahrenheit is annotated")
+def _():
+    cf.equal({"celsius": float, "return": float}, cf.fn("fahrenheit").__annotations__, "fahrenheit annotations")
+
+@cf.test("label is annotated")
+def _():
+    cf.equal({"name": str, "count": int, "return": str}, cf.fn("label").__annotations__, "label annotations")
+
+@cf.test("log_reading returns None")
+def _():
+    cf.equal({"value": float, "return": None}, cf.fn("log_reading").__annotations__, "log_reading annotations")
+
+@cf.test("behaviour unchanged", hidden=True)
+def _():
+    cf.near(212.0, cf.call("fahrenheit", 100.0))
+    cf.equal("bolt x3", cf.call("label", "bolt", 3))
+--- hints
+- Parameters: `name: type`. Return: `-> type` before the colon.
+- A function that returns nothing is annotated `-> None`.
+- `def label(name: str, count: int) -> str:`
+--- why
+Annotations record the intended types in `__annotations__` without changing how the code runs, so tools and readers can check calls against them.
+--- mistakes
+- Writing `-> "None"` or `-> null`.
+- Expecting Python to reject wrong argument types automatically.
+
+=== lesson py-31-02
+title: Collections, Optional and unions
+type: code
+difficulty: 3
+minutes: 8
+skills: type-hints
+--- objective
+Annotate lists, dicts, tuples, optional values and unions.
+--- explain
+Modern Python (3.9+) writes collection types with built-in names:
+
+```python
+def mean(values: list[float]) -> float: ...
+def index(words: list[str]) -> dict[str, int]: ...
+def bounds(values: list[int]) -> tuple[int, int]: ...
+```
+
+A value that might be missing is `X | None` (older code: `Optional[X]` from `typing`):
+
+```python
+def find(name: str) -> dict[str, str] | None: ...
+```
+
+`int | float` means "either type". Type aliases give long types a name: `Reading = tuple[str, float]`.
+--- task
+Write `find_sensor(sensors: list[dict[str, float]], name: str) -> dict[str, float] | None` returning the first sensor dict whose `"name"` matches, or `None`. Also write `bounds(values: list[float]) -> tuple[float, float] | None` returning `(min, max)` or `None` for an empty list. Annotate exactly as shown.
+--- starter
+def find_sensor(sensors, name):
+    pass
+
+
+def bounds(values):
+    pass
+--- solution
+def find_sensor(sensors: list[dict[str, float]], name: str) -> dict[str, float] | None:
+    for sensor in sensors:
+        if sensor.get("name") == name:
+            return sensor
+    return None
+
+
+def bounds(values: list[float]) -> tuple[float, float] | None:
+    if not values:
+        return None
+    return min(values), max(values)
+--- tests
+import typing
+
+@cf.test("behaviour")
+def _():
+    data = [{"name": "a", "v": 1.0}, {"name": "b", "v": 2.0}]
+    cf.equal({"name": "b", "v": 2.0}, cf.call("find_sensor", data, "b"))
+    cf.equal(None, cf.call("find_sensor", data, "zz"), "missing sensor")
+    cf.equal((1.5, 9.0), cf.call("bounds", [3.0, 9.0, 1.5]))
+    cf.equal(None, cf.call("bounds", []), "empty list")
+
+@cf.test("annotations")
+def _():
+    hints = typing.get_type_hints(cf.fn("bounds"))
+    cf.equal(list[float], hints.get("values"), "bounds 'values' annotation")
+    cf.equal(tuple[float, float] | None, hints.get("return"), "bounds return annotation")
+    h2 = typing.get_type_hints(cf.fn("find_sensor"))
+    cf.equal(dict[str, float] | None, h2.get("return"), "find_sensor return annotation")
+--- hints
+- `list[float]` and `tuple[float, float]` use square brackets.
+- Optional results are written `... | None`.
+- Return `None` explicitly at the end of `find_sensor`.
+--- why
+The annotations tell readers and type checkers exactly what goes in and out — including that callers must handle a possible `None` result.
+--- mistakes
+- Writing `list(float)` with round brackets.
+- Forgetting `| None` even though the function can return None.
+
+=== lesson py-31-03
+title: Chapter exam — type hints
+type: exam
+minutes: 4
+skills: type-hints
+--- predict
+What does this print?
+```python
+def double(x: int) -> int:
+    return x * 2
+
+print(double("ab"))
+```
+> Hints aren't enforced at runtime: "ab" * 2 is "abab".
+--- question
+What is the main purpose of type hints?
+[x] Documentation and static checking by tools such as editors and type checkers
+[ ] Making code run faster
+[ ] Converting arguments automatically
+> Python ignores them when running the code.
+--- question
+How do you annotate "a string or None"?
+[ ] `str + None`
+[x] `str | None`
+[ ] `str or None`
+> The `|` operator builds a union type (or use `Optional[str]` in older code).

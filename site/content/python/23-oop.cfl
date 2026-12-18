@@ -1,0 +1,266 @@
+chapter: py-23
+title: Object-oriented programming
+level: intermediate
+summary: Why objects exist — bundling data with behaviour, modelling real things, and the four pillars of OOP — with your first class.
+
+=== lesson py-23-01
+title: Why objects?
+type: quiz
+minutes: 6
+skills: oop
+--- explain
+So far you've stored related data in separate variables, tuples or dictionaries, and written functions that operate on them:
+
+```python
+robot = {"name": "R1", "x": 0, "y": 0, "battery": 100}
+def move(robot, dx, dy): ...
+```
+
+This works, but nothing stops code from creating a robot dict with a typo (`"battary"`), and the functions that understand robots are scattered around.
+
+**Object-oriented programming (OOP)** bundles **data** (attributes) and **behaviour** (methods) into **objects**. A **class** is the blueprint; each **object** (or *instance*) is one thing built from it:
+
+```python
+class Robot:
+    def __init__(self, name):
+        self.name = name
+        self.battery = 100
+
+    def recharge(self):
+        self.battery = 100
+
+r1 = Robot("R1")     # an instance
+r1.recharge()        # call a method on it
+```
+
+The four "pillars" of OOP, which the next chapters cover:
+
+- **Encapsulation** — keep an object's data consistent by controlling access to it.
+- **Inheritance** — create specialised classes from general ones.
+- **Polymorphism** — different classes responding to the same method call in their own way.
+- **Abstraction** — hide complex details behind a simple interface.
+--- question
+What is the relationship between a class and an object?
+[x] A class is a blueprint; an object is an instance built from it
+[ ] They are the same thing
+[ ] An object is a blueprint for classes
+> One class (Robot) can create many objects (r1, r2, …), each with its own data.
+--- question
+Which is an advantage of bundling data and methods together?
+[ ] Programs always run faster
+[x] The code that understands the data lives with the data, and the object can keep its own state valid
+[ ] You no longer need functions
+> Methods like `recharge` sit next to the attributes they change.
+--- predict
+What does this print?
+```python
+class Lamp:
+    def __init__(self):
+        self.on = False
+
+    def toggle(self):
+        self.on = not self.on
+
+a = Lamp()
+b = Lamp()
+a.toggle()
+print(a.on, b.on)
+```
+> Each object has its own `on` attribute; toggling `a` doesn't affect `b`.
+
+=== lesson py-23-02
+title: Your first class
+type: code
+difficulty: 2
+minutes: 8
+skills: classes, oop
+--- objective
+Define a class with `__init__`, attributes and methods.
+--- explain
+```python
+class Battery:
+    def __init__(self, capacity_wh):
+        self.capacity_wh = capacity_wh   # attribute
+        self.charge_wh = 0
+
+    def charge(self, wh):
+        self.charge_wh = min(self.capacity_wh, self.charge_wh + wh)
+
+    def percent(self):
+        return round(self.charge_wh / self.capacity_wh * 100)
+```
+
+- `__init__` is the **initialiser**: it runs when you create an object (`Battery(500)`) and sets up its attributes.
+- `self` is the object the method was called on. Python passes it automatically: `b.charge(50)` calls `Battery.charge(b, 50)`.
+- Attributes are created by assigning to `self.something`.
+- Class names use **CapWords**: `Battery`, `SensorReading`.
+--- task
+Create a class `Battery` as above, plus a method `drain(wh)` that reduces the charge but never below 0, and `is_low()` returning `True` below 20 %.
+
+```python
+b = Battery(500)
+b.charge(600)
+b.percent()    # 100
+b.drain(420)
+b.percent()    # 16
+b.is_low()     # True
+```
+--- starter
+class Battery:
+    def __init__(self, capacity_wh):
+        pass
+--- solution
+class Battery:
+    def __init__(self, capacity_wh):
+        self.capacity_wh = capacity_wh
+        self.charge_wh = 0
+
+    def charge(self, wh):
+        self.charge_wh = min(self.capacity_wh, self.charge_wh + wh)
+
+    def drain(self, wh):
+        self.charge_wh = max(0, self.charge_wh - wh)
+
+    def percent(self):
+        return round(self.charge_wh / self.capacity_wh * 100)
+
+    def is_low(self):
+        return self.percent() < 20
+--- tests
+@cf.test("charge, drain and percent")
+def _():
+    Battery = cf.cls("Battery")
+    b = cf.guard(Battery, 500)
+    cf.guard(b.charge, 600)
+    cf.equal(100, cf.guard(b.percent), "percent after over-charging")
+    cf.guard(b.drain, 420)
+    cf.equal(16, cf.guard(b.percent), "percent after draining 420 Wh")
+    cf.equal(True, cf.guard(b.is_low), "is_low()")
+
+@cf.test("never below zero")
+def _():
+    b = cf.guard(cf.cls("Battery"), 100)
+    cf.guard(b.charge, 30)
+    cf.guard(b.drain, 999)
+    cf.equal(0, cf.guard(b.percent), "percent after over-draining")
+
+@cf.test("objects are independent", hidden=True)
+def _():
+    B = cf.cls("Battery")
+    a, c = cf.guard(B, 200), cf.guard(B, 200)
+    cf.guard(a.charge, 200)
+    cf.equal(100, cf.guard(a.percent), "first battery")
+    cf.equal(0, cf.guard(c.percent), "second battery")
+    cf.equal(False, cf.guard(a.is_low), "a full battery is not low")
+--- hints
+- In `__init__`, set `self.capacity_wh` and `self.charge_wh = 0`.
+- Every method takes `self` as its first parameter.
+- `drain` mirrors `charge`: `max(0, self.charge_wh - wh)`.
+--- why
+Each `Battery` object stores its own capacity and charge, and the methods keep `charge_wh` within valid bounds — the object protects its own state.
+--- mistakes
+- Forgetting `self` in a method definition → `TypeError: ... takes 1 positional argument but 2 were given`.
+- Writing `charge_wh = 0` without `self.`, which only creates a local variable.
+
+=== lesson py-23-03
+title: Objects working together
+type: code
+difficulty: 3
+minutes: 10
+skills: classes, oop, lists
+--- objective
+Compose objects: one object containing and using others.
+--- explain
+Objects become powerful when they **collaborate**. A `Rover` can *have* a `Battery` (this "has-a" relationship is called **composition**):
+
+```python
+class Rover:
+    def __init__(self, name):
+        self.name = name
+        self.battery = Battery(500)
+        self.log = []
+```
+
+The rover delegates battery work to its battery object instead of duplicating that logic.
+--- task
+Using the provided `Battery` class, write `Rover` with:
+
+- `__init__(self, name, capacity_wh)` — creates a full battery of that capacity, position `x = 0`, and an empty `log` list.
+- `drive(self, metres)` — each metre costs 2 Wh. If the battery can't cover the whole distance, don't move; append `"<name>: insufficient charge"` to the log and return `False`. Otherwise move, append `"<name>: drove <metres> m"` and return `True`.
+- `status(self)` — returns `"<name> at x=<x> (<percent>%)"`.
+--- starter
+class Battery:
+    def __init__(self, capacity_wh):
+        self.capacity_wh = capacity_wh
+        self.charge_wh = capacity_wh
+
+    def drain(self, wh):
+        self.charge_wh = max(0, self.charge_wh - wh)
+
+    def percent(self):
+        return round(self.charge_wh / self.capacity_wh * 100)
+
+
+class Rover:
+    pass
+--- solution
+class Battery:
+    def __init__(self, capacity_wh):
+        self.capacity_wh = capacity_wh
+        self.charge_wh = capacity_wh
+
+    def drain(self, wh):
+        self.charge_wh = max(0, self.charge_wh - wh)
+
+    def percent(self):
+        return round(self.charge_wh / self.capacity_wh * 100)
+
+
+class Rover:
+    def __init__(self, name, capacity_wh):
+        self.name = name
+        self.battery = Battery(capacity_wh)
+        self.x = 0
+        self.log = []
+
+    def drive(self, metres):
+        cost = metres * 2
+        if cost > self.battery.charge_wh:
+            self.log.append(f"{self.name}: insufficient charge")
+            return False
+        self.battery.drain(cost)
+        self.x += metres
+        self.log.append(f"{self.name}: drove {metres} m")
+        return True
+
+    def status(self):
+        return f"{self.name} at x={self.x} ({self.battery.percent()}%)"
+--- tests
+@cf.test("drives and reports")
+def _():
+    r = cf.guard(cf.cls("Rover"), "Kestrel", 200)
+    cf.equal(True, cf.guard(r.drive, 30), "drive(30)")
+    cf.equal("Kestrel at x=30 (70%)", cf.guard(r.status), "status()")
+
+@cf.test("refuses when the battery is too low")
+def _():
+    r = cf.guard(cf.cls("Rover"), "Osprey", 100)
+    cf.equal(True, cf.guard(r.drive, 40), "drive(40)")
+    cf.equal(False, cf.guard(r.drive, 20), "drive(20) with 20 Wh left")
+    cf.equal(["Osprey: drove 40 m", "Osprey: insufficient charge"], r.log, "log")
+    cf.equal("Osprey at x=40 (20%)", cf.guard(r.status), "status()")
+
+@cf.test("uses a Battery object", hidden=True)
+def _():
+    r = cf.guard(cf.cls("Rover"), "R", 10)
+    cf.true(type(getattr(r, "battery", None)).__name__ == "Battery", "Rover should store a Battery object in self.battery.")
+    cf.equal(True, cf.guard(r.drive, 5), "using exactly all the charge")
+--- hints
+- In `__init__`, create `self.battery = Battery(capacity_wh)`.
+- In `drive`, compare the cost with `self.battery.charge_wh` before moving.
+- `status` uses `self.battery.percent()`.
+--- why
+The rover owns a battery and delegates energy bookkeeping to it. Checking before draining ensures a failed drive changes nothing except the log.
+--- mistakes
+- Draining first and checking afterwards.
+- Duplicating the percent calculation inside `Rover` instead of asking the battery.

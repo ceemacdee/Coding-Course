@@ -1,0 +1,395 @@
+chapter: py-05
+title: Arithmetic and operators
+level: beginner
+summary: Do maths in Python — the arithmetic operators, integer division and remainders, precedence, augmented assignment and the math module.
+
+=== lesson py-05-01
+title: The arithmetic operators
+type: code
+difficulty: 1
+minutes: 5
+skills: arithmetic
+--- objective
+Use `+`, `-`, `*` and `/` and understand that `/` always produces a float.
+--- explain
+Python works as a calculator:
+
+| Operator | Meaning | Example | Result |
+|---|---|---|---|
+| `+` | add | `7 + 2` | `9` |
+| `-` | subtract | `7 - 2` | `5` |
+| `*` | multiply | `7 * 2` | `14` |
+| `/` | divide | `7 / 2` | `3.5` |
+
+Important: `/` **always** gives a `float`, even when the answer is whole: `8 / 2` is `4.0`.
+
+You can use variables in calculations, and store the result in another variable.
+--- example
+```python
+width = 4
+height = 3
+area = width * height
+print("Area:", area)
+```
+--- task
+A rectangular solar panel is `2` metres long and `1.5` metres wide.
+
+Create variables `length = 2` and `width = 1.5`, calculate `area` (length × width) and `perimeter` (2 × (length + width)), then print:
+
+```
+Area: 3.0
+Perimeter: 7.0
+```
+--- starter
+length = 2
+width = 1.5
+--- solution
+length = 2
+width = 1.5
+area = length * width
+perimeter = 2 * (length + width)
+print("Area:", area)
+print("Perimeter:", perimeter)
+--- tests
+@cf.test("prints area and perimeter")
+def _():
+    cf.output("Area: 3.0\nPerimeter: 7.0", cf.run())
+
+@cf.test("area and perimeter variables are correct")
+def _():
+    cf.near(3.0, cf.var("area"), what="area")
+    cf.near(7.0, cf.var("perimeter"), what="perimeter")
+--- hints
+- Area is `length * width`.
+- Perimeter is `2 * (length + width)` — the brackets make the addition happen first.
+- Store each result in a variable, then print with a label: `print("Area:", area)`.
+--- why
+Multiplying an int by a float gives a float, so `area` is `3.0`. The brackets in the perimeter formula add the sides before doubling.
+--- mistakes
+- Writing `2 * length + width`, which doubles only the length.
+- Printing `area` with quotes, which prints the word instead of the value.
+
+=== lesson py-05-02
+title: Integer division and remainders
+type: code
+difficulty: 2
+minutes: 6
+skills: arithmetic
+--- objective
+Use `//` (floor division) and `%` (remainder) to split quantities.
+--- explain
+Two operators work with whole-number division:
+
+- `//` — **floor division**: divides and drops the fractional part. `17 // 5` is `3`.
+- `%` — **modulo**: the **remainder** after division. `17 % 5` is `2` (because 17 = 3 × 5 + 2).
+
+They are perfect for converting units: 135 minutes is `135 // 60 = 2` hours and `135 % 60 = 15` minutes.
+
+`%` is also how you test for even numbers: `n % 2` is `0` for even numbers.
+--- example
+```python
+eggs = 26
+print("Boxes:", eggs // 6)     # 4
+print("Left over:", eggs % 6)  # 2
+```
+--- task
+A mission lasts `10000` seconds. Store it in `total_seconds`, then calculate `hours`, `minutes` and `seconds` (what's left over), and print:
+
+```
+2 h 46 min 40 s
+```
+
+Use `//` and `%` — don't type the answers in directly.
+--- starter
+total_seconds = 10000
+--- solution
+total_seconds = 10000
+hours = total_seconds // 3600
+minutes = (total_seconds % 3600) // 60
+seconds = total_seconds % 60
+print(hours, "h", minutes, "min", seconds, "s")
+--- tests
+@cf.test("prints 2 h 46 min 40 s")
+def _():
+    cf.output("2 h 46 min 40 s", cf.run())
+
+@cf.test("hours, minutes and seconds are calculated")
+def _():
+    cf.equal(2, cf.var("hours"), "hours")
+    cf.equal(46, cf.var("minutes"), "minutes")
+    cf.equal(40, cf.var("seconds"), "seconds")
+
+@cf.test("uses // and %")
+def _():
+    import ast
+    ops = {type(n.op) for n in ast.walk(cf.tree()) if isinstance(n, ast.BinOp)}
+    cf.require(ast.FloorDiv in ops and ast.Mod in ops, "Calculate the values with // and %.")
+--- hints
+- There are 3600 seconds in an hour: `hours = total_seconds // 3600`.
+- The seconds left after taking out whole hours are `total_seconds % 3600`; divide that by 60 (with `//`) for minutes.
+- The leftover seconds are `total_seconds % 60`.
+--- why
+`//` counts how many whole hours fit; `% 3600` gives the remainder, from which `// 60` counts whole minutes; `% 60` gives the final seconds. Because the inputs are ints, every result is an int.
+--- mistakes
+- Using `/` instead of `//`, which gives floats like `2.7777…`.
+- Computing minutes as `total_seconds // 60`, which counts *all* minutes (166) instead of the minutes after the hours.
+
+=== lesson py-05-03
+title: Order of operations
+type: quiz
+minutes: 5
+skills: arithmetic
+--- explain
+Python follows the usual maths rules for **precedence** (which operation happens first):
+
+1. `( )` brackets
+2. `**` powers (`2 ** 3` is `8`)
+3. `*`, `/`, `//`, `%` — left to right
+4. `+`, `-` — left to right
+
+So `2 + 3 * 4` is `14`, not `20`. When in doubt, add brackets — they make your intention clear to readers too.
+--- predict
+What does this print?
+```python
+print(2 + 3 * 4)
+print((2 + 3) * 4)
+```
+> Multiplication happens before addition unless brackets say otherwise.
+--- predict
+What does this print?
+```python
+print(2 ** 3 ** 2)
+print(10 - 4 - 3)
+```
+> `**` is evaluated right to left: `3 ** 2` is 9, then `2 ** 9` is 512. Subtraction goes left to right: (10 − 4) − 3 = 3.
+--- predict
+What does this print?
+```python
+print(7 / 2, 7 // 2, 7 % 2)
+```
+> `/` gives the exact float 3.5, `//` drops the fraction (3), `%` gives the remainder (1).
+--- question
+What is the value of `-7 // 2` in Python?
+[ ] -3
+[x] -4
+[ ] -3.5
+> Floor division rounds **down** towards negative infinity, so −3.5 becomes −4. This surprises many people!
+
+=== lesson py-05-04
+title: Augmented assignment
+type: code
+difficulty: 1
+minutes: 5
+skills: arithmetic, variables
+--- objective
+Update variables concisely with `+=`, `-=`, `*=` and `/=`.
+--- explain
+Updating a variable from its current value is so common that Python has a shortcut:
+
+| Long form | Short form |
+|---|---|
+| `x = x + 5` | `x += 5` |
+| `x = x - 2` | `x -= 2` |
+| `x = x * 3` | `x *= 3` |
+| `x = x / 4` | `x /= 4` |
+
+These are called **augmented assignments**. They do exactly the same thing — they're just shorter and clearer.
+--- task
+A battery starts at `100` percent. Using **augmented assignment** each time:
+
+1. subtract `35` (driving)
+2. add `20` (solar charging)
+3. halve it with `/=` (a power-hungry experiment)
+
+Store the value in `battery` and print it at the end. The program should print:
+
+```
+Battery: 42.5
+```
+--- starter
+battery = 100
+--- solution
+battery = 100
+battery -= 35
+battery += 20
+battery /= 2
+print("Battery:", battery)
+--- tests
+import ast
+
+@cf.test("prints Battery: 42.5")
+def _():
+    cf.output("Battery: 42.5", cf.run())
+
+@cf.test("uses augmented assignment three times")
+def _():
+    aug = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.AugAssign)]
+    kinds = {type(n.op) for n in aug}
+    cf.require(len(aug) >= 3 and {ast.Sub, ast.Add, ast.Div} <= kinds, "Use -=, += and /= to update battery.")
+--- hints
+- `battery -= 35` is the same as `battery = battery - 35`.
+- After the three steps: 100 → 65 → 85 → 42.5.
+- Print with a label: `print("Battery:", battery)`.
+--- why
+Each augmented assignment reads the current value, applies the operation, and stores the result. `/=` performs true division, so the result becomes a float.
+--- mistakes
+- Writing `battery =- 35` — that assigns *negative* 35! The operator goes before `=`: `-=`.
+- Expecting `/=` to keep an int: division always produces a float.
+
+=== lesson py-05-05
+title: Rounding and built-in maths
+type: code
+difficulty: 2
+minutes: 6
+skills: arithmetic, functions
+--- objective
+Use `round`, `abs`, `min`, `max` and the `math` module.
+--- explain
+Python has helpful built-in functions:
+
+- `round(x, n)` — round to `n` decimal places: `round(3.14159, 2)` → `3.14`
+- `abs(x)` — absolute value (distance from zero): `abs(-5)` → `5`
+- `min(a, b, ...)` / `max(a, b, ...)` — smallest / largest value
+
+More maths lives in the **`math` module**, which you load with `import math`:
+
+```python
+import math
+print(math.sqrt(16))   # 4.0
+print(math.pi)         # 3.141592653589793
+```
+
+(You'll learn about modules properly later — for now, `import math` at the top of the file is all you need.)
+--- task
+A circular wheel has radius `0.35` metres. Write a program that stores `radius = 0.35`, calculates the circumference (`2 × π × r`) using `math.pi`, and prints it **rounded to 3 decimal places**:
+
+```
+Circumference: 2.199
+```
+--- starter
+radius = 0.35
+--- solution
+import math
+
+radius = 0.35
+circumference = 2 * math.pi * radius
+print("Circumference:", round(circumference, 3))
+--- tests
+@cf.test("prints the rounded circumference")
+def _():
+    cf.output("Circumference: 2.199", cf.run())
+
+@cf.test("uses math.pi and round()")
+def _():
+    src = cf.code()
+    cf.require("math . pi" in src or "math.pi" in src, "Use math.pi for π (remember import math).")
+    cf.require(cf.calls("round"), "Round the result with round(value, 3).")
+--- hints
+- Start the file with `import math`.
+- The circumference is `2 * math.pi * radius`.
+- `round(circumference, 3)` keeps three decimal places.
+--- why
+`math.pi` provides π to full precision; multiplying gives about 2.19911…, and `round(…, 3)` produces `2.199` for display.
+--- mistakes
+- Typing `3.14` for π — close, but not precise enough for the test.
+- Forgetting `import math`, which causes `NameError: name 'math' is not defined`.
+
+=== lesson py-05-06
+title: Ohm's law calculator
+type: challenge
+difficulty: 2
+minutes: 8
+skills: arithmetic, variables
+--- objective
+Apply arithmetic to a real electrical engineering formula.
+--- explain
+**Ohm's law** relates voltage (V), current (I) and resistance (R) in a circuit:
+
+```
+V = I × R      I = V / R      R = V / I
+```
+
+Electrical power is **P = V × I** (watts).
+
+Engineers use these formulas constantly — for example, to choose a resistor so an LED doesn't burn out.
+--- task
+An LED circuit runs from a `9` volt battery through a `450` ohm resistor.
+
+Store `voltage = 9` and `resistance = 450`, then compute:
+
+- `current` in amps (`I = V / R`)
+- `power` in watts (`P = V × I`)
+
+Print them like this — current converted to **milliamps** (× 1000) and power rounded to 3 decimals:
+
+```
+Current: 20.0 mA
+Power: 0.18 W
+```
+--- starter
+voltage = 9
+resistance = 450
+--- solution
+voltage = 9
+resistance = 450
+current = voltage / resistance
+power = voltage * current
+print("Current:", current * 1000, "mA")
+print("Power:", round(power, 3), "W")
+--- tests
+@cf.test("prints current and power")
+def _():
+    cf.output("Current: 20.0 mA\nPower: 0.18 W", cf.run())
+
+@cf.test("current is stored in amps")
+def _():
+    cf.near(0.02, cf.var("current"), what="current (in amps)")
+
+@cf.test("power is computed from V × I")
+def _():
+    cf.near(0.18, cf.var("power"), what="power")
+--- hints
+- `current = voltage / resistance` gives 0.02 amps.
+- Multiply by 1000 only when printing, to show milliamps.
+- `power = voltage * current`, printed with `round(power, 3)`.
+--- why
+9 / 450 = 0.02 A, which is 20 mA. Power is 9 × 0.02 = 0.18 W. Keeping `current` in base units (amps) and converting only for display is good engineering practice.
+--- mistakes
+- Storing `current` in milliamps and then using it in the power formula — mixing units gives a power 1000× too big.
+- Using `//`, which would round the current down to 0.
+
+=== lesson py-05-07
+title: Chapter exam — arithmetic
+type: exam
+minutes: 6
+skills: arithmetic
+--- predict
+What does this print?
+```python
+print(10 / 4, 10 // 4, 10 % 4)
+```
+> 10 / 4 = 2.5 exactly; 10 // 4 drops the fraction to 2; the remainder is 2.
+--- question
+What does `x *= 3` do?
+[x] Multiplies `x` by 3 and stores the result back in `x`
+[ ] Sets `x` to 3
+[ ] Compares `x` with 3
+> It is shorthand for `x = x * 3`.
+--- predict
+What does this print?
+```python
+print(3 + 4 * 2 ** 2)
+```
+> Powers first (2 ** 2 = 4), then multiplication (4 * 4 = 16), then addition: 19.
+--- question
+Which expression tests whether `n` is even?
+[ ] `n / 2 == 0`
+[x] `n % 2 == 0`
+[ ] `n // 2 == 1`
+> An even number has remainder 0 when divided by 2.
+--- predict
+What does this print?
+```python
+print(round(2.675, 1), abs(-3), max(4, 9, 2))
+```
+> round to one decimal gives 2.7, abs(-3) is 3 and the largest of 4, 9, 2 is 9.

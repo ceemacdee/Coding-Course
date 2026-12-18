@@ -1,0 +1,320 @@
+chapter: py-27
+title: Polymorphism
+level: intermediate
+summary: Write code that works with many types through a shared interface — method overriding, duck typing, abstract base classes and operator overloading.
+
+=== lesson py-27-01
+title: One interface, many behaviours
+type: code
+difficulty: 3
+minutes: 8
+skills: polymorphism, inheritance
+--- objective
+Call the same method on different objects and let each respond in its own way.
+--- explain
+**Polymorphism** ("many forms") means code can call a method without knowing the object's exact class:
+
+```python
+for shape in [Circle(1), Square(2)]:
+    print(shape.area())      # each class computes its own area
+```
+
+The calling code depends only on the **interface** (`area()`), not the implementation. Adding a new shape class needs **no changes** to the loop — this is the "open for extension, closed for modification" idea you'll meet again in design principles.
+--- task
+A smart home has devices that respond to `report()` differently. Write classes `Light(name, brightness)`, `Thermostat(name, target_c)` and `Door(name, locked)`, each with a `report()` method:
+
+- Light → `"<name>: light at <brightness>%"`
+- Thermostat → `"<name>: heating to <target>°C"`
+- Door → `"<name>: locked"` or `"<name>: UNLOCKED"`
+
+Then write `status_report(devices)` returning all reports joined with `"\n"`, **without** any `isinstance` or type checks.
+--- starter
+def status_report(devices):
+    lines = []
+    for d in devices:
+        if type(d).__name__ == "Light":
+            lines.append(d.name + ": light")
+    return "\n".join(lines)
+--- solution
+class Light:
+    def __init__(self, name, brightness):
+        self.name = name
+        self.brightness = brightness
+
+    def report(self):
+        return f"{self.name}: light at {self.brightness}%"
+
+
+class Thermostat:
+    def __init__(self, name, target_c):
+        self.name = name
+        self.target_c = target_c
+
+    def report(self):
+        return f"{self.name}: heating to {self.target_c}°C"
+
+
+class Door:
+    def __init__(self, name, locked):
+        self.name = name
+        self.locked = locked
+
+    def report(self):
+        return f"{self.name}: {'locked' if self.locked else 'UNLOCKED'}"
+
+
+def status_report(devices):
+    return "\n".join(d.report() for d in devices)
+--- tests
+@cf.test("reports from each device")
+def _():
+    devs = [cf.guard(cf.cls("Light"), "Hall", 80), cf.guard(cf.cls("Thermostat"), "Lounge", 21), cf.guard(cf.cls("Door"), "Front", False)]
+    cf.equal("Hall: light at 80%\nLounge: heating to 21°C\nFront: UNLOCKED", cf.call("status_report", devs))
+
+@cf.test("works with any object that has report()")
+def _():
+    class Fan:
+        def report(self):
+            return "Fan: spinning"
+    cf.equal("Fan: spinning", cf.call("status_report", [Fan()]), "a new device type")
+
+@cf.test("no type checks", hidden=True)
+def _():
+    src = cf.code()
+    cf.require("isinstance" not in src and "type (" not in src and "type(" not in src, "status_report should rely on report() rather than checking types.")
+--- hints
+- Give each class an `__init__` and a `report()` method returning its own text.
+- `status_report` just calls `d.report()` for each device.
+- Join with `"\n".join(...)`.
+--- why
+`status_report` depends only on every device having `report()`. That's why the hidden "Fan" test passes without any changes — new device types just work.
+--- mistakes
+- Branching on types in `status_report`, which must be edited for every new device.
+- Printing inside `report()` instead of returning.
+
+=== lesson py-27-02
+title: Abstract base classes
+type: code
+difficulty: 3
+minutes: 9
+skills: polymorphism, abstraction
+--- objective
+Define a required interface with `abc.ABC` and `@abstractmethod`.
+--- explain
+Duck typing ("if it has `report()`, it's a device") is flexible, but sometimes you want to **guarantee** that subclasses implement certain methods. An **abstract base class** does that:
+
+```python
+from abc import ABC, abstractmethod
+
+class Sensor(ABC):
+    @abstractmethod
+    def read(self):
+        """Return the current measurement."""
+
+    def describe(self):                 # concrete method shared by all
+        return f"{type(self).__name__}: {self.read()}"
+```
+
+- You **can't** instantiate `Sensor` itself (`TypeError`).
+- A subclass that doesn't implement `read` also can't be instantiated — the mistake is caught immediately, not later at runtime.
+--- task
+Using the abstract `Sensor` above, implement `TemperatureSensor(value)` whose `read()` returns `"<value>°C"` and `DistanceSensor(cm)` whose `read()` returns `"<cm> cm"`. Write `read_all(sensors)` returning a list of `describe()` results.
+--- starter
+from abc import ABC, abstractmethod
+
+
+class Sensor(ABC):
+    @abstractmethod
+    def read(self):
+        """Return the current measurement."""
+
+    def describe(self):
+        return f"{type(self).__name__}: {self.read()}"
+--- solution
+from abc import ABC, abstractmethod
+
+
+class Sensor(ABC):
+    @abstractmethod
+    def read(self):
+        """Return the current measurement."""
+
+    def describe(self):
+        return f"{type(self).__name__}: {self.read()}"
+
+
+class TemperatureSensor(Sensor):
+    def __init__(self, value):
+        self.value = value
+
+    def read(self):
+        return f"{self.value}°C"
+
+
+class DistanceSensor(Sensor):
+    def __init__(self, cm):
+        self.cm = cm
+
+    def read(self):
+        return f"{self.cm} cm"
+
+
+def read_all(sensors):
+    return [s.describe() for s in sensors]
+--- tests
+@cf.test("concrete sensors")
+def _():
+    ss = [cf.guard(cf.cls("TemperatureSensor"), 21.5), cf.guard(cf.cls("DistanceSensor"), 40)]
+    cf.equal(["TemperatureSensor: 21.5°C", "DistanceSensor: 40 cm"], cf.call("read_all", ss))
+
+@cf.test("Sensor is abstract")
+def _():
+    cf.raises(TypeError, cf.cls("Sensor"), what="Sensor()")
+
+@cf.test("subclasses inherit from Sensor", hidden=True)
+def _():
+    S = cf.cls("Sensor")
+    for name in ("TemperatureSensor", "DistanceSensor"):
+        cf.true(issubclass(cf.cls(name), S), f"{name} should inherit from Sensor")
+--- hints
+- `class TemperatureSensor(Sensor):` with an `__init__` and a `read()`.
+- The inherited `describe()` calls your `read()` automatically.
+- `read_all` is a one-line list comprehension.
+--- why
+The abstract method forces each subclass to provide `read()`, and the shared `describe()` works for all of them through polymorphism.
+--- mistakes
+- Forgetting to implement `read` in a subclass → `TypeError: Can't instantiate abstract class`.
+- Overriding `describe` in each subclass, duplicating code.
+
+=== lesson py-27-03
+title: Operator overloading
+type: code
+difficulty: 3
+minutes: 9
+skills: polymorphism, classes
+--- objective
+Make your objects work with `+`, `*`, `==` and `len()`.
+--- explain
+Operators call **special methods**, so your classes can support them:
+
+| Expression | Method |
+|---|---|
+| `a + b` | `a.__add__(b)` |
+| `a - b` | `a.__sub__(b)` |
+| `a * k` | `a.__mul__(k)` |
+| `k * a` | `a.__rmul__(k)` (reflected) |
+| `abs(a)` | `a.__abs__()` |
+| `len(a)` | `a.__len__()` |
+
+```python
+class Vector:
+    def __add__(self, other):
+        return Vector(self.x + other.x, self.y + other.y)
+```
+
+This is polymorphism too: `+` means different things for numbers, strings, lists and now vectors.
+--- task
+Write `Vector(x, y)` supporting `+`, `-`, multiplication by a number on **either** side (`v * 2` and `2 * v`), `abs(v)` (the length), `==`, and `__repr__` as `Vector(x, y)`.
+--- starter
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+--- solution
+import math
+
+
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __add__(self, other):
+        return Vector(self.x + other.x, self.y + other.y)
+
+    def __sub__(self, other):
+        return Vector(self.x - other.x, self.y - other.y)
+
+    def __mul__(self, k):
+        return Vector(self.x * k, self.y * k)
+
+    def __rmul__(self, k):
+        return self * k
+
+    def __abs__(self):
+        return math.hypot(self.x, self.y)
+
+    def __eq__(self, other):
+        return isinstance(other, Vector) and (self.x, self.y) == (other.x, other.y)
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+--- tests
+@cf.test("addition and subtraction")
+def _():
+    V = cf.cls("Vector")
+    a, b = cf.guard(V, 1, 2), cf.guard(V, 3, 4)
+    cf.equal("Vector(4, 6)", repr(a + b), "a + b")
+    cf.equal("Vector(-2, -2)", repr(a - b), "a - b")
+
+@cf.test("scaling on both sides")
+def _():
+    V = cf.cls("Vector")
+    v = cf.guard(V, 1, -2)
+    cf.equal("Vector(3, -6)", repr(v * 3), "v * 3")
+    cf.equal("Vector(3, -6)", repr(3 * v), "3 * v")
+
+@cf.test("abs and equality", hidden=True)
+def _():
+    V = cf.cls("Vector")
+    cf.near(5.0, abs(cf.guard(V, 3, 4)), what="abs(Vector(3, 4))")
+    cf.true(cf.guard(V, 1, 1) == cf.guard(V, 1, 1), "equal vectors")
+    cf.true(cf.guard(V, 1, 1) != cf.guard(V, 1, 2), "different vectors")
+--- hints
+- `__add__` and `__sub__` return a **new** Vector.
+- `__rmul__` handles `3 * v`; it can just return `self * k`.
+- `__abs__` returns `math.hypot(self.x, self.y)`.
+--- why
+Each operator delegates to a special method that returns a new object, so vectors behave like built-in values. `__rmul__` is needed because `int.__mul__` doesn't know about Vectors, so Python tries the right-hand operand.
+--- mistakes
+- Modifying `self` in `__add__` instead of returning a new object.
+- Forgetting `__rmul__`, so `2 * v` raises `TypeError`.
+
+=== lesson py-27-04
+title: Chapter exam — polymorphism
+type: exam
+minutes: 5
+skills: polymorphism
+--- predict
+What does this print?
+```python
+class Duck:
+    def speak(self):
+        return "Quack"
+
+class Robot:
+    def speak(self):
+        return "Beep"
+
+for thing in [Duck(), Robot()]:
+    print(thing.speak())
+```
+> Duck typing: anything with speak() works in the loop.
+--- question
+What happens when you try to create an instance of a class with an unimplemented `@abstractmethod`?
+[x] `TypeError` — abstract classes can't be instantiated
+[ ] The method returns None
+[ ] Nothing until the method is called
+> The check happens at instantiation time.
+--- predict
+What does this print?
+```python
+print(len("abc"), len([1, 2]), 2 * "ab", [0] * 3)
+```
+> The same operator or function behaves appropriately for each type.
+--- question
+Which special method makes `3 * obj` work when `obj` defines multiplication?
+[ ] `__mul__`
+[x] `__rmul__`
+[ ] `__imul__`
+> Python first tries `int.__mul__`, which returns NotImplemented, then `obj.__rmul__(3)`.

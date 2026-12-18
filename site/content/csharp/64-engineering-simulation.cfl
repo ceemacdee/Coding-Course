@@ -1,0 +1,466 @@
+chapter: cs-64
+title: Engineering and hardware simulation
+level: advanced
+summary: Software for the physical world — electronics design calculations with standard component values, a digital logic simulator with adders, PID cruise control, and IMU tilt estimation with a complementary filter.
+
+=== lesson cs-64-01
+title: Circuit design calculator
+type: project
+difficulty: 4
+minutes: 15
+skills: electronics, math
+--- objective
+Compute LED resistors and voltage dividers, and pick real standard resistor values.
+--- explain
+Real resistors come in **standard series**. The E12 series has 12 values per decade:
+
+`1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2` × 10ⁿ Ω
+
+Two everyday calculations:
+
+- **LED series resistor**: `R = (Vsupply − Vforward) / I`. Round **up** to the next standard value so the current stays at or below the limit. Power in the resistor: `P = I² × R`.
+- **Voltage divider**: `Vout = Vin × R2 / (R1 + R2)`.
+--- task
+Write:
+
+- `static double NextE12(double ohms)` — the smallest E12 value ≥ `ohms` (across decades from 1 Ω to 10 MΩ; values are rounded to avoid floating-point noise, e.g. `Math.Round(v, 6)`)
+- `static (double Resistor, double CurrentMa, double PowerMw) LedResistor(double supply, double forward, double maxCurrentMa)` — the chosen E12 resistor, the resulting current (mA, 2 decimals) and the resistor's power (mW, 1 decimal); throw `ArgumentException` if `supply <= forward`
+- `static double DividerOutput(double vin, double r1, double r2)` — rounded to 3 decimals
+- `static (double R1, double R2, double Vout) BestDivider(double vin, double target, double r2)` — keep `r2` fixed, choose the E12 value for `r1` (from 10 Ω to 1 MΩ) whose output is **closest** to the target; Vout rounded to 3 decimals
+--- starter
+static double NextE12(double ohms) => ohms;
+static (double Resistor, double CurrentMa, double PowerMw) LedResistor(double supply, double forward, double maxCurrentMa) => (0, 0, 0);
+static double DividerOutput(double vin, double r1, double r2) => 0;
+static (double R1, double R2, double Vout) BestDivider(double vin, double target, double r2) => (0, 0, 0);
+--- solution
+static IEnumerable<double> E12(double from, double to)
+{
+    double[] mantissas = { 1.0, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2 };
+    for (double decade = 1; decade <= 10_000_000; decade *= 10)
+        foreach (var m in mantissas)
+        {
+            double v = Math.Round(m * decade, 6);
+            if (v >= from && v <= to) yield return v;
+        }
+}
+
+static double NextE12(double ohms) => E12(1, 100_000_000).First(v => v >= Math.Round(ohms, 6));
+
+static (double Resistor, double CurrentMa, double PowerMw) LedResistor(double supply, double forward, double maxCurrentMa)
+{
+    if (supply <= forward) throw new ArgumentException("supply must exceed the LED forward voltage");
+    double r = NextE12((supply - forward) / (maxCurrentMa / 1000));
+    double current = (supply - forward) / r;
+    return (r, Math.Round(current * 1000, 2), Math.Round(current * current * r * 1000, 1));
+}
+
+static double DividerOutput(double vin, double r1, double r2) => Math.Round(vin * r2 / (r1 + r2), 3);
+
+static (double R1, double R2, double Vout) BestDivider(double vin, double target, double r2)
+{
+    double best = E12(10, 1_000_000).MinBy(r1 => Math.Abs(vin * r2 / (r1 + r2) - target));
+    return (best, r2, DividerOutput(vin, best, r2));
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("standard values")]
+    public static void Standard()
+    {
+        CF.Equal(150.0, CF.Call("NextE12", 150.0), "150 Ω is already standard");
+        CF.Equal(180.0, CF.Call("NextE12", 151.0), "151 Ω → 180 Ω");
+        CF.Equal(1000.0, CF.Call("NextE12", 830.0), "830 Ω → 1 kΩ");
+        CF.Equal(4700.0, CF.Call("NextE12", 3950.0), "3950 Ω → 4.7 kΩ");
+    }
+
+    [Test("LED resistor")]
+    public static void Led()
+    {
+        CF.Equal((150.0, 20.0, 60.0), CF.Call<(double, double, double)>("LedResistor", 5.0, 2.0, 20.0), "red LED on 5 V at 20 mA");
+        CF.Equal((180.0, 9.44, 16.1), CF.Call<(double, double, double)>("LedResistor", 5.0, 3.3, 10.0), "white LED on 5 V at 10 mA");
+        CF.Throws<ArgumentException>(() => CF.Call("LedResistor", 3.3, 3.3, 10.0), "supply equal to forward voltage");
+    }
+
+    [Test("voltage dividers")]
+    public static void Divider()
+    {
+        CF.Equal(3.3, CF.Call("DividerOutput", 5.0, 1000.0, 1941.176), "5 V divider to 3.3 V");
+        CF.Equal((5600.0, 10000.0, 3.205), CF.Call<(double, double, double)>("BestDivider", 5.0, 3.3, 10000.0), "best E12 R1 for 5 V → 3.3 V with R2 = 10 kΩ");
+    }
+}
+--- hints
+- Generate E12 values by multiplying the 12 mantissas by 1, 10, 100, … and rounding to 6 decimals.
+- `NextE12` = the first generated value ≥ the requested resistance.
+- For the LED, convert mA to A (`/ 1000`) before dividing, then back for the answer.
+- `MinBy(r1 => Math.Abs(output - target))` picks the closest divider.
+--- why
+Rounding the LED resistor **up** to a standard value guarantees the current never exceeds the LED's rating, and searching the whole E12 series finds the divider you could actually build from parts in a drawer.
+--- mistakes
+- Rounding the resistor down, overdriving the LED.
+- Mixing milliamps and amps in Ohm's law.
+
+=== lesson cs-64-02
+title: Digital logic simulator
+type: project
+difficulty: 4
+minutes: 16
+skills: electronics, logic, interfaces
+--- objective
+Build logic gates as composable components and use them to make half adders, full adders and an n-bit ripple-carry adder.
+--- explain
+Every CPU is built from logic gates. Composing them:
+
+- **Half adder**: `sum = A XOR B`, `carry = A AND B`
+- **Full adder**: two half adders plus an OR: `sum = A ⊕ B ⊕ Cin`, `carry = (A·B) + (Cin·(A ⊕ B))`
+- **Ripple-carry adder**: chain n full adders, each carry feeding the next bit.
+
+Bits are stored least-significant first: the number 6 as 4 bits is `[0, 1, 1, 0]` (bit 0 first).
+--- task
+Write:
+
+- `static bool And(bool a, bool b)`, `Or`, `Not(bool a)`, `Xor` — but **`Xor` must be built only from And, Or and Not** (no `^` or `!=`)
+- `static (bool Sum, bool Carry) HalfAdder(bool a, bool b)` and `static (bool Sum, bool Carry) FullAdder(bool a, bool b, bool carryIn)` built from the gates
+- `static (bool[] Sum, bool Overflow) Add(bool[] a, bool[] b)` — ripple-carry addition of two equal-length bit arrays (LSB first)
+- `static bool[] ToBits(int value, int width)` and `static int FromBits(bool[] bits)`
+--- starter
+static bool And(bool a, bool b) => false;
+static bool Or(bool a, bool b) => false;
+static bool Not(bool a) => false;
+static bool Xor(bool a, bool b) => a ^ b;
+static (bool Sum, bool Carry) HalfAdder(bool a, bool b) => (false, false);
+static (bool Sum, bool Carry) FullAdder(bool a, bool b, bool carryIn) => (false, false);
+static (bool[] Sum, bool Overflow) Add(bool[] a, bool[] b) => (a, false);
+static bool[] ToBits(int value, int width) => new bool[width];
+static int FromBits(bool[] bits) => 0;
+--- solution
+static bool And(bool a, bool b) => a && b;
+static bool Or(bool a, bool b) => a || b;
+static bool Not(bool a) => !a;
+static bool Xor(bool a, bool b) => And(Or(a, b), Not(And(a, b)));
+
+static (bool Sum, bool Carry) HalfAdder(bool a, bool b) => (Xor(a, b), And(a, b));
+
+static (bool Sum, bool Carry) FullAdder(bool a, bool b, bool carryIn)
+{
+    var (s1, c1) = HalfAdder(a, b);
+    var (sum, c2) = HalfAdder(s1, carryIn);
+    return (sum, Or(c1, c2));
+}
+
+static (bool[] Sum, bool Overflow) Add(bool[] a, bool[] b)
+{
+    if (a.Length != b.Length) throw new ArgumentException("bit widths must match");
+    var sum = new bool[a.Length];
+    bool carry = false;
+    for (int i = 0; i < a.Length; i++)
+        (sum[i], carry) = FullAdder(a[i], b[i], carry);
+    return (sum, carry);
+}
+
+static bool[] ToBits(int value, int width)
+{
+    var bits = new bool[width];
+    for (int i = 0; i < width; i++) bits[i] = ((value >> i) & 1) == 1;
+    return bits;
+}
+
+static int FromBits(bool[] bits)
+{
+    int value = 0;
+    for (int i = 0; i < bits.Length; i++) if (bits[i]) value |= 1 << i;
+    return value;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static bool B(string name, params object[] args) => (bool)CF.Call(name, args)!;
+
+    [Test("gates and truth tables")]
+    public static void Gates()
+    {
+        foreach (var a in new[] { false, true })
+            foreach (var b in new[] { false, true })
+            {
+                CF.Equal(a && b, B("And", a, b), $"And({a}, {b})");
+                CF.Equal(a || b, B("Or", a, b), $"Or({a}, {b})");
+                CF.Equal(a != b, B("Xor", a, b), $"Xor({a}, {b})");
+            }
+        CF.Equal(false, B("Not", true), "Not(true)");
+    }
+
+    [Test("adders")]
+    public static void Adders()
+    {
+        CF.Equal((false, true), CF.Call<(bool, bool)>("HalfAdder", true, true), "HalfAdder(1, 1)");
+        CF.Equal((true, true), CF.Call<(bool, bool)>("FullAdder", true, true, true), "FullAdder(1, 1, 1)");
+        CF.Equal((true, false), CF.Call<(bool, bool)>("FullAdder", false, false, true), "FullAdder(0, 0, 1)");
+    }
+
+    [Test("ripple-carry addition")]
+    public static void Ripple()
+    {
+        for (int x = 0; x < 16; x += 3)
+            for (int y = 0; y < 16; y += 5)
+            {
+                var (sum, overflow) = CF.Call<(bool[], bool)>("Add", CF.Call<bool[]>("ToBits", x, 4), CF.Call<bool[]>("ToBits", y, 4));
+                CF.Equal((x + y) % 16, CF.Call<int>("FromBits", sum), $"{x} + {y} (4-bit)");
+                CF.Equal(x + y > 15, overflow, $"overflow flag for {x} + {y}");
+            }
+        CF.Sequence(new[] { false, true, true, false }, CF.Call<bool[]>("ToBits", 6, 4), "ToBits(6, 4) is LSB first");
+    }
+
+    [Test("Xor is built from gates", Hidden = true)]
+    public static void XorFromGates()
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(CF.Code, @"bool\s+Xor\s*\([^)]*\)\s*(=>[^;]*;|\{[^}]*\})");
+        CF.True(m.Success, "Define static bool Xor(bool a, bool b).");
+        CF.True(!m.Value.Contains('^') && !m.Value.Contains("!=") && !m.Value.Contains("=="), "Build Xor from And, Or and Not — don't use ^, != or ==.");
+    }
+}
+--- hints
+- XOR = (A OR B) AND NOT (A AND B).
+- A full adder is two half adders; the carry out is the OR of their carries.
+- In `Add`, loop from bit 0 upwards, feeding each carry into the next full adder; the final carry is the overflow.
+- `(value >> i) & 1` extracts bit `i`.
+--- why
+Each component is built only from simpler ones, mirroring real hardware: four gate types become a full adder, and chained full adders become the arithmetic unit of a processor.
+--- mistakes
+- Processing bits from the most significant end, so carries flow the wrong way.
+- Forgetting that the final carry is the overflow signal.
+
+=== lesson cs-64-03
+title: PID cruise control
+type: project
+difficulty: 5
+minutes: 18
+skills: engineering, control, simulation
+--- objective
+Implement a PID controller with output limits and anti-windup, and use it to hold a vehicle's speed against drag and a hill.
+--- explain
+Cruise control measures speed and adjusts throttle. A **PID controller** computes:
+
+```
+error      = setpoint − measurement
+integral  += error × dt
+derivative = (error − previousError) / dt
+output     = Kp·error + Ki·integral + Kd·derivative     → clamped to [min, max]
+```
+
+**Anti-windup**: when the output is clamped, undo that step's integral increment so the integral doesn't grow without bound while the actuator is saturated.
+
+The vehicle model (per step `dt`):
+
+```
+force = throttle × 4000 N − 0.4 × speed² (drag) − slopeForce
+speed += force / 1200 kg × dt
+```
+--- task
+Write `class Pid(double kp, double ki, double kd, double min, double max)` with `double Update(double setpoint, double measurement, double dt)` (derivative is 0 on the first update) and `void Reset()`.
+
+Write `static List<double> CruiseControl(Pid pid, double target, double seconds, double dt, Func<double, double> slopeForce)` that starts at speed 0, calls `pid.Update(target, speed, dt)` each step to get a throttle in `[0, 1]` (the PID's own limits), applies the model with `slopeForce(time)` and returns the speed after every step.
+--- starter
+static List<double> CruiseControl(Pid pid, double target, double seconds, double dt, Func<double, double> slopeForce) => new();
+
+class Pid(double kp, double ki, double kd, double min, double max)
+{
+    public double Update(double setpoint, double measurement, double dt) => kp * (setpoint - measurement);
+    public void Reset() { }
+}
+
+--- solution
+static List<double> CruiseControl(Pid pid, double target, double seconds, double dt, Func<double, double> slopeForce)
+{
+    var speeds = new List<double>();
+    double speed = 0;
+    int steps = (int)Math.Round(seconds / dt);
+    for (int i = 0; i < steps; i++)
+    {
+        double time = i * dt;
+        double throttle = pid.Update(target, speed, dt);
+        double force = throttle * 4000 - 0.4 * speed * speed - slopeForce(time);
+        speed += force / 1200 * dt;
+        speeds.Add(speed);
+    }
+    return speeds;
+}
+
+class Pid(double kp, double ki, double kd, double min, double max)
+{
+    private double _integral;
+    private double? _previousError;
+
+    public double Update(double setpoint, double measurement, double dt)
+    {
+        double error = setpoint - measurement;
+        double previousIntegral = _integral;
+        _integral += error * dt;
+        double derivative = _previousError is double prev ? (error - prev) / dt : 0;
+        _previousError = error;
+
+        double output = kp * error + ki * _integral + kd * derivative;
+        double clamped = Math.Clamp(output, min, max);
+        if (clamped != output) _integral = previousIntegral;
+        return clamped;
+    }
+
+    public void Reset()
+    {
+        _integral = 0;
+        _previousError = null;
+    }
+}
+
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("PID terms")]
+    public static void Terms()
+    {
+        var pid = new Pid(2, 0.5, 0.1, -100, 100);
+        CF.Near(13.5, pid.Update(10, 4, 0.5), 1e-9, "first update");
+        CF.Near(7.65, pid.Update(10, 7, 0.5), 1e-9, "second update");
+        pid.Reset();
+        CF.Near(13.5, pid.Update(10, 4, 0.5), 1e-9, "after Reset");
+    }
+
+    [Test("clamping with anti-windup")]
+    public static void Windup()
+    {
+        var pid = new Pid(10, 1, 0, 0, 50);
+        CF.Near(50, pid.Update(100, 0, 1), 1e-9, "saturated");
+        CF.Near(22, pid.Update(100, 98, 1), 1e-9, "after saturation the integral must not have wound up");
+    }
+
+    [Test("holds speed on a hill")]
+    public static void Cruise()
+    {
+        var pid = new Pid(0.2, 0.03, 0.0, 0, 1);
+        var speeds = CF.Call<List<double>>("CruiseControl", pid, 25.0, 120.0, 0.05, (Func<double, double>)(t => t >= 60 ? 600 : 0));
+        CF.Equal(2400, speeds.Count, "number of steps");
+        CF.True(Math.Abs(speeds[1150] - 25) < 0.5, $"Speed should settle near 25 m/s before the hill (got {speeds[1150]:F2}).");
+        CF.True(speeds.Max() < 26.5, $"Overshoot too large: peak {speeds.Max():F2} m/s — check the anti-windup.");
+        CF.True(speeds.Skip(1200).Min() > 24, $"The speed dropped too far on the hill (min {speeds.Skip(1200).Min():F2} m/s).");
+        CF.True(Math.Abs(speeds[^1] - 25) < 0.5, $"The integral term should recover the speed on the hill (got {speeds[^1]:F2}).");
+    }
+}
+--- hints
+- Save the integral before adding `error * dt` so you can restore it when the output is clamped.
+- Use a nullable `double?` for the previous error so the first derivative is 0.
+- In the simulation, compute the throttle, then the net force, then update speed.
+--- why
+The proportional term reacts to the current error, the integral removes the steady-state error caused by drag and the hill, and anti-windup stops the long full-throttle acceleration phase from causing a huge overshoot.
+--- mistakes
+- Keeping the integral contribution while saturated (windup overshoot).
+- Using the time step in the derivative for the very first update with a previous error of 0 — a huge spike.
+
+=== lesson cs-64-04
+title: IMU tilt estimation
+type: project
+difficulty: 5
+minutes: 16
+skills: robotics, sensors, math
+--- objective
+Fuse accelerometer and gyroscope readings with a complementary filter to estimate a robot's tilt.
+--- explain
+Balancing robots and drones need their **tilt angle**. Two sensors, each flawed:
+
+- The **accelerometer** measures gravity: `angle = atan2(ax, az)`. Accurate on average, but **noisy** and disturbed by vibration.
+- The **gyroscope** measures angular velocity: integrate it (`angle += rate × dt`). Smooth, but **drifts** because small biases accumulate.
+
+A **complementary filter** combines their strengths — trust the gyro short-term, the accelerometer long-term:
+
+```
+angle = α × (angle + gyroRate × dt) + (1 − α) × accelAngle      // α ≈ 0.98
+```
+--- task
+Write:
+
+- `static double AccelAngle(double ax, double az)` — degrees, using `Math.Atan2`
+- `class ComplementaryFilter(double alpha)` with `double Update(double gyroRateDegPerSec, double ax, double az, double dt)` returning the angle in degrees; the **first** update initialises the angle from the accelerometer alone
+- `static (double GyroOnly, double Filtered) CompareOnDrift(int steps, double dt, double gyroBias)` — simulate a robot held still at 10° tilt: the gyro reads `gyroBias` (°/s) every step, the accelerometer reads exactly 10° (`ax = sin 10°`, `az = cos 10°`). Return the final angle from pure gyro integration (starting at 10°) and from a filter with `alpha = 0.98`.
+--- starter
+static double AccelAngle(double ax, double az) => 0;
+
+class ComplementaryFilter(double alpha)
+{
+    public double Update(double gyroRateDegPerSec, double ax, double az, double dt) => 0;
+}
+
+static (double GyroOnly, double Filtered) CompareOnDrift(int steps, double dt, double gyroBias) => (0, 0);
+--- solution
+static double AccelAngle(double ax, double az) => Math.Atan2(ax, az) * 180 / Math.PI;
+
+static (double GyroOnly, double Filtered) CompareOnDrift(int steps, double dt, double gyroBias)
+{
+    double rad = 10 * Math.PI / 180;
+    double ax = Math.Sin(rad), az = Math.Cos(rad);
+    double gyroOnly = 10;
+    var filter = new ComplementaryFilter(0.98);
+    double filtered = 0;
+    for (int i = 0; i < steps; i++)
+    {
+        gyroOnly += gyroBias * dt;
+        filtered = filter.Update(gyroBias, ax, az, dt);
+    }
+    return (gyroOnly, filtered);
+}
+
+class ComplementaryFilter(double alpha)
+{
+    private double? _angle;
+
+    public double Update(double gyroRateDegPerSec, double ax, double az, double dt)
+    {
+        double accel = AccelAngle(ax, az);
+        _angle = _angle is double previous
+            ? alpha * (previous + gyroRateDegPerSec * dt) + (1 - alpha) * accel
+            : accel;
+        return _angle.Value;
+    }
+
+    private static double AccelAngle(double ax, double az) => Math.Atan2(ax, az) * 180 / Math.PI;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("accelerometer angle")]
+    public static void Accel()
+    {
+        CF.Near(0, CF.Call("AccelAngle", 0.0, 1.0), 1e-9, "level");
+        CF.Near(45, CF.Call("AccelAngle", 1.0, 1.0), 1e-9, "45°");
+        CF.Near(-30, CF.Call("AccelAngle", -0.5, Math.Sqrt(3) / 2), 1e-9, "-30°");
+    }
+
+    [Test("filter combines the sensors")]
+    public static void Filter()
+    {
+        var f = CF.New("ComplementaryFilter", 0.9);
+        CF.Near(45, CF.Invoke(f, "Update", 0.0, 1.0, 1.0, 0.01), 1e-9, "first update uses the accelerometer");
+        CF.Near(0.9 * (45 + 100 * 0.01) + 0.1 * 0, CF.Invoke(f, "Update", 100.0, 0.0, 1.0, 0.01), 1e-9, "second update blends gyro and accelerometer");
+    }
+
+    [Test("filter cancels gyro drift")]
+    public static void Drift()
+    {
+        var (gyro, filtered) = CF.Call<(double, double)>("CompareOnDrift", 2000, 0.01, 0.5);
+        CF.Near(20, gyro, 1e-6, "pure gyro integration drifts by 0.5°/s × 20 s");
+        CF.True(Math.Abs(filtered - 10) < 0.3, $"The filtered angle should stay near 10° (got {filtered:F3}).");
+    }
+}
+--- hints
+- `Math.Atan2(ax, az)` returns radians; multiply by `180 / Math.PI`.
+- Keep the angle in a nullable field: `null` means "not initialised yet".
+- In the comparison, update the pure gyro angle and the filter with the same readings each step.
+--- why
+The gyro term follows fast motion smoothly, while the small accelerometer weight continuously pulls the estimate back toward the true gravity direction — so the bias settles to a tiny constant offset (about α/(1−α) × bias × dt) instead of growing forever.
+--- mistakes
+- Swapping the arguments of `Atan2`.
+- Starting the filter from 0°, which takes several seconds to converge.

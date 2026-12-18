@@ -1,0 +1,279 @@
+chapter: py-21
+title: JSON and CSV
+level: intermediate
+summary: Exchange structured data — serialise and parse JSON, read and write CSV with the csv module, and convert between the two.
+
+=== lesson py-21-01
+title: JSON basics
+type: code
+difficulty: 2
+minutes: 7
+skills: json, dictionaries
+--- objective
+Convert between Python objects and JSON text with `json.dumps` and `json.loads`.
+--- explain
+**JSON** (JavaScript Object Notation) is the most common text format for exchanging data — APIs, config files, saved games.
+
+| JSON | Python |
+|---|---|
+| object `{"a": 1}` | `dict` |
+| array `[1, 2]` | `list` |
+| string `"x"` | `str` |
+| number `1`, `2.5` | `int`, `float` |
+| `true` / `false` / `null` | `True` / `False` / `None` |
+
+```python
+import json
+text = json.dumps({"name": "Atlas", "online": True})   # '{"name": "Atlas", "online": true}'
+data = json.loads('{"battery": 87, "tags": ["rover"]}') # {'battery': 87, 'tags': ['rover']}
+```
+
+`json.dumps(obj, indent=2)` pretty-prints; `sort_keys=True` sorts keys for stable output. Invalid JSON raises `json.JSONDecodeError` (a subclass of `ValueError`).
+--- task
+Write `robot_to_json(name, battery, sensors)` returning a JSON string with keys `name`, `battery`, `sensors` and `ok` (True when battery ≥ 20), with **sorted keys** and no indentation. Write `battery_from_json(text)` returning the `battery` value, or `None` if the text isn't valid JSON or has no battery.
+
+```python
+robot_to_json("R1", 87, ["temp", "gps"])
+# '{"battery": 87, "name": "R1", "ok": true, "sensors": ["temp", "gps"]}'
+```
+--- starter
+import json
+
+
+def robot_to_json(name, battery, sensors):
+    pass
+
+
+def battery_from_json(text):
+    pass
+--- solution
+import json
+
+
+def robot_to_json(name, battery, sensors):
+    data = {"name": name, "battery": battery, "sensors": sensors, "ok": battery >= 20}
+    return json.dumps(data, sort_keys=True)
+
+
+def battery_from_json(text):
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data.get("battery")
+--- tests
+@cf.test("serialises a robot")
+def _():
+    cf.equal('{"battery": 87, "name": "R1", "ok": true, "sensors": ["temp", "gps"]}', cf.call("robot_to_json", "R1", 87, ["temp", "gps"]))
+
+@cf.test("reads the battery")
+def _():
+    cf.equal(42, cf.call("battery_from_json", '{"name": "x", "battery": 42}'))
+
+@cf.test("bad JSON and missing fields", hidden=True)
+def _():
+    cf.equal(None, cf.call("battery_from_json", "{not json"), "invalid JSON")
+    cf.equal(None, cf.call("battery_from_json", '{"name": "x"}'), "no battery key")
+    cf.equal(None, cf.call("battery_from_json", "[1, 2]"), "a JSON array")
+    cf.equal('{"battery": 5, "name": "L", "ok": false, "sensors": []}', cf.call("robot_to_json", "L", 5, []), "low battery")
+--- hints
+- Build a dict and pass it to `json.dumps(data, sort_keys=True)`.
+- Python's `True` becomes JSON's `true` automatically.
+- Wrap `json.loads` in `try`/`except json.JSONDecodeError`, then use `.get("battery")` on dicts.
+--- why
+`json.dumps` handles quoting, escaping and the `True` → `true` conversion; `sort_keys` gives deterministic output. Catching `JSONDecodeError` and checking the type makes the reader robust to unexpected input.
+--- mistakes
+- Building JSON with f-strings — easy to break with quotes or special characters.
+- Assuming `json.loads` always returns a dict.
+
+=== lesson py-21-02
+title: Reading and writing CSV
+type: code
+difficulty: 2
+minutes: 8
+skills: csv, files
+--- objective
+Use the `csv` module to read and write spreadsheet-style data correctly.
+--- explain
+**CSV** (comma-separated values) stores tables as text. Don't parse it with `split(",")` — real CSV allows commas *inside* quoted fields (`"Smith, J"`). Use the `csv` module:
+
+```python
+import csv
+
+with open("parts.csv", newline="") as f:
+    for row in csv.DictReader(f):        # each row is a dict keyed by the header
+        print(row["name"], row["qty"])
+
+with open("out.csv", "w", newline="") as f:
+    writer = csv.DictWriter(f, fieldnames=["name", "qty"])
+    writer.writeheader()
+    writer.writerow({"name": "bolt", "qty": 40})
+```
+
+Every value read from CSV is a **string** — convert numbers yourself. Pass `newline=""` when opening CSV files, as the csv docs recommend.
+--- task
+Write `low_stock(csv_path, out_path, threshold)` that reads a parts CSV with columns `name,qty,price`, writes a new CSV to `out_path` containing only rows with `qty < threshold` plus a new column `value` = `qty × price` (2 decimals), and returns how many rows it wrote.
+--- starter
+import csv
+
+
+def low_stock(csv_path, out_path, threshold):
+    pass
+--- solution
+import csv
+
+
+def low_stock(csv_path, out_path, threshold):
+    written = 0
+    with open(csv_path, newline="") as src, open(out_path, "w", newline="") as dst:
+        writer = csv.DictWriter(dst, fieldnames=["name", "qty", "price", "value"])
+        writer.writeheader()
+        for row in csv.DictReader(src):
+            qty = int(row["qty"])
+            if qty < threshold:
+                row["value"] = f"{qty * float(row['price']):.2f}"
+                writer.writerow(row)
+                written += 1
+    return written
+--- tests
+import csv
+
+SAMPLE = 'name,qty,price\nbolt,40,0.10\n"servo, small",3,12.50\nfuse,0,0.75\n'
+
+def setup():
+    with open("parts.csv", "w", newline="") as f:
+        f.write(SAMPLE)
+
+@cf.test("returns the number of low-stock rows")
+def _():
+    setup()
+    cf.equal(2, cf.call("low_stock", "parts.csv", "low.csv", 5))
+
+@cf.test("writes a correct CSV")
+def _():
+    setup()
+    cf.call("low_stock", "parts.csv", "low.csv", 5)
+    with open("low.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    cf.equal([{"name": "servo, small", "qty": "3", "price": "12.50", "value": "37.50"},
+              {"name": "fuse", "qty": "0", "price": "0.75", "value": "0.00"}], rows)
+
+@cf.test("nothing below threshold", hidden=True)
+def _():
+    setup()
+    cf.equal(0, cf.call("low_stock", "parts.csv", "none.csv", 0))
+    with open("none.csv") as f:
+        cf.equal("name,qty,price,value", f.read().strip(), "header-only file")
+--- hints
+- Open both files (you can do it in one `with` separated by a comma).
+- Use `csv.DictReader` for input and `csv.DictWriter` with the extra `"value"` field for output.
+- Convert `row["qty"]` and `row["price"]` before comparing and multiplying.
+--- why
+The csv module handles quoted fields such as `"servo, small"` correctly, which `split(",")` would break. `DictReader`/`DictWriter` refer to columns by name, so the code survives column reordering.
+--- mistakes
+- Splitting lines on commas manually.
+- Comparing `row["qty"] < threshold` without converting (str vs int → `TypeError`).
+
+=== lesson py-21-03
+title: CSV to JSON report
+type: challenge
+difficulty: 3
+minutes: 10
+skills: csv, json, dictionaries
+--- objective
+Transform tabular data into a nested JSON summary.
+--- explain
+Data pipelines constantly convert formats: read rows, group and aggregate them, write a structured report. You'll combine `csv`, dictionaries and `json`.
+--- task
+Write `weather_report(csv_path)` that reads a CSV with columns `city,date,temp_c` and returns a **JSON string** (sorted keys, `indent=None`) mapping each city to `{"days": n, "avg": average_temp_rounded_1dp, "max": max_temp}`.
+
+```
+city,date,temp_c
+Oslo,2026-01-01,-3.5
+Cairo,2026-01-01,19.0
+Oslo,2026-01-02,-1.5
+```
+
+→ `'{"Cairo": {"avg": 19.0, "days": 1, "max": 19.0}, "Oslo": {"avg": -2.5, "days": 2, "max": -1.5}}'`
+--- starter
+import csv
+import json
+
+
+def weather_report(csv_path):
+    pass
+--- solution
+import csv
+import json
+
+
+def weather_report(csv_path):
+    temps = {}
+    with open(csv_path, newline="") as f:
+        for row in csv.DictReader(f):
+            temps.setdefault(row["city"], []).append(float(row["temp_c"]))
+    report = {}
+    for city, values in temps.items():
+        report[city] = {"days": len(values), "avg": round(sum(values) / len(values), 1), "max": max(values)}
+    return json.dumps(report, sort_keys=True)
+--- tests
+import json
+
+def write(text):
+    with open("w.csv", "w", newline="") as f:
+        f.write(text)
+
+@cf.test("example")
+def _():
+    write("city,date,temp_c\nOslo,2026-01-01,-3.5\nCairo,2026-01-01,19.0\nOslo,2026-01-02,-1.5\n")
+    cf.equal('{"Cairo": {"avg": 19.0, "days": 1, "max": 19.0}, "Oslo": {"avg": -2.5, "days": 2, "max": -1.5}}', cf.call("weather_report", "w.csv"))
+
+@cf.test("valid JSON for larger data", hidden=True)
+def _():
+    write("city,date,temp_c\nA,d1,10\nA,d2,20\nA,d3,21\nB,d1,0\n")
+    data = json.loads(cf.call("weather_report", "w.csv"))
+    cf.equal({"A": {"days": 3, "avg": 17.0, "max": 21.0}, "B": {"days": 1, "avg": 0.0, "max": 0.0}}, data)
+--- hints
+- Group temperatures per city in a dict of lists (`setdefault(city, []).append(...)`).
+- Build the summary dict from those lists: `len`, `sum / len`, `max`.
+- Finish with `json.dumps(report, sort_keys=True)`.
+--- why
+Grouping first and aggregating second keeps each step simple. `sort_keys=True` sorts both the city keys and the inner keys, giving stable, comparable JSON.
+--- mistakes
+- Forgetting to convert `temp_c` to float (max of strings compares alphabetically!).
+- Rounding the max — the task only rounds the average.
+
+=== lesson py-21-04
+title: Chapter exam — JSON and CSV
+type: exam
+minutes: 5
+skills: json, csv
+--- predict
+What does this print?
+```python
+import json
+data = json.loads('{"a": [1, 2, null], "b": true}')
+print(data["a"], data["b"], type(data).__name__)
+```
+> JSON null becomes None and true becomes True; objects become dicts.
+--- question
+Why shouldn't you parse CSV with `line.split(",")`?
+[x] Quoted fields may contain commas, and the csv module handles quoting and escaping correctly
+[ ] split is too slow
+[ ] CSV files never use commas
+> `"Smith, J",42` has two fields, not three.
+--- predict
+What does this print?
+```python
+import json
+print(json.dumps({"b": 1, "a": [True, None]}, sort_keys=True))
+```
+> sort_keys orders "a" before "b"; Python True/None become JSON true/null.
+--- question
+What type does `csv.DictReader` give you for a column containing `42`?
+[ ] int
+[x] str
+[ ] float
+> Every CSV value is text; convert explicitly.

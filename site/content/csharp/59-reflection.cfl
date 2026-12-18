@@ -1,0 +1,358 @@
+chapter: cs-59
+title: Reflection
+level: advanced
+summary: Inspect and use types at runtime — Type objects, properties and methods, custom attributes, and attribute-driven validation and command dispatch.
+
+=== lesson cs-59-01
+title: Inspecting types
+type: code
+difficulty: 3
+minutes: 10
+skills: reflection, types
+--- objective
+Read a type's properties and methods at runtime with `System.Reflection`.
+--- explain
+Every object knows its type: `obj.GetType()` (or `typeof(MyClass)`) returns a `Type` describing it:
+
+```csharp
+Type t = typeof(Robot);
+t.Name;                                   // "Robot"
+foreach (var p in t.GetProperties())      // public instance properties
+    Console.WriteLine($"{p.Name}: {p.PropertyType.Name} = {p.GetValue(robot)}");
+t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+```
+
+Serializers (System.Text.Json), test frameworks, DI containers and ORMs are all built on reflection. It's slower than direct code and bypasses compile-time checks, so use it for infrastructure, not everyday logic.
+--- task
+Write:
+
+- `static List<string> DescribeProperties(object obj)` — one line per public instance property, sorted by name: `"<Name> (<TypeName>) = <value>"` (`null` values print as `null`)
+- `static List<string> PublicMethods(Type type)` — names of public instance methods **declared by that type** (not inherited, excluding property getters/setters — `IsSpecialName`), sorted and distinct
+- `static Dictionary<string, object?> ToDictionary(object obj)` — property name → value
+--- starter
+static List<string> DescribeProperties(object obj) => new();
+static List<string> PublicMethods(Type type) => new();
+static Dictionary<string, object?> ToDictionary(object obj) => new();
+--- solution
+using System.Reflection;
+
+static List<string> DescribeProperties(object obj) =>
+    obj.GetType()
+       .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+       .OrderBy(p => p.Name, StringComparer.Ordinal)
+       .Select(p => $"{p.Name} ({p.PropertyType.Name}) = {p.GetValue(obj) ?? "null"}")
+       .ToList();
+
+static List<string> PublicMethods(Type type) =>
+    type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+        .Where(m => !m.IsSpecialName)
+        .Select(m => m.Name)
+        .Distinct()
+        .OrderBy(n => n, StringComparer.Ordinal)
+        .ToList();
+
+static Dictionary<string, object?> ToDictionary(object obj) =>
+    obj.GetType()
+       .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+       .ToDictionary(p => p.Name, p => p.GetValue(obj));
+--- tests
+using CodeForge.Testing;
+
+public class Drone
+{
+    public string Name { get; set; } = "Hawk";
+    public int Battery { get; set; } = 87;
+    public string? Mission { get; set; }
+    private int Secret { get; set; } = 1;
+    public void TakeOff() { }
+    public void Land() { }
+    public void Land(int pad) { }
+    private void Hidden() { }
+}
+
+public static class LessonTests
+{
+    [Test("describe properties")]
+    public static void Describe() => CF.Sequence(
+        new[] { "Battery (Int32) = 87", "Mission (String) = null", "Name (String) = Hawk" },
+        CF.Call<List<string>>("DescribeProperties", new Drone()));
+
+    [Test("public declared methods")]
+    public static void Methods() => CF.Sequence(new[] { "Land", "TakeOff" }, CF.Call<List<string>>("PublicMethods", typeof(Drone)));
+
+    [Test("to dictionary")]
+    public static void Dict()
+    {
+        var d = CF.Call<Dictionary<string, object?>>("ToDictionary", new Drone { Mission = "survey" });
+        CF.Equal(3, d.Count, "public properties only");
+        CF.Equal("survey", d["Mission"], "Mission");
+        CF.Equal(87, d["Battery"], "Battery");
+    }
+}
+--- hints
+- `obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)` lists public instance properties.
+- `BindingFlags.DeclaredOnly` excludes inherited methods like `ToString`; `IsSpecialName` marks `get_`/`set_` accessors.
+- Overloads share a name — use `Distinct()`.
+--- why
+Reflection reads the metadata the compiler stored in the assembly, so code can work with types it has never seen — exactly how serializers turn arbitrary objects into JSON.
+--- mistakes
+- Forgetting `DeclaredOnly`, which adds `GetType`, `ToString`, `Equals` and `GetHashCode`.
+- Including property accessor methods (`get_Name`).
+
+=== lesson cs-59-02
+title: Custom attributes and validation
+type: code
+difficulty: 4
+minutes: 13
+skills: reflection, attributes
+--- objective
+Declare custom attributes and write a reflection-based validator.
+--- explain
+**Attributes** attach metadata to code; reflection reads it at runtime:
+
+```csharp
+[AttributeUsage(AttributeTargets.Property)]
+class NotEmptyAttribute : Attribute { }
+
+class Probe
+{
+    [NotEmpty] public string? Name { get; set; }
+}
+
+var attr = property.GetCustomAttribute<NotEmptyAttribute>();   // null if absent
+```
+
+This is how `System.ComponentModel.DataAnnotations` (`[Required]`, `[Range]`) and ASP.NET Core model validation work.
+--- task
+Write attributes (property targets only):
+
+- `NotEmptyAttribute` — string must not be null/whitespace → error `"<Prop> must not be empty"`
+- `BetweenAttribute(double min, double max)` — numeric property (int or double) must be in range → `"<Prop> must be between <min> and <max>"`
+- `MaxLengthAttribute(int length)` — string length (null counts as 0) → `"<Prop> must be at most <length> characters"`
+
+and `static List<string> Validate(object obj)` returning all errors, properties in declaration order (use `GetProperties()` order), attribute checks in the order NotEmpty, Between, MaxLength.
+--- starter
+static List<string> Validate(object obj) => new();
+
+class NotEmptyAttribute : Attribute { }
+class BetweenAttribute : Attribute { }
+class MaxLengthAttribute : Attribute { }
+--- solution
+using System.Reflection;
+
+static List<string> Validate(object obj)
+{
+    var errors = new List<string>();
+    foreach (var p in obj.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+    {
+        var value = p.GetValue(obj);
+        if (p.GetCustomAttribute<NotEmptyAttribute>() != null && string.IsNullOrWhiteSpace(value as string))
+            errors.Add($"{p.Name} must not be empty");
+        if (p.GetCustomAttribute<BetweenAttribute>() is { } between)
+        {
+            double number = Convert.ToDouble(value);
+            if (number < between.Min || number > between.Max)
+                errors.Add($"{p.Name} must be between {between.Min} and {between.Max}");
+        }
+        if (p.GetCustomAttribute<MaxLengthAttribute>() is { } max && ((value as string)?.Length ?? 0) > max.Length)
+            errors.Add($"{p.Name} must be at most {max.Length} characters");
+    }
+    return errors;
+}
+
+[AttributeUsage(AttributeTargets.Property)]
+class NotEmptyAttribute : Attribute { }
+
+[AttributeUsage(AttributeTargets.Property)]
+class BetweenAttribute(double min, double max) : Attribute
+{
+    public double Min { get; } = min;
+    public double Max { get; } = max;
+}
+
+[AttributeUsage(AttributeTargets.Property)]
+class MaxLengthAttribute(int length) : Attribute
+{
+    public int Length { get; } = length;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("valid object has no errors")]
+    public static void Valid()
+    {
+        var p = new ProbeConfig { Name = "Voyager", Battery = 80, Gain = 1.5, Callsign = "VGR" };
+        CF.Equal(0, CF.Call<List<string>>("Validate", p).Count, "errors for a valid object");
+    }
+
+    [Test("reports every violation")]
+    public static void Invalid()
+    {
+        var p = new ProbeConfig { Name = " ", Battery = 120, Gain = -1, Callsign = "TOO-LONG-NAME" };
+        CF.Sequence(new[] {
+            "Name must not be empty",
+            "Battery must be between 0 and 100",
+            "Gain must be between 0 and 10",
+            "Callsign must be at most 5 characters" }, CF.Call<List<string>>("Validate", p));
+    }
+
+    [Test("attribute usage", Hidden = true)]
+    public static void Usage()
+    {
+        var usage = CF.Type("BetweenAttribute").GetCustomAttributes(typeof(AttributeUsageAttribute), false).Cast<AttributeUsageAttribute>().FirstOrDefault();
+        CF.True(usage != null && usage.ValidOn == AttributeTargets.Property, "Mark the attributes with [AttributeUsage(AttributeTargets.Property)].");
+    }
+}
+
+public class ProbeConfig
+{
+    [NotEmpty] public string? Name { get; set; }
+    [Between(0, 100)] public int Battery { get; set; }
+    [Between(0, 10)] public double Gain { get; set; }
+    [MaxLength(5)] public string? Callsign { get; set; }
+}
+--- hints
+- An attribute is a class deriving from `Attribute`; constructor parameters become attribute arguments: `[Between(0, 100)]`.
+- Expose the arguments as properties (`Min`, `Max`, `Length`) so the validator can read them.
+- `p.GetCustomAttribute<BetweenAttribute>()` returns the attribute instance or `null`; `Convert.ToDouble(value)` handles int and double.
+--- why
+The rules live as declarative metadata on the properties, and one generic validator enforces them for any class — add a new validated property and it just works.
+--- mistakes
+- Forgetting to expose the constructor arguments as properties.
+- Hard-coding property names in the validator.
+
+=== lesson cs-59-03
+title: Attribute-driven command dispatch
+type: code
+difficulty: 5
+minutes: 14
+skills: reflection, attributes, parsing
+--- objective
+Map text commands to methods via attributes and invoke them dynamically with converted arguments.
+--- explain
+Command-line frameworks, game consoles and robot shells often discover commands by reflection:
+
+```csharp
+class RobotCommands
+{
+    [Command("move")] public string Move(int distance) => ...;
+}
+
+var method = typeof(RobotCommands).GetMethods()
+    .First(m => m.GetCustomAttribute<CommandAttribute>()?.Name == "move");
+object? result = method.Invoke(target, new object[] { 5 });
+```
+
+Arguments arrive as strings; `Convert.ChangeType(text, parameter.ParameterType, CultureInfo.InvariantCulture)` converts them to the parameter types (enums need `Enum.Parse`).
+--- task
+Write `class CommandAttribute(string name) : Attribute` (methods only) with a `Name` property, and `class Dispatcher(object target)` with `string Execute(string line)`:
+
+- split the line on spaces (remove empty entries); the first word is the command name (case-insensitive)
+- find the public method on `target` with a matching `[Command]` attribute — unknown → `"unknown command: <name>"`
+- the number of remaining words must equal the parameter count → otherwise `"usage: <name> <param1> <param2>…"` (parameter names, separated by spaces)
+- convert each word to the parameter type (invariant culture; enums case-insensitive) → on failure `"invalid argument: <word>"`
+- invoke and return the method's result as a string (`"ok"` for `void` methods)
+--- starter
+class Dispatcher(object target)
+{
+    public string Execute(string line) => "unknown command: " + line;
+}
+
+class CommandAttribute : Attribute { }
+--- solution
+using System.Globalization;
+using System.Reflection;
+
+[AttributeUsage(AttributeTargets.Method)]
+class CommandAttribute(string name) : Attribute
+{
+    public string Name { get; } = name;
+}
+
+class Dispatcher(object target)
+{
+    public string Execute(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return "unknown command: ";
+        var name = words[0];
+        var method = target.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(m => string.Equals(m.GetCustomAttribute<CommandAttribute>()?.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (method == null) return $"unknown command: {name}";
+
+        var parameters = method.GetParameters();
+        if (words.Length - 1 != parameters.Length)
+            return ("usage: " + name + " " + string.Join(" ", parameters.Select(p => p.Name))).TrimEnd();
+
+        var args = new object?[parameters.Length];
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            var word = words[i + 1];
+            var type = parameters[i].ParameterType;
+            try
+            {
+                args[i] = type.IsEnum ? Enum.Parse(type, word, ignoreCase: true)
+                                      : Convert.ChangeType(word, type, CultureInfo.InvariantCulture);
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidCastException or ArgumentException or OverflowException)
+            {
+                return $"invalid argument: {word}";
+            }
+        }
+
+        var result = method.Invoke(target, args);
+        return method.ReturnType == typeof(void) ? "ok" : result?.ToString() ?? "";
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public enum Direction { North, East, South, West }
+
+public class RoverCommands
+{
+    public List<string> Log { get; } = new();
+    [Command("move")] public string Move(int distance) => $"moved {distance}";
+    [Command("turn")] public string Turn(Direction dir) => $"facing {dir}";
+    [Command("speed")] public string Speed(double metersPerSecond, bool boost) => $"speed {metersPerSecond} boost={boost}";
+    [Command("beep")] public void Beep() => Log.Add("beep");
+    public string NotACommand() => "hidden";
+}
+
+public static class LessonTests
+{
+    [Test("dispatches commands")]
+    public static void Dispatch()
+    {
+        var target = new RoverCommands();
+        var d = new Dispatcher(target);
+        CF.Equal("moved 12", d.Execute("move 12"), "move 12");
+        CF.Equal("facing West", d.Execute("TURN west"), "TURN west");
+        CF.Equal("speed 2.5 boost=True", d.Execute("speed  2.5 true"), "speed 2.5 true");
+        CF.Equal("ok", d.Execute("beep"), "beep");
+        CF.Sequence(new[] { "beep" }, target.Log, "beep was really called");
+    }
+
+    [Test("errors")]
+    public static void Errors()
+    {
+        var d = new Dispatcher(new RoverCommands());
+        CF.Equal("unknown command: fly", d.Execute("fly 3"), "fly 3");
+        CF.Equal("unknown command: NotACommand", d.Execute("NotACommand"), "a method without [Command]");
+        CF.Equal("usage: speed metersPerSecond boost", d.Execute("speed 2"), "speed 2");
+        CF.Equal("invalid argument: far", d.Execute("move far"), "move far");
+        CF.Equal("invalid argument: up", d.Execute("turn up"), "turn up");
+    }
+}
+--- hints
+- Find the method with `GetMethods()` and `m.GetCustomAttribute<CommandAttribute>()?.Name`.
+- Parameter names come from `ParameterInfo.Name`.
+- Convert with `Enum.Parse(type, word, true)` for enums, otherwise `Convert.ChangeType(word, type, CultureInfo.InvariantCulture)`; catch the conversion exceptions.
+- For `void` methods `method.ReturnType == typeof(void)`.
+--- why
+New commands are just new attributed methods — the dispatcher discovers them, checks arity and converts arguments generically using the parameter metadata.
+--- mistakes
+- Matching method names instead of attribute names (exposing every public method).
+- Parsing numbers with the current culture, so `2.5` fails on machines that use a decimal comma.

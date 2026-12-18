@@ -1,0 +1,406 @@
+chapter: py-17
+title: Debugging
+level: beginner
+summary: Find and fix bugs systematically — reproduce, read tracebacks, trace values with print, check assumptions with assert, and hunt down off-by-one and logic errors.
+
+=== lesson py-17-01
+title: A debugging process
+type: quiz
+minutes: 5
+skills: debugging
+--- explain
+Debugging is a skill you can practise like any other. A reliable process:
+
+1. **Reproduce** the bug — find an input that makes it happen every time.
+2. **Read** the error message and traceback (bottom line first).
+3. **Locate** — narrow down where the actual value first differs from what you expected. Print intermediate values, or reason about each line.
+4. **Hypothesise** a cause, then **fix** the smallest thing that addresses it.
+5. **Re-test** with the original input *and* edge cases (empty, zero, negative, boundaries).
+
+Explaining your code line by line — to a colleague or even a rubber duck — is surprisingly effective: you'll often spot the bug mid-sentence.
+--- question
+A program gives the wrong total for one specific input. What should you do first?
+[ ] Rewrite the whole function from scratch
+[x] Reproduce it with that input and check intermediate values to see where it first goes wrong
+[ ] Add try/except around everything
+> Narrowing down where the values diverge from expectations tells you where the bug is. Rewriting hides the lesson and may reintroduce the bug.
+--- question
+Which kind of bug produces no error message at all?
+[ ] Syntax error
+[ ] Runtime error
+[x] Logic error
+> The program runs fine but computes the wrong answer. Tests and careful tracing are how you find them.
+--- predict
+What does this print? (Trace it carefully!)
+```python
+total = 0
+for i in range(1, 5):
+    total += i
+    i += 10
+print(total, i)
+```
+> Changing the loop variable inside the body doesn't affect the next iteration — `range` supplies the next value. total = 1+2+3+4 = 10; after the last iteration, i was 4 + 10 = 14.
+
+=== lesson py-17-02
+title: Off-by-one errors
+type: debug
+difficulty: 2
+minutes: 7
+skills: debugging, loops, lists
+--- objective
+Recognise and fix off-by-one errors in loops and ranges.
+--- explain
+**Off-by-one errors** are among the most common bugs: a loop runs one time too many or too few, or an index is one too big. Typical causes:
+
+- `range(1, n)` stops at `n - 1`
+- using `<=` where `<` was needed (or vice versa)
+- forgetting that the last index is `len(items) - 1`
+
+Always test the **boundaries**: the first item, the last item, an empty input, a single item.
+--- task
+`moving_average(values, window)` should return a list with the average of every consecutive group of `window` values. For `[1, 2, 3, 4, 5]` and window 2 that's `[1.5, 2.5, 3.5, 4.5]`. It currently gets the count wrong — fix it. (If the window is bigger than the list, return `[]`.)
+--- starter
+def moving_average(values, window):
+    result = []
+    for start in range(len(values) - window):
+        chunk = values[start:start + window]
+        result.append(sum(chunk) / window)
+    return result
+--- solution
+def moving_average(values, window):
+    result = []
+    for start in range(len(values) - window + 1):
+        chunk = values[start:start + window]
+        result.append(sum(chunk) / window)
+    return result
+--- tests
+@cf.test("window of 2")
+def _():
+    cf.equal([1.5, 2.5, 3.5, 4.5], cf.call("moving_average", [1, 2, 3, 4, 5], 2))
+
+@cf.test("window equals length")
+def _():
+    cf.equal([2.0], cf.call("moving_average", [1, 2, 3], 3))
+
+@cf.test("window too big and window 1", hidden=True)
+def _():
+    cf.equal([], cf.call("moving_average", [1, 2], 3))
+    cf.equal([4.0, 5.0], cf.call("moving_average", [4, 5], 1))
+--- hints
+- With 5 values and window 2, how many windows are there? Count them by hand.
+- The last window starts at index `len(values) - window`; `range` excludes its end.
+- Add `+ 1` to the range's end.
+-
+--- why
+The number of windows is `len(values) - window + 1`. The original loop stopped one window early because `range`'s end value is excluded. When the window is larger than the list, the range is empty and `[]` is returned automatically.
+--- mistakes
+- Changing the slice instead of the range, which produces windows of the wrong size.
+- Fixing only the example and not checking the "window equals length" boundary.
+
+=== lesson py-17-03
+title: Tracing with print
+type: debug
+difficulty: 2
+minutes: 8
+skills: debugging, functions
+--- objective
+Use print statements to trace values and locate a logic error.
+--- explain
+When the output is wrong but there's no error, **make the program show its work**. Temporary `print` calls reveal the values at each step:
+
+```python
+for item in cart:
+    print("DEBUG", item, total)   # temporary!
+    total += item["price"] * item["qty"]
+```
+
+Compare what's printed with what you *expected* at each step — the first difference points to the bug. Remove debug prints once fixed (the tests here check your function's return value, so leftover prints won't fail them, but clean code matters).
+--- task
+`battery_after_trip(start_percent, legs)` should return the battery percentage after driving each leg, where each leg is `(distance_km, uphill)`. Driving costs **2%** per km, or **3%** per km if the leg is uphill. The battery can't go below 0. It returns the wrong value — find and fix the bug.
+
+```python
+battery_after_trip(100, [(10, False), (5, True)])   # 100 - 20 - 15 = 65
+```
+--- starter
+def battery_after_trip(start_percent, legs):
+    battery = start_percent
+    for distance, uphill in legs:
+        cost = 2
+        if uphill:
+            cost = 3
+        battery = start_percent - distance * cost
+    return max(battery, 0)
+--- solution
+def battery_after_trip(start_percent, legs):
+    battery = start_percent
+    for distance, uphill in legs:
+        cost = 2
+        if uphill:
+            cost = 3
+        battery = battery - distance * cost
+    return max(battery, 0)
+--- tests
+@cf.test("example trip")
+def _():
+    cf.equal(65, cf.call("battery_after_trip", 100, [(10, False), (5, True)]))
+
+@cf.test("battery can't go negative")
+def _():
+    cf.equal(0, cf.call("battery_after_trip", 30, [(10, True), (10, False)]))
+
+@cf.test("many legs", hidden=True)
+def _():
+    cf.equal(76, cf.call("battery_after_trip", 90, [(1, False), (2, True), (3, False)]))
+    cf.equal(50, cf.call("battery_after_trip", 50, []), "no legs")
+--- hints
+- Add `print(distance, uphill, battery)` inside the loop and run the example. What's wrong with `battery` after the second leg?
+- Each leg should subtract from the *current* battery level.
+- The bug is in `battery = start_percent - ...`.
+--- why
+The original code recalculated from `start_percent` every time, so only the last leg counted. Subtracting from the running `battery` value accumulates every leg's cost.
+--- mistakes
+- "Fixing" it by special-casing the example values.
+- Clamping to 0 inside the loop instead of at the end — that changes the result when a later leg is included.
+
+=== lesson py-17-04
+title: Checking assumptions with assert
+type: code
+difficulty: 2
+minutes: 7
+skills: debugging, testing
+--- objective
+Use `assert` to make hidden assumptions explicit and catch bugs early.
+--- explain
+`assert condition, message` raises an `AssertionError` with your message if the condition is false:
+
+```python
+def average(values):
+    assert len(values) > 0, "average() needs at least one value"
+    return sum(values) / len(values)
+```
+
+Assertions document what must be true at a point in the code, and they fail **loudly and early** — close to the bug — instead of letting bad data travel further. They're for catching **programmer mistakes**; for invalid user input, raise a proper exception like `ValueError` instead.
+
+You can also write quick **self-tests** with assert:
+
+```python
+assert average([2, 4]) == 3
+```
+--- task
+Write `percent(part, whole)` that returns `part / whole * 100` rounded to 1 decimal. Use `assert` to check that `whole > 0` (message: `"whole must be positive"`) and that `0 <= part <= whole` (message: `"part must be between 0 and whole"`).
+
+Below the function, add at least **two** assert-based self-tests of your own.
+--- starter
+def percent(part, whole):
+    return part / whole * 100
+--- solution
+def percent(part, whole):
+    assert whole > 0, "whole must be positive"
+    assert 0 <= part <= whole, "part must be between 0 and whole"
+    return round(part / whole * 100, 1)
+
+
+assert percent(1, 4) == 25.0
+assert percent(1, 3) == 33.3
+--- tests
+@cf.test("computes percentages")
+def _():
+    cf.equal(25.0, cf.call("percent", 1, 4))
+    cf.equal(66.7, cf.call("percent", 2, 3))
+
+@cf.test("asserts on bad input")
+def _():
+    f = cf.fn("percent")
+    cf.raises(AssertionError, f, 1, 0)
+    cf.raises(AssertionError, f, 5, 4)
+    cf.raises(AssertionError, f, -1, 4)
+
+@cf.test("includes self-tests")
+def _():
+    import ast
+    top_asserts = [n for n in cf.tree().body if isinstance(n, ast.Assert)]
+    cf.require(len(top_asserts) >= 2, "Add at least two assert statements below the function that test it.")
+--- hints
+- `assert whole > 0, "whole must be positive"` goes at the top of the function.
+- Chained comparison: `assert 0 <= part <= whole, "..."`.
+- Self-tests are top-level lines like `assert percent(1, 4) == 25.0`.
+--- why
+The assertions turn silent assumptions into checks that fail immediately with a clear message. The self-tests at the bottom run every time the file loads, catching regressions as soon as the code changes.
+--- mistakes
+- Writing `assert(whole > 0, "msg")` with brackets — that asserts a non-empty tuple, which is always true!
+- Comparing floats without rounding, e.g. `1 / 3 * 100 == 33.3` is False.
+
+=== lesson py-17-05
+title: The case of the broken grades
+type: debug
+difficulty: 3
+minutes: 10
+skills: debugging, dictionaries, conditionals
+--- objective
+Find and fix several different bugs in one function.
+--- explain
+Real bugs come in groups. Use the process from this chapter: reproduce with the tests, read errors bottom-up, trace values, fix one thing at a time and re-run.
+--- task
+`grade_report(scores)` takes a dict of student → score and should return a dict of letter → **sorted list of students** with that letter: A (90+), B (75–89), C (60–74), F (below 60). Every letter must appear in the result, even with an empty list. There are **three** bugs.
+--- starter
+def grade_report(scores):
+    report = {"A": [], "B": [], "C": []}
+    for student, score in scores:
+        if score > 90:
+            letter = "A"
+        elif score >= 75:
+            letter = "B"
+        elif score >= 60:
+            letter = "C"
+        else:
+            letter = "F"
+        report[letter].append(student)
+    return report
+--- solution
+def grade_report(scores):
+    report = {"A": [], "B": [], "C": [], "F": []}
+    for student, score in scores.items():
+        if score >= 90:
+            letter = "A"
+        elif score >= 75:
+            letter = "B"
+        elif score >= 60:
+            letter = "C"
+        else:
+            letter = "F"
+        report[letter].append(student)
+    for letter in report:
+        report[letter].sort()
+    return report
+--- tests
+@cf.test("example class")
+def _():
+    scores = {"Zoe": 95, "Ali": 82, "Ben": 90, "Cy": 61, "Di": 40}
+    cf.equal({"A": ["Ben", "Zoe"], "B": ["Ali"], "C": ["Cy"], "F": ["Di"]}, cf.call("grade_report", scores))
+
+@cf.test("all letters present", hidden=True)
+def _():
+    cf.equal({"A": [], "B": [], "C": [], "F": []}, cf.call("grade_report", {}), "empty class")
+    cf.equal({"A": [], "B": ["Bo", "Mo"], "C": [], "F": []}, cf.call("grade_report", {"Mo": 75, "Bo": 89}))
+--- hints
+- Run the tests and read the first error: looping over a dict gives keys, not pairs.
+- Which score earns an A? Check the boundary at exactly 90, and check every letter has a list.
+- Bugs: `.items()` is missing, `> 90` should be `>= 90`, and `"F"` is missing from the report (the lists must also be sorted).
+--- why
+Looping over `scores` directly yields only names, so unpacking failed. A score of exactly 90 should be an A, and the `"F"` key must exist before appending to it. Sorting each list at the end gives a stable, predictable report.
+--- mistakes
+- Fixing only the first crash and not re-running the tests to reveal the next bug.
+- Creating the `"F"` list inside the loop only when needed, which leaves it missing for classes with no failures.
+
+=== lesson py-17-06
+title: Foundations boss — mission control
+type: boss
+difficulty: 4
+minutes: 20
+skills: functions, dictionaries, lists, loops, exceptions, strings
+--- objective
+Prove your foundations: build a small, robust command processor from scratch.
+--- explain
+**Final boss of the Foundations tier!** This combines functions, strings, lists, dictionaries, loops, conditionals and error handling. Plan before you code: write the helper functions first and test them with **Run**.
+--- task
+Write `process(commands)` that takes a list of command strings for a fleet of drones and returns a list of output lines.
+
+Each drone has a name, a position `(x, y)` starting at `(0, 0)`, and a battery starting at `100`.
+
+| command | effect / output |
+|---|---|
+| `launch NAME` | create the drone → `NAME launched`. If it already exists → `error: NAME exists` |
+| `move NAME DX DY` | move by the integer offsets; costs `abs(DX) + abs(DY)` battery → `NAME at (X, Y) battery B`. If the battery would drop below 0, don't move → `error: NAME low battery` |
+| `charge NAME N` | add N battery (max 100) → `NAME battery B` |
+| `status` | one line per drone, **sorted by name**: `NAME (X, Y) B%`; or `no drones` |
+
+Any command for an unknown drone → `error: unknown drone NAME`. Any other malformed command (wrong word, wrong number of parts, non-integer numbers) → `error: bad command`.
+--- starter
+def process(commands):
+    output = []
+    drones = {}
+    for line in commands:
+        pass
+    return output
+--- solution
+def process(commands):
+    output = []
+    drones = {}
+    for line in commands:
+        parts = line.split()
+        if not parts:
+            output.append("error: bad command")
+            continue
+        action = parts[0]
+        try:
+            if action == "status" and len(parts) == 1:
+                if not drones:
+                    output.append("no drones")
+                for name in sorted(drones):
+                    d = drones[name]
+                    output.append(f"{name} ({d['x']}, {d['y']}) {d['battery']}%")
+            elif action == "launch" and len(parts) == 2:
+                name = parts[1]
+                if name in drones:
+                    output.append(f"error: {name} exists")
+                else:
+                    drones[name] = {"x": 0, "y": 0, "battery": 100}
+                    output.append(f"{name} launched")
+            elif action == "move" and len(parts) == 4:
+                name, dx, dy = parts[1], int(parts[2]), int(parts[3])
+                if name not in drones:
+                    output.append(f"error: unknown drone {name}")
+                    continue
+                d = drones[name]
+                cost = abs(dx) + abs(dy)
+                if d["battery"] - cost < 0:
+                    output.append(f"error: {name} low battery")
+                else:
+                    d["x"] += dx
+                    d["y"] += dy
+                    d["battery"] -= cost
+                    output.append(f"{name} at ({d['x']}, {d['y']}) battery {d['battery']}")
+            elif action == "charge" and len(parts) == 3:
+                name, amount = parts[1], int(parts[2])
+                if name not in drones:
+                    output.append(f"error: unknown drone {name}")
+                    continue
+                d = drones[name]
+                d["battery"] = min(100, d["battery"] + amount)
+                output.append(f"{name} battery {d['battery']}")
+            else:
+                output.append("error: bad command")
+        except ValueError:
+            output.append("error: bad command")
+    return output
+--- tests
+@cf.test("launch, move and status")
+def _():
+    cmds = ["launch hawk", "move hawk 3 -4", "launch kite", "status"]
+    cf.equal(["hawk launched", "hawk at (3, -4) battery 93", "kite launched", "hawk (3, -4) 93%", "kite (0, 0) 100%"], cf.call("process", cmds))
+
+@cf.test("errors")
+def _():
+    cmds = ["status", "move ghost 1 1", "launch a", "launch a", "fly a", "move a x 1", "move a 1"]
+    cf.equal(["no drones", "error: unknown drone ghost", "a launched", "error: a exists", "error: bad command", "error: bad command", "error: bad command"], cf.call("process", cmds))
+
+@cf.test("battery limits")
+def _():
+    cmds = ["launch z", "move z 60 30", "move z 10 1", "charge z 50", "charge z 50", "move z 0 -11"]
+    cf.equal(["z launched", "z at (60, 30) battery 10", "error: z low battery", "z battery 60", "z battery 100", "z at (60, 19) battery 89"], cf.call("process", cmds))
+
+@cf.test("edge cases", hidden=True)
+def _():
+    cmds = ["", "launch q", "move q 0 0", "charge ghost 5", "charge q five", "move q -50 -50", "move q 1 0", "status extra"]
+    cf.equal(["error: bad command", "q launched", "q at (0, 0) battery 100", "error: unknown drone ghost", "error: bad command", "q at (-50, -50) battery 0", "error: q low battery", "error: bad command"], cf.call("process", cmds))
+    cf.equal([], cf.call("process", []), "no commands")
+--- hints
+- Split each command into words and dispatch on the first word and the number of parts.
+- Store each drone as a dict `{"x": 0, "y": 0, "battery": 100}` inside a `drones` dict keyed by name.
+- Wrap the `int(...)` conversions in `try`/`except ValueError` and output `error: bad command`.
+--- why
+Dispatching on both the action and the number of parts rejects malformed commands before any unpacking can fail, and one `try`/`except` turns every bad number into the same error line. Sorting the names makes `status` deterministic.
+--- mistakes
+- Moving the drone before checking the battery.
+- Letting `charge` exceed 100.
+- Forgetting that a cost of exactly the remaining battery is allowed (it reaches 0, not below).

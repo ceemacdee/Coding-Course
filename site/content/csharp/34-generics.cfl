@@ -1,0 +1,209 @@
+chapter: cs-34
+title: Generics
+level: intermediate
+summary: Write type-safe reusable code with generic methods and classes, constraints with where, and understand how List<T> and Dictionary<K,V> work.
+
+=== lesson cs-34-01
+title: Generic methods
+type: code
+difficulty: 3
+minutes: 8
+skills: generics, methods
+--- objective
+Write methods that work with any type while staying type-safe.
+--- explain
+A **generic method** has a type parameter in angle brackets:
+
+```csharp
+static T FirstOrFallback<T>(List<T> items, T fallback)
+    => items.Count > 0 ? items[0] : fallback;
+
+FirstOrFallback(new List<int> { 4, 5 }, 0);     // T inferred as int
+FirstOrFallback(new List<string>(), "none");    // T inferred as string
+```
+
+Unlike using `object`, generics keep full type safety (no casts) and avoid boxing for value types. **Constraints** restrict what `T` can be:
+
+```csharp
+static T Largest<T>(List<T> items) where T : IComparable<T> { ... }   // T must be comparable
+```
+--- task
+Write generic methods:
+
+- `static void Swap<T>(ref T a, ref T b)`
+- `static T Largest<T>(IEnumerable<T> items) where T : IComparable<T>` — throws `InvalidOperationException` for an empty sequence
+- `static List<T> Repeat<T>(T value, int times)`
+--- starter
+static void Swap(ref int a, ref int b)
+{
+    (a, b) = (b, a);
+}
+--- solution
+static void Swap<T>(ref T a, ref T b) => (a, b) = (b, a);
+
+static T Largest<T>(IEnumerable<T> items) where T : IComparable<T>
+{
+    bool any = false;
+    T best = default!;
+    foreach (var item in items)
+    {
+        if (!any || item.CompareTo(best) > 0) best = item;
+        any = true;
+    }
+    if (!any) throw new InvalidOperationException("Sequence is empty.");
+    return best;
+}
+
+static List<T> Repeat<T>(T value, int times)
+{
+    var list = new List<T>();
+    for (int i = 0; i < times; i++) list.Add(value);
+    return list;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static System.Reflection.MethodInfo Generic(string name, int args, params Type[] typeArgs) => CF.Function(name, args).MakeGenericMethod(typeArgs);
+
+    [Test("Largest works for several types")]
+    public static void Largest()
+    {
+        CF.Equal(9, Generic("Largest", 1, typeof(int)).Invoke(null, new object[] { new[] { 3, 9, 2 } }), "Largest of ints");
+        CF.Equal("pear", Generic("Largest", 1, typeof(string)).Invoke(null, new object[] { new[] { "apple", "pear", "fig" } }), "Largest of strings");
+    }
+
+    [Test("Swap and Repeat")]
+    public static void SwapRepeat()
+    {
+        var args = new object?[] { "x", "y" };
+        Generic("Swap", 2, typeof(string)).Invoke(null, args);
+        CF.Equal("y", args[0], "a after Swap");
+        CF.Sequence(new[] { 7, 7, 7 }, (IEnumerable<int>)Generic("Repeat", 2, typeof(int)).Invoke(null, new object[] { 7, 3 })!, "Repeat(7, 3)");
+    }
+
+    [Test("empty sequence throws", Hidden = true)]
+    public static void Empty() => CF.Throws<InvalidOperationException>(() =>
+    {
+        try { Generic("Largest", 1, typeof(int)).Invoke(null, new object[] { new int[0] }); }
+        catch (System.Reflection.TargetInvocationException e) { throw e.InnerException!; }
+    }, "Largest of an empty sequence");
+}
+--- hints
+- Add `<T>` after the method name and use `T` for the parameter types.
+- `where T : IComparable<T>` lets you call `item.CompareTo(best)`.
+- Track whether you've seen any item so you can throw for empty input.
+--- why
+The compiler checks each call with the concrete type, so `Largest` works for ints, strings or your own comparable types without casts.
+--- mistakes
+- Using `>` on `T` (operators aren't available on unconstrained generics) — use `CompareTo`.
+- Returning `default` for an empty sequence, which silently gives 0 or null.
+
+=== lesson cs-34-02
+title: Generic classes
+type: code
+difficulty: 3
+minutes: 9
+skills: generics, classes
+--- objective
+Build a reusable generic container class.
+--- explain
+Classes can be generic too — that's how `List<T>` is built:
+
+```csharp
+class Box<T>
+{
+    public T Value { get; }
+    public Box(T value) => Value = value;
+}
+```
+
+A common engineering example is a **ring buffer** (circular buffer): fixed capacity, and when full, new items overwrite the oldest. Embedded systems use them for sensor histories and logging because they never allocate after creation.
+--- task
+Write `class RingBuffer<T>` with:
+
+- constructor `RingBuffer(int capacity)` (reject capacity < 1)
+- `void Add(T item)` — when full, overwrite the oldest item
+- `int Count` property
+- `List<T> ToList()` — items from oldest to newest
+--- starter
+class RingBuffer
+{
+}
+--- solution
+class RingBuffer<T>
+{
+    private readonly T[] _items;
+    private int _start;
+    public int Count { get; private set; }
+
+    public RingBuffer(int capacity)
+    {
+        if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
+        _items = new T[capacity];
+    }
+
+    public void Add(T item)
+    {
+        if (Count < _items.Length)
+        {
+            _items[(_start + Count) % _items.Length] = item;
+            Count++;
+        }
+        else
+        {
+            _items[_start] = item;
+            _start = (_start + 1) % _items.Length;
+        }
+    }
+
+    public List<T> ToList()
+    {
+        var list = new List<T>();
+        for (int i = 0; i < Count; i++) list.Add(_items[(_start + i) % _items.Length]);
+        return list;
+    }
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static object Make(Type t, int cap) => Activator.CreateInstance(CF.Type("RingBuffer").MakeGenericType(t), cap)!;
+
+    [Test("keeps the newest items")]
+    public static void Overwrite()
+    {
+        var rb = Make(typeof(int), 3);
+        foreach (var v in new[] { 1, 2, 3, 4, 5 }) CF.Invoke(rb, "Add", v);
+        CF.Sequence(new[] { 3, 4, 5 }, (IEnumerable<int>)CF.Invoke(rb, "ToList")!, "ToList()");
+        CF.Equal(3, CF.Get(rb, "Count"), "Count");
+    }
+
+    [Test("partially filled")]
+    public static void Partial()
+    {
+        var rb = Make(typeof(string), 4);
+        CF.Invoke(rb, "Add", "a");
+        CF.Invoke(rb, "Add", "b");
+        CF.Sequence(new[] { "a", "b" }, (IEnumerable<string>)CF.Invoke(rb, "ToList")!, "ToList()");
+    }
+
+    [Test("validation", Hidden = true)]
+    public static void Invalid() => CF.Throws<ArgumentOutOfRangeException>(() =>
+    {
+        try { Make(typeof(int), 0); }
+        catch (System.Reflection.TargetInvocationException e) { throw e.InnerException!; }
+    }, "capacity 0");
+}
+--- hints
+- Store items in a fixed array `T[]` and track the index of the oldest item plus a count.
+- When full, overwrite at the oldest position and advance it with `% capacity`.
+- `ToList` walks from the oldest index, wrapping around.
+--- why
+Modular arithmetic turns a flat array into a circle, so adding is always O(1) and memory use never grows — exactly what a sensor history needs.
+--- mistakes
+- Shifting every element on each add (O(n)).
+- Forgetting the wrap-around in `ToList`.

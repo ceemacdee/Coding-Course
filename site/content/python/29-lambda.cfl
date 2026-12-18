@@ -1,0 +1,205 @@
+chapter: py-29
+title: Lambda functions
+level: intermediate
+summary: Write small anonymous functions with lambda, pass functions as arguments, and use them as sort keys and callbacks.
+
+=== lesson py-29-01
+title: Functions are values
+type: code
+difficulty: 2
+minutes: 7
+skills: lambda, functions
+--- objective
+Store functions in variables and data structures, and pass them as arguments.
+--- explain
+In Python, functions are **objects** — you can assign them, store them in lists or dicts, and pass them to other functions:
+
+```python
+def shout(text):
+    return text.upper() + "!"
+
+speak = shout            # no brackets: the function itself
+speak("hi")              # 'HI!'
+
+def apply(func, value):
+    return func(value)
+
+apply(len, "robot")      # 5
+```
+
+A function that takes or returns other functions is called a **higher-order function**.
+--- task
+Write `apply_pipeline(value, steps)` that passes `value` through each function in the list `steps`, in order, and returns the result. Then write `make_operations()` returning a dict mapping the strings `"double"`, `"negate"` and `"square"` to functions that do those things.
+
+```python
+ops = make_operations()
+apply_pipeline(3, [ops["double"], ops["square"], ops["negate"]])   # -36
+```
+--- starter
+def apply_pipeline(value, steps):
+    pass
+
+
+def make_operations():
+    pass
+--- solution
+def apply_pipeline(value, steps):
+    for step in steps:
+        value = step(value)
+    return value
+
+
+def double(x):
+    return x * 2
+
+
+def negate(x):
+    return -x
+
+
+def square(x):
+    return x * x
+
+
+def make_operations():
+    return {"double": double, "negate": negate, "square": square}
+--- tests
+@cf.test("pipeline with operations")
+def _():
+    ops = cf.call("make_operations")
+    cf.equal(-36, cf.call("apply_pipeline", 3, [ops["double"], ops["square"], ops["negate"]]))
+
+@cf.test("works with built-ins and empty pipelines", hidden=True)
+def _():
+    cf.equal(3, cf.call("apply_pipeline", "abc", [len]), "built-in len")
+    cf.equal(7, cf.call("apply_pipeline", 7, []), "no steps")
+    cf.equal("5", cf.call("apply_pipeline", -5, [abs, str]), "abs then str")
+--- hints
+- Loop over `steps` and replace `value` with `step(value)` each time.
+- Define three small functions and return them in a dict (no brackets after the names).
+- The pipeline order matters: double → square → negate.
+--- why
+Because functions are values, a list of them describes a processing pipeline that `apply_pipeline` can run without knowing what each step does.
+--- mistakes
+- Writing `{"double": double()}` — calling the function instead of storing it.
+- Applying every step to the original value instead of the running result.
+
+=== lesson py-29-02
+title: lambda expressions
+type: code
+difficulty: 2
+minutes: 7
+skills: lambda, sorting
+--- objective
+Write small anonymous functions inline with `lambda`.
+--- explain
+A **lambda** is a short, unnamed function written as an expression:
+
+```python
+square = lambda x: x * x        # same as def square(x): return x * x
+add = lambda a, b: a + b
+```
+
+Lambdas can contain only a **single expression** (no statements). They're most useful as quick arguments:
+
+```python
+crew = [("Ada", 36), ("Grace", 45), ("Alan", 41)]
+sorted(crew, key=lambda person: person[1])      # by age
+max(crew, key=lambda person: len(person[0]))    # longest name
+```
+
+If a lambda grows complicated, give it a proper name with `def`.
+--- task
+`sensors` is a list of dicts like `{"id": "S1", "temp": 41.5, "online": True}`. Using lambdas with `sorted`, `max` and `min`, write:
+
+- `by_temperature(sensors)` — sorted hottest first
+- `coolest_online(sensors)` — the id of the coolest **online** sensor (or `None`)
+- `sort_by_id_number(sensors)` — sorted by the numeric part of the id (`"S10"` after `"S9"`)
+--- starter
+def by_temperature(sensors):
+    return sensors
+
+
+def coolest_online(sensors):
+    return None
+
+
+def sort_by_id_number(sensors):
+    return sorted(sensors, key=lambda s: s["id"])
+--- solution
+def by_temperature(sensors):
+    return sorted(sensors, key=lambda s: s["temp"], reverse=True)
+
+
+def coolest_online(sensors):
+    online = [s for s in sensors if s["online"]]
+    if not online:
+        return None
+    return min(online, key=lambda s: s["temp"])["id"]
+
+
+def sort_by_id_number(sensors):
+    return sorted(sensors, key=lambda s: int(s["id"][1:]))
+--- tests
+DATA = [
+    {"id": "S10", "temp": 41.5, "online": True},
+    {"id": "S9", "temp": 22.0, "online": False},
+    {"id": "S2", "temp": 30.1, "online": True},
+]
+
+def ids(lst):
+    return [s["id"] for s in lst]
+
+@cf.test("by temperature")
+def _():
+    cf.equal(["S10", "S2", "S9"], ids(cf.call("by_temperature", DATA)))
+
+@cf.test("coolest online")
+def _():
+    cf.equal("S2", cf.call("coolest_online", DATA))
+    cf.equal(None, cf.call("coolest_online", [DATA[1]]), "no online sensors")
+
+@cf.test("numeric id order", hidden=True)
+def _():
+    cf.equal(["S2", "S9", "S10"], ids(cf.call("sort_by_id_number", DATA)))
+--- hints
+- `sorted(sensors, key=lambda s: s["temp"], reverse=True)`.
+- Filter online sensors first, then `min(..., key=lambda s: s["temp"])`.
+- For numeric ids, the key is `int(s["id"][1:])` — strip the leading `S`.
+--- why
+The `key` function tells sorting and min/max what to compare. Comparing `int` parts fixes the "S10 before S9" problem caused by comparing strings character by character.
+--- mistakes
+- Sorting ids as strings, which puts "S10" before "S2".
+- Calling `min` on an empty list → `ValueError`.
+
+=== lesson py-29-03
+title: Chapter exam — lambdas
+type: exam
+minutes: 5
+skills: lambda
+--- predict
+What does this print?
+```python
+f = lambda x, y=2: x ** y
+print(f(3), f(2, 5), (lambda: "hi")())
+```
+> Lambdas support default arguments and can be called immediately.
+--- question
+What can a lambda body contain?
+[x] A single expression
+[ ] Any number of statements
+[ ] Only a return statement
+> For anything more, define a named function.
+--- predict
+What does this print?
+```python
+words = ["kiwi", "fig", "banana", "apple"]
+print(sorted(words, key=lambda w: (len(w), w)))
+```
+> Sort by length first, then alphabetically for equal lengths.
+--- question
+Which statement about functions in Python is true?
+[x] Functions are objects that can be stored, passed and returned
+[ ] Functions can only be called, never stored
+[ ] Only lambdas can be passed as arguments
+> Any function — def or lambda — is a value.

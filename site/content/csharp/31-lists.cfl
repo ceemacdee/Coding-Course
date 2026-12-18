@@ -1,0 +1,199 @@
+chapter: cs-31
+title: Lists
+level: intermediate
+summary: Use List<T> — the go-to resizable collection — adding, inserting, removing, searching, sorting and iterating safely.
+
+=== lesson cs-31-01
+title: List<T> basics
+type: code
+difficulty: 2
+minutes: 7
+skills: lists, collections
+--- objective
+Create a `List<T>`, add and remove items, and use `Count` and indexing.
+--- explain
+Arrays have a fixed size; **`List<T>`** grows and shrinks as needed:
+
+```csharp
+var tasks = new List<string> { "scan", "move" };   // collection initializer
+tasks.Add("report");          // append
+tasks.Insert(0, "charge");    // insert at index
+tasks.Remove("move");         // remove first match (returns bool)
+tasks.RemoveAt(0);            // remove by index
+bool has = tasks.Contains("scan");
+int count = tasks.Count;      // not Length!
+string first = tasks[0];
+```
+
+`T` is a **type parameter**: `List<int>`, `List<string>`, `List<Robot>`… the compiler ensures only that type goes in.
+--- task
+Write `static void ApplyCommand(List<string> tasks, string command)` that changes the list in place:
+
+| command | effect |
+|---|---|
+| `add X` | append X |
+| `urgent X` | insert X at the front |
+| `done` | remove the first task (nothing if empty) |
+| `drop X` | remove X if present |
+
+Task names may contain spaces.
+--- starter
+static void ApplyCommand(List<string> tasks, string command)
+{
+}
+--- solution
+static void ApplyCommand(List<string> tasks, string command)
+{
+    if (command == "done")
+    {
+        if (tasks.Count > 0) tasks.RemoveAt(0);
+        return;
+    }
+    int space = command.IndexOf(' ');
+    if (space < 0) return;
+    string action = command[..space];
+    string name = command[(space + 1)..];
+    switch (action)
+    {
+        case "add": tasks.Add(name); break;
+        case "urgent": tasks.Insert(0, name); break;
+        case "drop": tasks.Remove(name); break;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static List<string> Apply(List<string> tasks, params string[] commands)
+    {
+        foreach (var c in commands) CF.Call("ApplyCommand", tasks, c);
+        return tasks;
+    }
+
+    [Test("add and urgent")]
+    public static void AddUrgent() => CF.Sequence(new[] { "charge", "scan", "drill" }, Apply(new List<string> { "scan" }, "add drill", "urgent charge"));
+
+    [Test("done")]
+    public static void Done()
+    {
+        CF.Sequence(new[] { "drill" }, Apply(new List<string> { "scan", "drill" }, "done"));
+        CF.Sequence(new string[0], Apply(new List<string>(), "done"), "done on an empty list");
+    }
+
+    [Test("drop and names with spaces", Hidden = true)]
+    public static void Drop()
+    {
+        CF.Sequence(new[] { "scan" }, Apply(new List<string> { "scan", "photo" }, "drop photo"));
+        CF.Sequence(new[] { "take photo" }, Apply(new List<string>(), "add take photo"), "task name with spaces");
+        CF.Sequence(new[] { "a" }, Apply(new List<string> { "a" }, "drop missing"), "drop missing task");
+    }
+}
+--- hints
+- Handle `"done"` first; otherwise split at the **first** space with `IndexOf(' ')`.
+- `tasks.Insert(0, name)` puts an item at the front.
+- `tasks.Remove(name)` safely does nothing if the item isn't there.
+--- why
+The list is passed by reference, so modifying it inside the method changes the caller's list. Splitting only at the first space keeps multi-word task names intact.
+--- mistakes
+- `command.Split(' ')`, which breaks "take photo" into separate words.
+- `RemoveAt(0)` on an empty list → `ArgumentOutOfRangeException`.
+
+=== lesson cs-31-02
+title: Searching, sorting and safe iteration
+type: code
+difficulty: 3
+minutes: 9
+skills: lists, sorting
+--- objective
+Find, sort and remove items correctly — including while iterating.
+--- explain
+Useful members:
+
+```csharp
+list.Sort();                                   // natural order, in place
+list.Sort((a, b) => b.CompareTo(a));           // custom comparison (descending)
+int i = list.FindIndex(x => x > 100);          // first index matching a condition, or -1
+var big = list.FindAll(x => x > 100);          // new list of matches
+list.RemoveAll(x => x < 0);                    // remove every match, returns count
+```
+
+(The `x => ...` syntax is a **lambda** — a tiny inline function; you'll study them in depth later.)
+
+**Never** add or remove items from a list inside a `foreach` over that same list — you get `InvalidOperationException: Collection was modified`. Use `RemoveAll`, iterate a copy, or loop backwards with `for`.
+--- task
+Write:
+
+- `static List<double> CleanReadings(List<double> readings)` — returns a **new** list without negatives or values above 1000, sorted ascending (don't modify the input)
+- `static int RemoveDuplicatesInPlace(List<string> names)` — removes repeated names (case-insensitive, keep first occurrence) **from the given list** and returns how many were removed
+--- starter
+static List<double> CleanReadings(List<double> readings)
+{
+    foreach (var r in readings)
+    {
+        if (r < 0) readings.Remove(r);
+    }
+    return readings;
+}
+
+static int RemoveDuplicatesInPlace(List<string> names)
+{
+    return 0;
+}
+--- solution
+static List<double> CleanReadings(List<double> readings)
+{
+    var result = readings.FindAll(r => r >= 0 && r <= 1000);
+    result.Sort();
+    return result;
+}
+
+static int RemoveDuplicatesInPlace(List<string> names)
+{
+    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    int before = names.Count;
+    for (int i = 0; i < names.Count; )
+    {
+        if (seen.Add(names[i])) i++;
+        else names.RemoveAt(i);
+    }
+    return before - names.Count;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("cleans and sorts")]
+    public static void Clean()
+    {
+        var input = new List<double> { 12.5, -3, 1500, 4, 1000 };
+        CF.Sequence(new[] { 4.0, 12.5, 1000 }, CF.Call<List<double>>("CleanReadings", input));
+        CF.Sequence(new[] { 12.5, -3, 1500, 4, 1000 }, input, "input list unchanged");
+    }
+
+    [Test("removes duplicates in place")]
+    public static void Dedup()
+    {
+        var names = new List<string> { "Ada", "alan", "ADA", "Grace", "Alan" };
+        CF.Equal(2, CF.Call<int>("RemoveDuplicatesInPlace", names), "removed count");
+        CF.Sequence(new[] { "Ada", "alan", "Grace" }, names, "list after removing duplicates");
+    }
+
+    [Test("edge cases", Hidden = true)]
+    public static void Edge()
+    {
+        CF.Sequence(new double[0], CF.Call<List<double>>("CleanReadings", new List<double>()), "empty");
+        var n = new List<string>();
+        CF.Equal(0, CF.Call<int>("RemoveDuplicatesInPlace", n), "empty names");
+    }
+}
+--- hints
+- `FindAll` with a condition returns a new filtered list; then `Sort()` it.
+- For in-place removal, loop with an index and only advance it when you keep an item.
+- `HashSet<string>(StringComparer.OrdinalIgnoreCase)` remembers names case-insensitively; `Add` returns false for duplicates.
+--- why
+`FindAll` never touches the original list. The manual index loop removes items safely because the index only advances past kept items — modifying a list inside `foreach` would throw.
+--- mistakes
+- Removing inside `foreach` (the starter's crash).
+- Using `for (int i = 0; i < Count; i++)` and `RemoveAt(i)` without adjusting `i`, which skips items.

@@ -1,0 +1,138 @@
+chapter: cs-33
+title: Collections
+level: intermediate
+summary: Choose the right collection — HashSet for uniqueness, Queue for FIFO, Stack for LIFO, SortedDictionary and LinkedList — and know their performance trade-offs.
+
+=== lesson cs-33-01
+title: HashSet, Queue and Stack
+type: code
+difficulty: 3
+minutes: 9
+skills: collections
+--- objective
+Use `HashSet<T>`, `Queue<T>` and `Stack<T>` for the jobs they're designed for.
+--- explain
+| Collection | Use it for | Key operations |
+|---|---|---|
+| `HashSet<T>` | unique items, fast membership | `Add` (returns false if present), `Contains`, `UnionWith`, `IntersectWith` |
+| `Queue<T>` | first-in, first-out (FIFO) processing | `Enqueue`, `Dequeue`, `Peek`, `Count` |
+| `Stack<T>` | last-in, first-out (LIFO) — undo, backtracking | `Push`, `Pop`, `Peek` |
+
+`Contains` on a `HashSet` is O(1) on average; on a `List` it's O(n).
+--- task
+Write `static string ProcessJobs(List<string> commands)` simulating a print queue with undo. Commands:
+
+- `submit X` — enqueue job X (ignore if X is already **waiting**)
+- `print` — dequeue the next job and remember it on an undo stack (do nothing if empty)
+- `undo` — take the most recently printed job and put it back at the **end** of the queue
+
+Return a summary `"printed: a,b | waiting: c,d"` (jobs in order; `-` for empty lists).
+--- starter
+static string ProcessJobs(List<string> commands)
+{
+    return "";
+}
+--- solution
+static string ProcessJobs(List<string> commands)
+{
+    var queue = new Queue<string>();
+    var waiting = new HashSet<string>();
+    var printed = new Stack<string>();
+    foreach (var cmd in commands)
+    {
+        if (cmd.StartsWith("submit "))
+        {
+            var job = cmd[7..];
+            if (waiting.Add(job)) queue.Enqueue(job);
+        }
+        else if (cmd == "print" && queue.Count > 0)
+        {
+            var job = queue.Dequeue();
+            waiting.Remove(job);
+            printed.Push(job);
+        }
+        else if (cmd == "undo" && printed.Count > 0)
+        {
+            var job = printed.Pop();
+            if (waiting.Add(job)) queue.Enqueue(job);
+        }
+    }
+    var printedInOrder = printed.ToArray();
+    Array.Reverse(printedInOrder);
+    string Show(IEnumerable<string> items) => items.Any() ? string.Join(",", items) : "-";
+    return $"printed: {Show(printedInOrder)} | waiting: {Show(queue)}";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Run(params string[] c) => CF.Call<string>("ProcessJobs", new List<string>(c));
+
+    [Test("queue order")]
+    public static void Order() => CF.Equal("printed: a,b | waiting: c", Run("submit a", "submit b", "submit c", "print", "print"));
+
+    [Test("duplicates and undo")]
+    public static void Undo() => CF.Equal("printed: a | waiting: c,b", Run("submit a", "submit b", "submit a", "print", "print", "submit c", "undo"));
+
+    [Test("empty cases", Hidden = true)]
+    public static void Empty()
+    {
+        CF.Equal("printed: - | waiting: -", Run("print", "undo"));
+        CF.Equal("printed: - | waiting: x", Run("submit x", "print", "undo"));
+    }
+}
+--- hints
+- Keep a `Queue<string>` for waiting jobs, a `HashSet<string>` to detect duplicates, and a `Stack<string>` of printed jobs.
+- `print`: `Dequeue`, remove from the set, `Push` onto the stack.
+- `undo`: `Pop` and enqueue it again. The stack lists newest first — reverse it for the summary.
+--- why
+Each structure matches one need: the queue preserves arrival order, the set gives O(1) duplicate checks, and the stack returns the most recent print first for undo.
+--- mistakes
+- Using a List and `RemoveAt(0)` for the queue (O(n) per removal).
+- Forgetting to update the HashSet when jobs leave or re-enter the queue.
+
+=== lesson cs-33-02
+title: Choosing a collection
+type: quiz
+minutes: 5
+skills: collections, big-o
+--- explain
+| Need | Best choice | Why |
+|---|---|---|
+| ordered, indexable, growable | `List<T>` | O(1) index, amortised O(1) append |
+| lookup by key | `Dictionary<K,V>` | O(1) average lookup |
+| keys kept sorted | `SortedDictionary<K,V>` / `SortedList` | O(log n) ordered operations |
+| uniqueness / membership | `HashSet<T>` | O(1) average Contains |
+| FIFO processing | `Queue<T>` | O(1) enqueue/dequeue |
+| LIFO / undo | `Stack<T>` | O(1) push/pop |
+| frequent inserts in the middle | `LinkedList<T>` | O(1) insert given a node |
+| priority-based processing | `PriorityQueue<T, P>` | O(log n) enqueue/dequeue by priority |
+--- question
+You need to check whether 1,000,000 visitor IDs have been seen before. Which collection?
+[ ] List<string>
+[x] HashSet<string>
+[ ] Stack<string>
+> HashSet lookups are constant time on average; List.Contains scans every item.
+--- question
+Which collection processes tasks in the order they arrived?
+[x] Queue<T>
+[ ] Stack<T>
+[ ] HashSet<T>
+> First in, first out.
+--- predict
+What does this print?
+```csharp
+var s = new Stack<int>();
+s.Push(1); s.Push(2); s.Push(3);
+var q = new Queue<int>(new[] { 1, 2, 3 });
+Console.WriteLine($"{s.Pop()} {q.Dequeue()} {s.Peek()} {q.Count}");
+```
+> Stacks return the newest item; queues the oldest. Peek doesn't remove.
+--- predict
+What does this print?
+```csharp
+var sd = new SortedDictionary<string, int> { ["mars"] = 4, ["earth"] = 3, ["venus"] = 2 };
+Console.WriteLine(string.Join(" ", sd.Keys));
+```
+> SortedDictionary keeps keys in sorted order.

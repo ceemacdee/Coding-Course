@@ -1,0 +1,256 @@
+chapter: cs-07
+title: Arithmetic operators
+level: beginner
+summary: Calculate with +, -, *, / and %, understand integer division, precedence, increment and compound assignment, and use the Math class.
+
+=== lesson cs-07-01
+title: Operators and integer division
+type: code
+difficulty: 1
+minutes: 6
+skills: arithmetic
+--- objective
+Use the arithmetic operators and predict integer vs floating-point division.
+--- explain
+| Operator | Meaning | `int` example | `double` example |
+|---|---|---|---|
+| `+` | add | `7 + 2` → `9` | |
+| `-` | subtract | `7 - 2` → `5` | |
+| `*` | multiply | `7 * 2` → `14` | |
+| `/` | divide | `7 / 2` → `3` | `7.0 / 2` → `3.5` |
+| `%` | remainder | `7 % 2` → `1` | |
+
+**Integer division:** when both operands are integers, `/` discards the fraction. If either operand is a `double`, the result is a `double`. This catches out many beginners: `1 / 2` is `0`!
+--- task
+A mission lasts `int totalSeconds = 10000;`. Use `/` and `%` to compute hours, minutes and seconds and print:
+
+```
+2 h 46 min 40 s
+```
+--- starter
+int totalSeconds = 10000;
+--- solution
+int totalSeconds = 10000;
+int hours = totalSeconds / 3600;
+int minutes = totalSeconds % 3600 / 60;
+int seconds = totalSeconds % 60;
+Console.WriteLine($"{hours} h {minutes} min {seconds} s");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 2 h 46 min 40 s")]
+    public static void Output() => CF.Output("2 h 46 min 40 s", CF.Run());
+
+    [Test("uses / and %")]
+    public static void Operators() => CF.True(CF.Code.Contains("%") && CF.Code.Contains("/"), "Compute the parts with / and %.");
+}
+--- hints
+- With ints, `totalSeconds / 3600` gives whole hours.
+- `totalSeconds % 3600` is what's left after removing whole hours; divide that by 60.
+- `totalSeconds % 60` is the leftover seconds.
+--- why
+Integer division counts whole units; the remainder operator gives what's left. Because every operand is an `int`, no fractions appear.
+--- mistakes
+- Computing minutes as `totalSeconds / 60` (that's all 166 minutes, not the minutes after the hours).
+- Using doubles and getting `2.7777…`.
+
+=== lesson cs-07-02
+title: Precedence, increment and compound assignment
+type: quiz
+minutes: 5
+skills: arithmetic
+--- explain
+Precedence follows maths: brackets, then `*` `/` `%`, then `+` `-`, left to right.
+
+Shortcuts for updating variables:
+
+```csharp
+x += 5;    // x = x + 5      (also -=, *=, /=, %=)
+x++;       // x = x + 1
+x--;       // x = x - 1
+```
+
+`x++` (postfix) evaluates to the **old** value before incrementing; `++x` (prefix) increments first and evaluates to the **new** value. As statements on their own line they behave the same; the difference only matters inside larger expressions — where it's usually clearer to avoid them.
+--- predict
+What does this print?
+```csharp
+Console.WriteLine(2 + 3 * 4);
+Console.WriteLine((2 + 3) * 4);
+Console.WriteLine(20 - 10 / 4 * 2);
+```
+> Multiplication/division happen first, left to right: 10 / 4 = 2 (integer division), 2 * 2 = 4, 20 − 4 = 16.
+--- predict
+What does this print?
+```csharp
+int a = 5;
+int b = a++;
+int c = ++a;
+Console.WriteLine($"{a} {b} {c}");
+```
+> b gets the old value 5 (then a becomes 6); ++a makes a 7 and c gets 7.
+--- predict
+What does this print?
+```csharp
+int x = 10;
+x -= 3;
+x *= 2;
+x %= 5;
+Console.WriteLine(x);
+```
+> 10 − 3 = 7, × 2 = 14, 14 % 5 = 4.
+--- question
+What is the value of `-7 / 2` in C# (both ints)?
+[x] -3
+[ ] -4
+[ ] -3.5
+> C# integer division truncates toward zero (unlike Python's floor division, which gives −4).
+
+=== lesson cs-07-03
+title: The Math class
+type: code
+difficulty: 2
+minutes: 6
+skills: arithmetic, methods
+--- objective
+Use `Math` methods and constants for scientific calculations.
+--- explain
+The static `Math` class provides common functions:
+
+| Member | Example |
+|---|---|
+| `Math.PI` | 3.14159… |
+| `Math.Sqrt(x)` | `Math.Sqrt(16)` → 4 |
+| `Math.Pow(x, y)` | `Math.Pow(2, 10)` → 1024 |
+| `Math.Abs(x)` | `Math.Abs(-5)` → 5 |
+| `Math.Round(x, digits)` | `Math.Round(3.14159, 2)` → 3.14 |
+| `Math.Min` / `Math.Max` | smallest / largest of two |
+| `Math.Clamp(x, lo, hi)` | limit `x` to a range |
+
+There's no `**` power operator in C# — use `Math.Pow`.
+--- task
+A circular wheel has `double radius = 0.35;`. Print its circumference (2πr) rounded to 3 decimals and its area (πr²) rounded to 4 decimals, using `Math.PI`, `Math.Pow` and `Math.Round`:
+
+```
+Circumference: 2.199
+Area: 0.3848
+```
+--- starter
+double radius = 0.35;
+--- solution
+double radius = 0.35;
+double circumference = 2 * Math.PI * radius;
+double area = Math.PI * Math.Pow(radius, 2);
+Console.WriteLine($"Circumference: {Math.Round(circumference, 3)}");
+Console.WriteLine($"Area: {Math.Round(area, 4)}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints circumference and area")]
+    public static void Output() => CF.Output("Circumference: 2.199\nArea: 0.3848", CF.Run());
+
+    [Test("uses Math members")]
+    public static void UsesMath()
+    {
+        CF.SourceContains("Math.PI", "Use Math.PI.");
+        CF.SourceContains("Math.Pow", "Use Math.Pow for r².");
+        CF.SourceContains("Math.Round", "Round with Math.Round.");
+    }
+}
+--- hints
+- Circumference: `2 * Math.PI * radius`.
+- Area: `Math.PI * Math.Pow(radius, 2)`.
+- `Math.Round(value, 3)` keeps three decimals.
+--- why
+`Math.PI` is accurate to the limits of `double`; `Math.Pow(radius, 2)` squares the radius; rounding is applied only when displaying.
+--- mistakes
+- Writing `radius ^ 2` — in C#, `^` is the bitwise XOR operator, not a power.
+- Using `3.14` for π, which gives slightly different digits.
+
+=== lesson cs-07-04
+title: Ohm's law calculator
+type: challenge
+difficulty: 2
+minutes: 8
+skills: arithmetic, electronics
+--- objective
+Apply arithmetic to electrical engineering formulas with correct types.
+--- explain
+**Ohm's law**: `V = I × R`, so `I = V / R`. Power: `P = V × I`.
+
+Watch the types! If voltage and resistance are `int`s, `V / R` is **integer division** — 9 / 450 = 0. Use `double`s for physical quantities.
+--- task
+An LED circuit runs from a 9 V supply through a 450 Ω resistor. With `double voltage = 9;` and `double resistance = 450;`, compute the current (A) and power (W), and print the current in **milliamps** with 1 decimal and the power with 3 decimals:
+
+```
+Current: 20.0 mA
+Power: 0.180 W
+```
+--- starter
+int voltage = 9;
+int resistance = 450;
+int current = voltage / resistance;
+Console.WriteLine($"Current: {current} mA");
+--- solution
+double voltage = 9;
+double resistance = 450;
+double current = voltage / resistance;
+double power = voltage * current;
+Console.WriteLine($"Current: {current * 1000:F1} mA");
+Console.WriteLine($"Power: {power:F3} W");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints current and power")]
+    public static void Output() => CF.Output("Current: 20.0 mA\nPower: 0.180 W", CF.Run());
+
+    [Test("uses doubles")]
+    public static void Doubles() => CF.SourceMatches(@"double\s+current", "Store the current in a double.");
+}
+--- hints
+- The starter's integer division gives 0 — change the types to `double`.
+- Current is `voltage / resistance` amps; multiply by 1000 only for display.
+- Format with `:F1` and `:F3`.
+--- why
+With doubles, 9 / 450 = 0.02 A (20 mA). Keeping base units in variables and converting only for display avoids mixing amps and milliamps in later formulas.
+--- mistakes
+- Leaving the variables as `int`, so the current is 0.
+- Computing power from milliamps, giving a result 1000× too big.
+
+=== lesson cs-07-05
+title: Chapter exam — arithmetic
+type: exam
+minutes: 5
+skills: arithmetic
+--- predict
+What does this print?
+```csharp
+Console.WriteLine($"{10 / 4} {10 % 4} {10 / 4.0} {10.0 % 4}");
+```
+> Integer division gives 2 and remainder 2; with a double operand the division gives 2.5; % works on doubles too.
+--- question
+Which expression computes 2 to the power 8 in C#?
+[ ] `2 ^ 8`
+[ ] `2 ** 8`
+[x] `Math.Pow(2, 8)`
+> C# has no power operator; `^` is XOR.
+--- predict
+What does this print?
+```csharp
+int n = 3;
+n++;
+n *= n;
+Console.WriteLine(n);
+```
+> 3 + 1 = 4, then 4 × 4 = 16.
+--- question
+What is the type of `5 / 2.0`?
+[ ] int
+[x] double
+[ ] decimal
+> If either operand is a double, the arithmetic happens in double.

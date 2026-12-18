@@ -1,0 +1,327 @@
+chapter: cs-55
+title: Dependency injection
+level: advanced
+summary: Depend on abstractions and receive dependencies from outside — constructor injection, test doubles, service lifetimes, and building a small DI container with reflection.
+
+=== lesson cs-55-01
+title: Constructor injection
+type: code
+difficulty: 3
+minutes: 11
+skills: dependency-injection, interfaces, testing
+--- objective
+Make a class testable by injecting its dependencies through interfaces.
+--- explain
+A class that creates its own dependencies is welded to them:
+
+```csharp
+class Scheduler
+{
+    public void Check() { if (DateTime.Now > due) new EmailSender().Send("..."); }   // untestable
+}
+```
+
+You can't test "overdue" without waiting, and every test sends real email. **Dependency injection** passes dependencies in, typed as interfaces:
+
+```csharp
+class Scheduler
+{
+    private readonly IClock _clock;
+    private readonly INotifier _notifier;
+    public Scheduler(IClock clock, INotifier notifier) { _clock = clock; _notifier = notifier; }
+}
+```
+
+Production code passes `SystemClock` and `EmailNotifier`; tests pass a **fake** clock set to any date and a notifier that records messages.
+--- task
+The interfaces `IClock` and `INotifier` and the `Machine` record are provided. Write:
+
+- `class SystemClock : IClock` returning `DateTime.Now`
+- `class MaintenanceScheduler` with constructor `(IClock clock, INotifier notifier)` and `int CheckDue(IEnumerable<Machine> machines)` that notifies `"Service due: <name> (<n> days overdue)"` for every machine whose `NextService` is **on or before** the clock's current time — oldest first — where `n` is the whole number of days overdue (`(now - next).Days`). Return how many notifications were sent.
+--- starter
+class MaintenanceScheduler
+{
+    public int CheckDue(IEnumerable<Machine> machines)
+    {
+        int count = 0;
+        foreach (var m in machines)
+            if (m.NextService <= DateTime.Now)
+            {
+                Console.WriteLine("Service due: " + m.Name);
+                count++;
+            }
+        return count;
+    }
+}
+
+interface IClock { DateTime Now { get; } }
+interface INotifier { void Notify(string message); }
+record Machine(string Name, DateTime NextService);
+--- solution
+class SystemClock : IClock
+{
+    public DateTime Now => DateTime.Now;
+}
+
+class MaintenanceScheduler
+{
+    private readonly IClock _clock;
+    private readonly INotifier _notifier;
+
+    public MaintenanceScheduler(IClock clock, INotifier notifier)
+    {
+        _clock = clock;
+        _notifier = notifier;
+    }
+
+    public int CheckDue(IEnumerable<Machine> machines)
+    {
+        var now = _clock.Now;
+        var due = machines.Where(m => m.NextService <= now).OrderBy(m => m.NextService).ToList();
+        foreach (var m in due)
+            _notifier.Notify($"Service due: {m.Name} ({(now - m.NextService).Days} days overdue)");
+        return due.Count;
+    }
+}
+
+interface IClock { DateTime Now { get; } }
+interface INotifier { void Notify(string message); }
+record Machine(string Name, DateTime NextService);
+--- tests
+using CodeForge.Testing;
+
+class FakeClock : IClock
+{
+    public DateTime Now { get; set; }
+}
+
+class RecordingNotifier : INotifier
+{
+    public List<string> Messages { get; } = new();
+    public void Notify(string message) => Messages.Add(message);
+}
+
+public static class LessonTests
+{
+    static List<Machine> Machines() => new()
+    {
+        new("lathe", new DateTime(2026, 3, 10)),
+        new("press", new DateTime(2026, 2, 20)),
+        new("robot-arm", new DateTime(2026, 4, 1)),
+        new("drill", new DateTime(2026, 3, 15, 9, 0, 0)),
+    };
+
+    [Test("notifies overdue machines, oldest first")]
+    public static void Overdue()
+    {
+        var clock = new FakeClock { Now = new DateTime(2026, 3, 15, 9, 0, 0) };
+        var notifier = new RecordingNotifier();
+        var scheduler = new MaintenanceScheduler(clock, notifier);
+        CF.Equal(3, scheduler.CheckDue(Machines()), "notifications sent");
+        CF.Sequence(new[] { "Service due: press (23 days overdue)", "Service due: lathe (5 days overdue)", "Service due: drill (0 days overdue)" }, notifier.Messages);
+    }
+
+    [Test("uses the injected clock")]
+    public static void Clock()
+    {
+        var notifier = new RecordingNotifier();
+        var scheduler = new MaintenanceScheduler(new FakeClock { Now = new DateTime(2020, 1, 1) }, notifier);
+        CF.Equal(0, scheduler.CheckDue(Machines()), "nothing is due in 2020");
+        CF.True(new SystemClock().Now.Year >= 2025, "SystemClock should return the real current time.");
+    }
+}
+--- hints
+- Store the injected `IClock` and `INotifier` in private readonly fields.
+- Read `_clock.Now` once, filter with `NextService <= now`, and order by `NextService`.
+- `(now - m.NextService).Days` gives whole days.
+--- why
+The scheduler only knows the two interfaces, so the tests can freeze time and capture messages — no waiting, no real notifications. In production a DI container (or `Main`) supplies the real implementations.
+--- mistakes
+- Calling `DateTime.Now` directly inside the scheduler.
+- Printing instead of using the injected notifier.
+
+=== lesson cs-55-02
+title: Build a DI container
+type: code
+difficulty: 5
+minutes: 16
+skills: dependency-injection, reflection, generics
+--- objective
+Understand how DI containers work by building one: registrations, lifetimes and automatic constructor injection.
+--- explain
+Frameworks such as ASP.NET Core use a **DI container** (`IServiceCollection` / `IServiceProvider`):
+
+```csharp
+services.AddSingleton<IClock, SystemClock>();
+services.AddTransient<INotifier, EmailNotifier>();
+var scheduler = provider.GetRequiredService<MaintenanceScheduler>();
+```
+
+When asked for a type, the container picks its constructor, resolves each parameter **recursively**, and creates the object. **Lifetimes** decide reuse: **transient** creates a new instance every time; **singleton** creates one and reuses it.
+
+With reflection you can do it yourself:
+
+```csharp
+var ctor = type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).First();
+var args = ctor.GetParameters().Select(p => Resolve(p.ParameterType)).ToArray();
+return ctor.Invoke(args);
+```
+--- task
+Complete `class Container`:
+
+- `void AddTransient<TService, TImpl>() where TImpl : TService`
+- `void AddSingleton<TService, TImpl>() where TImpl : TService`
+- `void AddInstance<TService>(TService instance)` — always returns that object
+- `T Resolve<T>()` and `object Resolve(Type type)`:
+  - a registered service → create (or reuse) its implementation
+  - an unregistered **concrete class** → construct it directly (resolving its constructor parameters)
+  - an unregistered interface or abstract class → throw `InvalidOperationException("No registration for <type name>")`
+  - use the public constructor with the **most** parameters
+--- starter
+class Container
+{
+    public void AddTransient<TService, TImpl>() where TImpl : TService => throw new NotImplementedException();
+    public void AddSingleton<TService, TImpl>() where TImpl : TService => throw new NotImplementedException();
+    public void AddInstance<TService>(TService instance) => throw new NotImplementedException();
+    public T Resolve<T>() => (T)Resolve(typeof(T));
+    public object Resolve(Type type) => throw new NotImplementedException();
+}
+--- solution
+class Container
+{
+    private enum Lifetime { Transient, Singleton }
+
+    private readonly Dictionary<Type, (Type Impl, Lifetime Life)> _registrations = new();
+    private readonly Dictionary<Type, object> _singletons = new();
+
+    public void AddTransient<TService, TImpl>() where TImpl : TService =>
+        _registrations[typeof(TService)] = (typeof(TImpl), Lifetime.Transient);
+
+    public void AddSingleton<TService, TImpl>() where TImpl : TService =>
+        _registrations[typeof(TService)] = (typeof(TImpl), Lifetime.Singleton);
+
+    public void AddInstance<TService>(TService instance) =>
+        _singletons[typeof(TService)] = instance!;
+
+    public T Resolve<T>() => (T)Resolve(typeof(T));
+
+    public object Resolve(Type type)
+    {
+        if (_singletons.TryGetValue(type, out var existing)) return existing;
+
+        if (_registrations.TryGetValue(type, out var reg))
+        {
+            var created = Create(reg.Impl);
+            if (reg.Life == Lifetime.Singleton) _singletons[type] = created;
+            return created;
+        }
+
+        if (type.IsInterface || type.IsAbstract)
+            throw new InvalidOperationException($"No registration for {type.Name}");
+        return Create(type);
+    }
+
+    private object Create(Type impl)
+    {
+        var ctor = impl.GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Length)
+            .FirstOrDefault() ?? throw new InvalidOperationException($"{impl.Name} has no public constructor");
+        var args = ctor.GetParameters().Select(p => Resolve(p.ParameterType)).ToArray();
+        return ctor.Invoke(args);
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public interface ILog { List<string> Lines { get; } }
+public class MemoryLog : ILog { public List<string> Lines { get; } = new(); }
+public interface IMotor { string Spin(); }
+public class StepperMotor : IMotor
+{
+    private readonly ILog _log;
+    public StepperMotor(ILog log) => _log = log;
+    public string Spin() { _log.Lines.Add("spin"); return "stepper"; }
+}
+public class Robot
+{
+    public IMotor Motor { get; }
+    public ILog Log { get; }
+    public Robot() : this(null!, null!) { }
+    public Robot(IMotor motor, ILog log) { Motor = motor; Log = log; }
+}
+
+public static class LessonTests
+{
+    [Test("resolves a dependency graph")]
+    public static void Graph()
+    {
+        var c = new Container();
+        c.AddSingleton<ILog, MemoryLog>();
+        c.AddTransient<IMotor, StepperMotor>();
+        var robot = c.Resolve<Robot>();
+        CF.True(robot.Motor != null && robot.Log != null, "Robot should be built with the constructor that has the most parameters.");
+        CF.Equal("stepper", robot.Motor!.Spin(), "the injected motor");
+        CF.Equal(1, robot.Log.Lines.Count, "the motor and the robot share the singleton log");
+    }
+
+    [Test("lifetimes")]
+    public static void Lifetimes()
+    {
+        var c = new Container();
+        c.AddSingleton<ILog, MemoryLog>();
+        c.AddTransient<IMotor, StepperMotor>();
+        CF.True(ReferenceEquals(c.Resolve<ILog>(), c.Resolve<ILog>()), "A singleton should be created once and reused.");
+        CF.True(!ReferenceEquals(c.Resolve<IMotor>(), c.Resolve<IMotor>()), "A transient should be created every time.");
+        var log = new MemoryLog();
+        var c2 = new Container();
+        c2.AddInstance<ILog>(log);
+        CF.True(ReferenceEquals(log, c2.Resolve<ILog>()), "AddInstance should return the given object.");
+    }
+
+    [Test("missing registrations")]
+    public static void Missing()
+    {
+        var c = new Container();
+        CF.Throws<InvalidOperationException>(() => c.Resolve<IMotor>(), "resolving an unregistered interface");
+        CF.Throws<InvalidOperationException>(() => c.Resolve<Robot>(), "resolving Robot when IMotor isn't registered");
+    }
+}
+--- hints
+- Keep a `Dictionary<Type, (Type Impl, Lifetime Life)>` for registrations and a `Dictionary<Type, object>` for singleton instances.
+- `Resolve(Type)`: check singletons, then registrations, then concrete classes; throw for interfaces/abstract types.
+- `Create(Type)` picks `GetConstructors().OrderByDescending(c => c.GetParameters().Length).First()` and resolves each parameter recursively.
+--- why
+Every constructor parameter is itself resolved by the container, so whole object graphs are built automatically; the singleton cache makes shared services (like the log) one instance across the graph.
+--- mistakes
+- Creating a new singleton on every resolve.
+- Catching resolution errors and returning `null`, which hides configuration mistakes until much later.
+
+=== lesson cs-55-03
+title: Lifetimes and pitfalls
+type: quiz
+minutes: 6
+skills: dependency-injection
+--- explain
+ASP.NET Core's container has three lifetimes:
+
+- **Transient** — a new instance every time it's requested.
+- **Scoped** — one instance per scope (per HTTP request).
+- **Singleton** — one instance for the whole application.
+
+Pitfalls:
+
+- **Captive dependency**: a singleton that depends on a scoped or transient service keeps that instance alive forever (e.g. a database context shared across requests — a bug).
+- **Service locator**: passing the container around and calling `Resolve` everywhere hides dependencies; prefer constructor parameters.
+- **Constructor over-injection**: ten constructor parameters suggest the class has too many responsibilities.
+--- question
+A singleton service takes a scoped database context in its constructor. What's the problem?
+[x] The singleton captures one context forever, sharing it across requests
+[ ] Nothing — lifetimes don't interact
+[ ] The context will be disposed twice per request
+> A longer-lived service must not hold shorter-lived dependencies.
+--- question
+Why is constructor injection preferred over calling `container.Resolve<T>()` inside methods?
+[x] Dependencies are explicit and visible in the constructor, so the class is easier to understand and test
+[ ] It is the only way the code compiles
+[ ] Resolve is slower in every case
+> Hidden service-locator calls make dependencies invisible.

@@ -1,0 +1,248 @@
+chapter: py-22
+title: List and dictionary comprehensions
+level: intermediate
+summary: Build lists, dicts and sets in one readable expression, filter with conditions, nest comprehensions, and know when a plain loop is clearer.
+
+=== lesson py-22-01
+title: List comprehensions
+type: code
+difficulty: 2
+minutes: 6
+skills: comprehensions, lists
+--- objective
+Replace build-a-list loops with list comprehensions.
+--- explain
+This common loop:
+
+```python
+squares = []
+for n in range(1, 6):
+    squares.append(n * n)
+```
+
+can be written as a **list comprehension**:
+
+```python
+squares = [n * n for n in range(1, 6)]   # [1, 4, 9, 16, 25]
+```
+
+Read it as "**n × n for each n in range(1, 6)**". Add a condition to **filter**:
+
+```python
+evens = [n for n in range(10) if n % 2 == 0]
+```
+
+The structure is `[expression for item in iterable if condition]`.
+--- task
+Write `normalize(readings)` that returns a new list containing each reading **converted to Kelvin** (`celsius + 273.15`, rounded to 2 decimals), **skipping** readings below −273.15 (impossible values). Use a single list comprehension.
+--- starter
+def normalize(readings):
+    result = []
+    for r in readings:
+        result.append(r)
+    return result
+--- solution
+def normalize(readings):
+    return [round(r + 273.15, 2) for r in readings if r >= -273.15]
+--- tests
+import ast
+
+@cf.test("converts and filters")
+def _():
+    cf.equal([273.15, 294.65, 0.0], cf.call("normalize", [0, 21.5, -300, -273.15]))
+
+@cf.test("empty list", hidden=True)
+def _():
+    cf.equal([], cf.call("normalize", []))
+
+@cf.test("uses a list comprehension")
+def _():
+    cf.require(cf.uses(ast.ListComp), "Use a list comprehension: [expr for r in readings if ...].")
+--- hints
+- Start with `[... for r in readings]`.
+- The expression is `round(r + 273.15, 2)`.
+- Add `if r >= -273.15` at the end to filter.
+--- why
+The comprehension combines transformation and filtering in one readable line, and builds the list faster than repeated `append` calls.
+--- mistakes
+- Putting the `if` before the `for` (that syntax is for conditional expressions, a different feature).
+- Filtering with `>` and dropping absolute zero itself.
+
+=== lesson py-22-02
+title: Dictionary and set comprehensions
+type: code
+difficulty: 2
+minutes: 7
+skills: comprehensions, dictionaries, sets
+--- objective
+Build dictionaries and sets with comprehensions.
+--- explain
+The same idea works for dicts and sets:
+
+```python
+lengths = {word: len(word) for word in ["bolt", "gear"]}   # {'bolt': 4, 'gear': 4}
+initials = {name[0] for name in ["Ada", "Alan", "Grace"]}  # {'A', 'G'}
+```
+
+A handy trick: **inverting** a dictionary:
+
+```python
+codes = {"H": "Hydrogen", "O": "Oxygen"}
+by_name = {name: symbol for symbol, name in codes.items()}
+```
+--- task
+Write `inventory_value(stock, prices)` returning a dict mapping each item in `stock` (item → quantity) to `quantity × price`, **only for items that have a price**. Also write `out_of_stock(stock)` returning a **set** of items with quantity 0. Use comprehensions for both.
+--- starter
+def inventory_value(stock, prices):
+    pass
+
+
+def out_of_stock(stock):
+    pass
+--- solution
+def inventory_value(stock, prices):
+    return {item: qty * prices[item] for item, qty in stock.items() if item in prices}
+
+
+def out_of_stock(stock):
+    return {item for item, qty in stock.items() if qty == 0}
+--- tests
+import ast
+
+STOCK = {"bolt": 40, "gear": 0, "servo": 3, "mystery": 7}
+PRICES = {"bolt": 0.1, "gear": 4.0, "servo": 12.5}
+
+@cf.test("values per item")
+def _():
+    result = cf.call("inventory_value", STOCK, PRICES)
+    cf.equal(["bolt", "gear", "servo"], sorted(result), "items in the result")
+    cf.near(4.0, result["bolt"], what="bolt value")
+    cf.near(37.5, result["servo"], what="servo value")
+
+@cf.test("out of stock set")
+def _():
+    cf.equal({"gear"}, cf.call("out_of_stock", STOCK))
+
+@cf.test("uses comprehensions", hidden=True)
+def _():
+    cf.require(cf.uses(ast.DictComp) and cf.uses(ast.SetComp), "Use a dict comprehension and a set comprehension.")
+--- hints
+- Loop over `stock.items()` to get `item, qty` pairs.
+- `{item: qty * prices[item] for item, qty in stock.items() if item in prices}`
+- A set comprehension uses braces without a colon: `{item for ... if qty == 0}`.
+--- why
+Comprehensions express "build a collection from another collection" directly. The `if item in prices` filter avoids a `KeyError` for unpriced items.
+--- mistakes
+- Forgetting the filter and crashing on `"mystery"`.
+- Returning a list instead of a set for `out_of_stock`.
+
+=== lesson py-22-03
+title: Nested comprehensions and readability
+type: code
+difficulty: 3
+minutes: 8
+skills: comprehensions, lists
+--- objective
+Use nested comprehensions for grids — and recognise when a loop is clearer.
+--- explain
+Comprehensions can contain several `for` clauses, read left to right like nested loops:
+
+```python
+pairs = [(x, y) for x in range(2) for y in range(3)]
+grid = [[0 for _ in range(3)] for _ in range(2)]        # 2 rows × 3 columns
+flat = [v for row in grid for v in row]                 # flatten
+```
+
+They're powerful, but **readability matters most**. If a comprehension needs several conditions, side effects or is longer than about one line, write a normal loop. "Clever" one-liners are hard to debug.
+--- task
+Write:
+
+- `transpose(matrix)` — swaps rows and columns of a rectangular list of lists.
+- `flatten(matrix)` — returns all values in row order as one list.
+- `multiplication_table(n)` — returns an n × n list of lists where cell `[r][c]` is `(r + 1) * (c + 1)`.
+
+Use comprehensions.
+--- starter
+def transpose(matrix):
+    pass
+
+
+def flatten(matrix):
+    pass
+
+
+def multiplication_table(n):
+    pass
+--- solution
+def transpose(matrix):
+    if not matrix:
+        return []
+    return [[row[c] for row in matrix] for c in range(len(matrix[0]))]
+
+
+def flatten(matrix):
+    return [value for row in matrix for value in row]
+
+
+def multiplication_table(n):
+    return [[(r + 1) * (c + 1) for c in range(n)] for r in range(n)]
+--- tests
+@cf.test("transpose")
+def _():
+    cf.equal([[1, 4], [2, 5], [3, 6]], cf.call("transpose", [[1, 2, 3], [4, 5, 6]]))
+
+@cf.test("flatten")
+def _():
+    cf.equal([1, 2, 3, 4, 5, 6], cf.call("flatten", [[1, 2], [3], [4, 5, 6]]))
+
+@cf.test("multiplication table")
+def _():
+    cf.equal([[1, 2, 3], [2, 4, 6], [3, 6, 9]], cf.call("multiplication_table", 3))
+
+@cf.test("edge cases", hidden=True)
+def _():
+    cf.equal([], cf.call("transpose", []), "transpose([])")
+    cf.equal([], cf.call("flatten", []), "flatten([])")
+    cf.equal([], cf.call("multiplication_table", 0), "multiplication_table(0)")
+--- hints
+- For transpose, the outer comprehension loops over column indexes; the inner one collects that column from each row.
+- `flatten` has two `for` clauses: `for row in matrix for value in row`.
+- `multiplication_table` is a comprehension inside a comprehension.
+--- why
+Each output row of `transpose` is one column of the input. In `flatten`, the clause order matches the equivalent nested loops. Building the table with nested comprehensions creates independent row lists.
+--- mistakes
+- `[[0] * 3] * 2` — that repeats the *same* inner list twice, so changing one row changes both.
+- Swapping the order of `for` clauses in `flatten`.
+
+=== lesson py-22-04
+title: Chapter exam — comprehensions
+type: exam
+minutes: 5
+skills: comprehensions
+--- predict
+What does this print?
+```python
+print([x * 2 for x in range(5) if x % 2])
+```
+> Odd numbers (truthy remainder) are 1 and 3, doubled.
+--- predict
+What does this print?
+```python
+words = ["bolt", "nut", "gear", "nut"]
+print({w: len(w) for w in words})
+print(sorted({len(w) for w in words}))
+```
+> Duplicate keys keep the last value (still 3); the set comprehension removes duplicate lengths.
+--- question
+When should you prefer a normal `for` loop over a comprehension?
+[x] When the logic needs several steps, side effects (like printing) or becomes hard to read
+[ ] Never — comprehensions are always better
+[ ] Only when the list is empty
+> Comprehensions are for building collections concisely; clarity wins otherwise.
+--- predict
+What does this print?
+```python
+grid = [[r * 3 + c for c in range(3)] for r in range(2)]
+print(grid, [row[-1] for row in grid])
+```
+> Two rows of three values; the second comprehension takes each row's last element.

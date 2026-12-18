@@ -1,0 +1,255 @@
+chapter: py-33
+title: Regular expressions
+level: intermediate
+summary: Search, validate, extract and replace text with patterns using the re module — character classes, quantifiers, groups and flags.
+
+=== lesson py-33-01
+title: Searching with patterns
+type: code
+difficulty: 2
+minutes: 8
+skills: regex, strings
+--- objective
+Use `re.search`, `re.findall` and basic pattern syntax.
+--- explain
+A **regular expression** (regex) is a pattern that describes text. Python's `re` module uses them:
+
+| Pattern | Matches |
+|---|---|
+| `\d` | a digit (0–9) |
+| `\w` | a word character (letter, digit, `_`) |
+| `\s` | whitespace |
+| `.` | any character except newline |
+| `[A-F]` | one character from a set or range |
+| `+` / `*` / `?` | one or more / zero or more / optional |
+| `{3}` / `{2,4}` | exactly 3 / between 2 and 4 |
+| `^` / `$` | start / end of the string |
+
+Always write patterns as **raw strings** (`r"\d+"`) so backslashes reach `re` unchanged.
+
+```python
+import re
+re.findall(r"\d+", "R2 moved 15 m in 3 s")   # ['2', '15', '3']
+m = re.search(r"\d+ m", "moved 15 m")
+m.group()                                     # '15 m'
+```
+--- task
+Write `extract_numbers(text)` returning all numbers in a log line as **floats**, including decimals and negative numbers (`-3.5`). Use `re.findall`.
+
+```python
+extract_numbers("temp -3.5C at 14:05, humidity 61%")   # [-3.5, 14.0, 5.0, 61.0]
+```
+--- starter
+import re
+
+
+def extract_numbers(text):
+    return re.findall(r"\d", text)
+--- solution
+import re
+
+
+def extract_numbers(text):
+    return [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", text)]
+--- tests
+@cf.test("example")
+def _():
+    cf.equal([-3.5, 14.0, 5.0, 61.0], cf.call("extract_numbers", "temp -3.5C at 14:05, humidity 61%"))
+
+@cf.test("more cases", hidden=True)
+def _():
+    cf.equal([], cf.call("extract_numbers", "no numbers here"), "no numbers")
+    cf.equal([12.25, 7.0, -0.5], cf.call("extract_numbers", "12.25 V, 7 A, -0.5 W"))
+--- hints
+- `\d+` matches one or more digits; prefix `-?` for an optional minus sign.
+- An optional decimal part is `(?:\.\d+)?` — a non-capturing group that may or may not appear.
+- Convert each match with `float()`.
+--- why
+`-?\d+(?:\.\d+)?` reads as "optional minus, digits, optionally a dot and more digits". `(?:...)` groups without capturing, so `findall` still returns whole matches.
+--- mistakes
+- Using a capturing group `(\.\d+)?`, which makes `findall` return only the group.
+- Forgetting to escape the dot (`.` alone matches any character).
+
+=== lesson py-33-02
+title: Validating input
+type: code
+difficulty: 3
+minutes: 8
+skills: regex, booleans
+--- objective
+Validate whole strings with `re.fullmatch`.
+--- explain
+`re.fullmatch(pattern, text)` succeeds only if the **entire** string matches — perfect for validation:
+
+```python
+bool(re.fullmatch(r"[A-Z]{2}\d{4}", "AB1234"))   # True
+bool(re.fullmatch(r"[A-Z]{2}\d{4}", "AB12345"))  # False
+```
+
+(`re.match` only anchors at the start; `re.search` finds a match anywhere.)
+
+Use `|` for alternatives and groups to repeat parts: `(\d{1,3}\.){3}\d{1,3}` matches the shape of an IPv4 address.
+--- task
+Write three validators returning `True`/`False`:
+
+- `is_part_number(s)` — two uppercase letters, a hyphen, then exactly 4 digits (`AB-1234`)
+- `is_hex_color(s)` — `#` followed by exactly 3 or 6 hex digits, case-insensitive (`#1a2B3c`, `#FFF`)
+- `is_time_24h(s)` — `HH:MM` with hours 00–23 and minutes 00–59
+--- starter
+import re
+
+
+def is_part_number(s):
+    return bool(re.search(r"\d", s))
+
+
+def is_hex_color(s):
+    return False
+
+
+def is_time_24h(s):
+    return False
+--- solution
+import re
+
+
+def is_part_number(s):
+    return bool(re.fullmatch(r"[A-Z]{2}-\d{4}", s))
+
+
+def is_hex_color(s):
+    return bool(re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", s))
+
+
+def is_time_24h(s):
+    return bool(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", s))
+--- tests
+@cf.test("part numbers")
+def _():
+    for s, ok in [("AB-1234", True), ("ab-1234", False), ("AB-123", False), ("AB-12345", False), ("ABC-1234", False)]:
+        cf.equal(ok, cf.call("is_part_number", s), f"is_part_number({s!r})")
+
+@cf.test("hex colours")
+def _():
+    for s, ok in [("#1a2B3c", True), ("#FFF", True), ("#FFFF", False), ("123456", False), ("#12345G", False)]:
+        cf.equal(ok, cf.call("is_hex_color", s), f"is_hex_color({s!r})")
+
+@cf.test("24-hour times", hidden=True)
+def _():
+    for s, ok in [("00:00", True), ("23:59", True), ("24:00", False), ("12:60", False), ("7:30", False), ("19:05", True)]:
+        cf.equal(ok, cf.call("is_time_24h", s), f"is_time_24h({s!r})")
+--- hints
+- Use `re.fullmatch` so the whole string must match.
+- `{3}` and `{6}` set exact counts; `(?:A|B)` chooses between alternatives.
+- Hours: `[01]\d` covers 00–19 and `2[0-3]` covers 20–23; minutes: `[0-5]\d`.
+--- why
+Full matching rejects strings with extra characters. Breaking the hour range into two alternatives is the standard regex technique for numeric ranges.
+--- mistakes
+- Using `re.search`, which accepts `"xxAB-1234yy"`.
+- `[0-2]\d` for hours, which accepts 29.
+
+=== lesson py-33-03
+title: Groups and substitution
+type: code
+difficulty: 3
+minutes: 9
+skills: regex, dictionaries
+--- objective
+Extract structured fields with named groups and transform text with `re.sub`.
+--- explain
+**Groups** capture parts of a match. **Named groups** make them readable:
+
+```python
+m = re.fullmatch(r"(?P<key>\w+)=(?P<value>\S+)", "speed=12.5")
+m.group("key"), m.group("value")    # ('speed', '12.5')
+m.groupdict()                        # {'key': 'speed', 'value': '12.5'}
+```
+
+`re.sub(pattern, replacement, text)` replaces matches; the replacement can refer to groups with `\1` or `\g<name>`:
+
+```python
+re.sub(r"(\d+)-(\d+)", r"\2-\1", "10-20")    # '20-10'
+```
+--- task
+Write `parse_log(line)` for lines like `2026-12-18 14:05:33 [WARN] battery low (12%)` returning a dict with keys `date`, `time`, `level`, `message` using **named groups** — or `None` if the line doesn't match.
+
+Write `redact(text)` that replaces every email address with `[email]` and every run of 4+ digits with `****`.
+--- starter
+import re
+
+
+def parse_log(line):
+    pass
+
+
+def redact(text):
+    pass
+--- solution
+import re
+
+LOG = re.compile(r"(?P<date>\d{4}-\d{2}-\d{2}) (?P<time>\d{2}:\d{2}:\d{2}) \[(?P<level>[A-Z]+)\] (?P<message>.*)")
+
+
+def parse_log(line):
+    m = LOG.fullmatch(line)
+    return m.groupdict() if m else None
+
+
+def redact(text):
+    text = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", text)
+    return re.sub(r"\d{4,}", "****", text)
+--- tests
+@cf.test("parses a log line")
+def _():
+    cf.equal({"date": "2026-12-18", "time": "14:05:33", "level": "WARN", "message": "battery low (12%)"},
+             cf.call("parse_log", "2026-12-18 14:05:33 [WARN] battery low (12%)"))
+    cf.equal(None, cf.call("parse_log", "garbage"), "non-matching line")
+
+@cf.test("redacts emails and long numbers")
+def _():
+    cf.equal("Contact [email], card ****, room 101", cf.call("redact", "Contact ada.l@engine.org, card 4111222233334444, room 101"))
+
+@cf.test("uses named groups", hidden=True)
+def _():
+    cf.require("?P<" in cf.source(), "Use named groups like (?P<level>...).")
+--- hints
+- Escape the square brackets around the level: `\[(?P<level>[A-Z]+)\]`.
+- `m.groupdict()` returns all named groups as a dict.
+- Replace emails first, then `\d{4,}` (four or more digits).
+--- why
+Named groups document what each part means and give `groupdict()` for free. Compiling the pattern once (`re.compile`) is efficient when it's used repeatedly.
+--- mistakes
+- Forgetting to escape `[` and `]`, which start a character class.
+- Redacting digits before emails, which can break addresses containing digits.
+
+=== lesson py-33-04
+title: Chapter exam — regular expressions
+type: exam
+minutes: 5
+skills: regex
+--- predict
+What does this print?
+```python
+import re
+print(re.findall(r"[A-Z]\w*", "Mars and Venus orbit the Sun"))
+```
+> Words starting with an uppercase letter.
+--- question
+Why write regex patterns as raw strings (`r"..."`)?
+[x] So backslashes like `\d` are passed to the regex engine unchanged
+[ ] Raw strings run faster
+[ ] Regex only works with raw strings
+> In normal strings some backslash sequences (like `\b`) are interpreted by Python first.
+--- predict
+What does this print?
+```python
+import re
+print(re.sub(r"(\w+)@(\w+)", r"\2 at \1", "ada@lab grace@navy"))
+```
+> Each match swaps its two groups.
+--- question
+What is the difference between `re.search` and `re.fullmatch`?
+[x] search finds a match anywhere; fullmatch requires the whole string to match
+[ ] They are identical
+[ ] fullmatch returns all matches
+> Use fullmatch for validation.

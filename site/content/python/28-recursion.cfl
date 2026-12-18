@@ -1,0 +1,281 @@
+chapter: py-28
+title: Recursion
+level: intermediate
+summary: Solve problems by breaking them into smaller versions of themselves — base cases, recursive cases, the call stack, recursion on nested data, and memoisation.
+
+=== lesson py-28-01
+title: Base case and recursive case
+type: code
+difficulty: 2
+minutes: 7
+skills: recursion, functions
+--- objective
+Write a recursive function with a correct base case.
+--- explain
+A **recursive** function calls itself on a smaller version of the problem:
+
+```python
+def countdown(n):
+    if n == 0:              # base case: stop here
+        print("Liftoff!")
+        return
+    print(n)
+    countdown(n - 1)        # recursive case: a smaller problem
+```
+
+Every recursive function needs:
+
+1. a **base case** that returns without recursing, and
+2. a **recursive case** that moves **closer** to the base case.
+
+Each call gets its own frame on the **call stack**. Without a reachable base case, calls pile up until Python raises `RecursionError` (the default limit is about 1000 frames).
+--- task
+Write `factorial(n)` recursively (`n! = n × (n−1)!`, `0! = 1`) and `digit_sum(n)` that adds the digits of a non-negative integer recursively (`digit_sum(1234)` → 10). Don't use loops.
+--- starter
+def factorial(n):
+    return n * factorial(n - 1)
+
+
+def digit_sum(n):
+    pass
+--- solution
+def factorial(n):
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)
+
+
+def digit_sum(n):
+    if n < 10:
+        return n
+    return n % 10 + digit_sum(n // 10)
+--- tests
+import ast
+
+@cf.test("factorial")
+def _():
+    cf.equal(1, cf.call("factorial", 0), "factorial(0)")
+    cf.equal(120, cf.call("factorial", 5), "factorial(5)")
+    cf.equal(3628800, cf.call("factorial", 10), "factorial(10)")
+
+@cf.test("digit_sum")
+def _():
+    cf.equal(10, cf.call("digit_sum", 1234), "digit_sum(1234)")
+    cf.equal(0, cf.call("digit_sum", 0), "digit_sum(0)")
+    cf.equal(27, cf.call("digit_sum", 999), "digit_sum(999)")
+
+@cf.test("recursive, no loops", hidden=True)
+def _():
+    cf.require(not cf.uses(ast.For, ast.While), "Solve these recursively, without loops.")
+--- hints
+- Run the starter: `RecursionError` — factorial has no base case.
+- `factorial`: return 1 when `n <= 1`.
+- `digit_sum`: the last digit is `n % 10`, the rest is `n // 10`; single digits are the base case.
+--- why
+Each call reduces the problem (`n - 1`, or one fewer digit) until it reaches a base case that returns directly; the results are then combined as the calls return.
+--- mistakes
+- A base case that's never reached (e.g. checking `n == 1` when called with 0).
+- Forgetting `return` before the recursive call, so `None` propagates.
+
+=== lesson py-28-02
+title: Recursing over nested data
+type: code
+difficulty: 3
+minutes: 9
+skills: recursion, lists, dictionaries
+--- objective
+Use recursion to process structures of unknown depth.
+--- explain
+Recursion shines when data **nests to an unknown depth** — folders inside folders, JSON inside JSON, comments with replies:
+
+```python
+def count_files(folder):
+    total = len(folder["files"])
+    for sub in folder["folders"]:
+        total += count_files(sub)     # same problem, smaller input
+    return total
+```
+
+A loop can't easily handle "any depth", but recursion naturally mirrors the structure.
+--- task
+Write `flatten(items)` that flattens arbitrarily nested lists: `flatten([1, [2, [3, 4]], 5])` → `[1, 2, 3, 4, 5]`.
+
+Write `total_size(node)` for a file tree where each node is a dict `{"name": ..., "size": int}` for files or `{"name": ..., "children": [...]}` for folders. Return the total size of all files.
+--- starter
+def flatten(items):
+    pass
+
+
+def total_size(node):
+    pass
+--- solution
+def flatten(items):
+    result = []
+    for item in items:
+        if isinstance(item, list):
+            result.extend(flatten(item))
+        else:
+            result.append(item)
+    return result
+
+
+def total_size(node):
+    if "size" in node:
+        return node["size"]
+    return sum(total_size(child) for child in node.get("children", []))
+--- tests
+TREE = {"name": "root", "children": [
+    {"name": "a.txt", "size": 10},
+    {"name": "src", "children": [{"name": "main.py", "size": 200}, {"name": "lib", "children": [{"name": "x.py", "size": 5}]}]},
+    {"name": "empty", "children": []},
+]}
+
+@cf.test("flatten")
+def _():
+    cf.equal([1, 2, 3, 4, 5], cf.call("flatten", [1, [2, [3, 4]], 5]))
+
+@cf.test("flatten edge cases", hidden=True)
+def _():
+    cf.equal([], cf.call("flatten", [[], [[]]]), "only empty lists")
+    cf.equal(["a", "b"], cf.call("flatten", [[["a"]], "b"]), "strings stay whole")
+
+@cf.test("total_size")
+def _():
+    cf.equal(215, cf.call("total_size", TREE))
+    cf.equal(7, cf.call("total_size", {"name": "f", "size": 7}), "a single file")
+--- hints
+- In `flatten`, recurse when an item is a list, otherwise append it.
+- `result.extend(flatten(item))` adds all items from the recursive result.
+- In `total_size`, a file (has `"size"`) is the base case; a folder sums its children's sizes.
+--- why
+The recursion follows the shape of the data: each nested list or folder is handled by the same function. Base cases (a plain item, a file) stop the recursion.
+--- mistakes
+- Treating strings as lists (iterating over their characters).
+- Forgetting to add the results of the recursive calls.
+
+=== lesson py-28-03
+title: Memoisation
+type: code
+difficulty: 3
+minutes: 9
+skills: recursion, dictionaries, performance
+--- objective
+Speed up recursive functions by caching results.
+--- explain
+Some recursive functions recompute the same values over and over. The naive Fibonacci function makes about 2ⁿ calls:
+
+```python
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+```
+
+**Memoisation** stores results the first time they're computed:
+
+```python
+cache = {}
+def fib(n):
+    if n in cache:
+        return cache[n]
+    result = n if n < 2 else fib(n - 1) + fib(n - 2)
+    cache[n] = result
+    return result
+```
+
+Now each `n` is computed once — linear time. Python provides this as a decorator: `@functools.lru_cache(maxsize=None)` (or `@functools.cache`).
+--- task
+Count the number of ways a robot can climb a staircase of `n` steps taking **1, 2 or 3 steps** at a time: `stair_ways(0) = 1`, `stair_ways(4) = 7`. Implement it recursively **with memoisation** so `stair_ways(60)` returns instantly.
+--- starter
+def stair_ways(n):
+    if n < 0:
+        return 0
+    if n == 0:
+        return 1
+    return stair_ways(n - 1) + stair_ways(n - 2) + stair_ways(n - 3)
+--- solution
+from functools import lru_cache
+
+
+@lru_cache(maxsize=None)
+def stair_ways(n):
+    if n < 0:
+        return 0
+    if n == 0:
+        return 1
+    return stair_ways(n - 1) + stair_ways(n - 2) + stair_ways(n - 3)
+--- tests
+@cf.test("small staircases")
+def _():
+    for n, expected in [(0, 1), (1, 1), (2, 2), (3, 4), (4, 7), (10, 274)]:
+        cf.equal(expected, cf.call("stair_ways", n), f"stair_ways({n})")
+
+@cf.test("memoised: each n computed only once")
+def _():
+    orig = cf.fn("stair_ways")
+    g = getattr(orig, "__wrapped__", orig).__globals__
+    calls = [0]
+
+    def counting(n):
+        calls[0] += 1
+        if calls[0] > 2000:
+            raise RuntimeError("too many calls")
+        return orig(n)
+
+    g["stair_ways"] = counting
+    try:
+        try:
+            counting(25)
+        except RuntimeError:
+            cf.true(False, "stair_ways(25) made over 2000 recursive calls — add memoisation so each n is computed once.")
+    finally:
+        g["stair_ways"] = orig
+    cf.equal(4680045560037375, cf.call("stair_ways", 60), "stair_ways(60)")
+--- hints
+- The recursion is already correct; it's just exponentially slow.
+- Store computed values in a dictionary, or…
+- …import `lru_cache` from `functools` and put `@lru_cache(maxsize=None)` above the function.
+--- why
+Without a cache, `stair_ways(60)` would make roughly 10¹⁶ calls. With memoisation each value from 0 to 60 is computed once, so it finishes instantly.
+--- mistakes
+- Creating the cache dictionary inside the function (it's reset on every call).
+- Changing the recurrence while adding the cache.
+
+=== lesson py-28-04
+title: Chapter exam — recursion
+type: exam
+minutes: 5
+skills: recursion
+--- predict
+What does this print?
+```python
+def f(n):
+    if n == 0:
+        return ""
+    return f(n - 1) + str(n)
+
+print(f(4))
+```
+> The calls unwind from the base case, appending 1, 2, 3, 4.
+--- question
+What does every correct recursive function need?
+[x] A base case, and recursive calls that move towards it
+[ ] A loop inside it
+[ ] A global variable to stop it
+> Otherwise it recurses until RecursionError.
+--- predict
+What does this print?
+```python
+def power(b, e):
+    if e == 0:
+        return 1
+    half = power(b, e // 2)
+    return half * half * (b if e % 2 else 1)
+
+print(power(2, 10), power(3, 5))
+```
+> Fast exponentiation: squaring halves the work at each level.
+--- question
+Why is naive recursive Fibonacci slow?
+[ ] Python can't do recursion efficiently
+[x] It recomputes the same subproblems an exponential number of times
+[ ] Integers get too large
+> Memoisation fixes this by remembering each result.

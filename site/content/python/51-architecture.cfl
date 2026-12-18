@@ -1,0 +1,187 @@
+chapter: py-51
+title: Software architecture
+level: advanced
+summary: Structure programs that grow — separation of concerns, layers, dependency inversion with abstractions, and testable designs.
+
+=== lesson py-51-01
+title: Separation of concerns
+type: code
+difficulty: 3
+minutes: 10
+skills: architecture, functions
+--- objective
+Split a tangled function into input, logic and output layers.
+--- explain
+Small scripts mix everything: reading input, business rules and printing. As programs grow, that mix becomes impossible to test or change. **Separation of concerns** splits responsibilities:
+
+- **presentation** — how data is shown or received (console, web page, API)
+- **domain / business logic** — the rules, as pure functions or classes
+- **infrastructure** — files, databases, networks
+
+The domain layer shouldn't know about `print`, `input` or files — so it can be tested in isolation and reused behind any interface.
+--- task
+`report()` reads CSV text, computes per-machine utilisation and prints a report — all in one function. Refactor into:
+
+- `parse_csv(text)` → list of `(machine, minutes_busy)` tuples (infrastructure-ish parsing)
+- `utilisation(records, shift_minutes)` → dict `machine → percent` rounded to 1 (pure domain logic; machines may appear several times)
+- `format_report(util)` → list of lines `"<machine>: <pct>%"` sorted by machine (presentation)
+
+Keep `report(text, shift_minutes)` working by composing them and returning the joined lines.
+--- starter
+def report(text, shift_minutes):
+    totals = {}
+    for line in text.strip().splitlines()[1:]:
+        machine, minutes = line.split(",")
+        totals[machine] = totals.get(machine, 0) + int(minutes)
+    lines = []
+    for m in sorted(totals):
+        lines.append(f"{m}: {round(totals[m] / shift_minutes * 100, 1)}%")
+    print("\n".join(lines))
+--- solution
+def parse_csv(text):
+    records = []
+    for line in text.strip().splitlines()[1:]:
+        machine, minutes = line.split(",")
+        records.append((machine.strip(), int(minutes)))
+    return records
+
+
+def utilisation(records, shift_minutes):
+    totals = {}
+    for machine, minutes in records:
+        totals[machine] = totals.get(machine, 0) + minutes
+    return {m: round(t / shift_minutes * 100, 1) for m, t in totals.items()}
+
+
+def format_report(util):
+    return [f"{m}: {pct}%" for m, pct in sorted(util.items())]
+
+
+def report(text, shift_minutes):
+    return "\n".join(format_report(utilisation(parse_csv(text), shift_minutes)))
+--- tests
+CSV = "machine,minutes\nlathe,120\npress,300\nlathe,60\n"
+
+@cf.test("layers work separately")
+def _():
+    recs = cf.call("parse_csv", CSV)
+    cf.equal([("lathe", 120), ("press", 300), ("lathe", 60)], recs, "parse_csv")
+    util = cf.call("utilisation", recs, 480)
+    cf.equal({"lathe": 37.5, "press": 62.5}, util, "utilisation")
+    cf.equal(["lathe: 37.5%", "press: 62.5%"], cf.call("format_report", util), "format_report")
+
+@cf.test("report composes the layers")
+def _():
+    cf.equal("lathe: 37.5%\npress: 62.5%", cf.call("report", CSV, 480))
+
+@cf.test("domain logic has no I/O", hidden=True)
+def _():
+    import ast
+    fn = [n for n in cf.tree().body if isinstance(n, ast.FunctionDef) and n.name == "utilisation"]
+    cf.require(fn, "Define utilisation().")
+    calls = {getattr(c.func, "id", "") for c in ast.walk(fn[0]) if isinstance(c, ast.Call)}
+    cf.require("print" not in calls and "open" not in calls and "input" not in calls, "utilisation() should be pure: no print/input/open.")
+--- hints
+- Move the parsing loop into `parse_csv` and return tuples instead of summing.
+- `utilisation` sums minutes per machine and converts to percentages.
+- `report` becomes a one-line composition — and returns instead of printing.
+--- why
+Each function now has one reason to change: a new file format touches only `parse_csv`, a new rule only `utilisation`, a new display only `format_report` — and each can be tested on its own.
+--- mistakes
+- Leaving `print` inside the logic, making it hard to test or reuse.
+- Formatting numbers inside `utilisation` (mixing presentation into the domain).
+
+=== lesson py-51-02
+title: Dependency inversion
+type: code
+difficulty: 4
+minutes: 11
+skills: architecture, polymorphism, testing
+--- objective
+Make high-level logic depend on abstractions, and inject concrete dependencies.
+--- explain
+**Dependency inversion**: high-level policy shouldn't depend on low-level details; both should depend on **abstractions**.
+
+Bad: an alert service that creates its own email sender inside — impossible to test without sending email.
+
+Good: the service receives any object with a `send(message)` method:
+
+```python
+class AlertService:
+    def __init__(self, notifier):        # injected dependency
+        self.notifier = notifier
+```
+
+In production you pass an `EmailNotifier`; in tests a `FakeNotifier` that just records messages. This is **dependency injection**.
+--- task
+Write `class Notifier(ABC)` with abstract `send(message)`. Write `class TemperatureMonitor(notifier, limit)` with `check(reading)` that calls `notifier.send(f"ALERT: {reading} > {limit}")` when the reading exceeds the limit, and only once per excursion (don't repeat until the reading has dropped back to the limit or below). Write `class ListNotifier(Notifier)` that stores messages in a `messages` list (for tests).
+--- starter
+class TemperatureMonitor:
+    def __init__(self, limit):
+        self.limit = limit
+
+    def check(self, reading):
+        if reading > self.limit:
+            print("ALERT")
+--- solution
+from abc import ABC, abstractmethod
+
+
+class Notifier(ABC):
+    @abstractmethod
+    def send(self, message):
+        ...
+
+
+class ListNotifier(Notifier):
+    def __init__(self):
+        self.messages = []
+
+    def send(self, message):
+        self.messages.append(message)
+
+
+class TemperatureMonitor:
+    def __init__(self, notifier, limit):
+        self.notifier = notifier
+        self.limit = limit
+        self._alerting = False
+
+    def check(self, reading):
+        if reading > self.limit:
+            if not self._alerting:
+                self.notifier.send(f"ALERT: {reading} > {self.limit}")
+                self._alerting = True
+        else:
+            self._alerting = False
+--- tests
+@cf.test("alerts once per excursion")
+def _():
+    n = cf.guard(cf.cls("ListNotifier"))
+    m = cf.guard(cf.cls("TemperatureMonitor"), n, 80)
+    for r in [70, 85, 90, 79, 81]:
+        cf.guard(m.check, r)
+    cf.equal(["ALERT: 85 > 80", "ALERT: 81 > 80"], n.messages)
+
+@cf.test("works with any Notifier")
+def _():
+    N = cf.cls("Notifier")
+    class Counter(N):
+        def __init__(self):
+            self.count = 0
+        def send(self, message):
+            self.count += 1
+    c = Counter()
+    m = cf.guard(cf.cls("TemperatureMonitor"), c, 50)
+    cf.guard(m.check, 60)
+    cf.equal(1, c.count)
+    cf.raises(TypeError, N, what="Notifier() should be abstract")
+--- hints
+- Define the abstract `Notifier` with `from abc import ABC, abstractmethod`.
+- `TemperatureMonitor` receives the notifier in `__init__` and never creates one itself.
+- Track whether you're currently in an alert state to avoid repeated messages.
+--- why
+The monitor depends only on the `Notifier` abstraction, so tests can inject a recording notifier and production code can inject email, SMS or a dashboard — without changing the monitor.
+--- mistakes
+- Instantiating a concrete notifier inside the monitor.
+- Printing instead of delegating to the notifier.

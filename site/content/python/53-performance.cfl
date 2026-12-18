@@ -1,0 +1,287 @@
+chapter: py-53
+title: Performance optimization
+level: advanced
+summary: Measure before optimizing — timing with perf_counter and timeit, choosing data structures by their costs, caching with lru_cache, and avoiding hidden quadratic work.
+
+=== lesson py-53-01
+title: Measure first
+type: code
+difficulty: 3
+minutes: 9
+skills: performance, functions
+--- objective
+Time code reliably with `time.perf_counter`, taking the best of several runs.
+--- explain
+"Premature optimization is the root of all evil" — Donald Knuth. Before changing code for speed, **measure** where the time goes.
+
+```python
+import time
+start = time.perf_counter()     # high-resolution clock for measuring intervals
+work()
+elapsed = time.perf_counter() - start
+```
+
+A single timing is noisy (other programs, caches, garbage collection). Run the code several times and report the **minimum** — the run with the least interference. The `timeit` module does this for you: `timeit.repeat(lambda: work(), number=1, repeat=5)`. For whole programs, `cProfile` shows which functions take the most time.
+--- task
+Write `benchmark(func, *args, repeats=5)` that calls `func(*args)` exactly `repeats` times, timing each call with `time.perf_counter`, and returns a dict `{"best": ..., "mean": ..., "result": ...}` where `result` is the return value of the last call.
+--- starter
+import time
+
+
+def benchmark(func, *args, repeats=5):
+    start = time.time()
+    result = func(*args)
+    return {"best": time.time() - start, "mean": 0, "result": result}
+--- solution
+import time
+
+
+def benchmark(func, *args, repeats=5):
+    times = []
+    result = None
+    for _ in range(repeats):
+        start = time.perf_counter()
+        result = func(*args)
+        times.append(time.perf_counter() - start)
+    return {"best": min(times), "mean": sum(times) / len(times), "result": result}
+--- tests
+import time
+
+@cf.test("calls the function the right number of times")
+def _():
+    calls = []
+    def work(x):
+        calls.append(x)
+        return x * 2
+    r = cf.call("benchmark", work, 21, repeats=7)
+    cf.equal(7, len(calls), "number of calls")
+    cf.equal(42, r["result"], "result")
+
+@cf.test("best and mean are sensible")
+def _():
+    delays = iter([0.06, 0.02, 0.04])
+    def work():
+        time.sleep(next(delays))
+    r = cf.call("benchmark", work, repeats=3)
+    cf.true(0.015 <= r["best"] < 0.035, f"best should be about 0.02 s, got {r['best']:.3f}")
+    cf.true(0.035 <= r["mean"] < 0.055, f"mean should be about 0.04 s, got {r['mean']:.3f}")
+--- hints
+- Loop `repeats` times and append each elapsed time to a list.
+- Use `time.perf_counter()` before and after each call.
+- `min(times)` is the best; `sum(times) / len(times)` is the mean.
+--- why
+Repeating the measurement and taking the minimum filters out interference, while the mean shows typical cost. `perf_counter` is the clock designed for measuring short intervals.
+--- mistakes
+- Timing just one run and drawing conclusions from noise.
+- Using `time.time()`, which can jump when the system clock is adjusted.
+
+=== lesson py-53-02
+title: The right data structure
+type: code
+difficulty: 3
+minutes: 9
+skills: performance, sets, big-o
+--- objective
+Replace hidden O(n²) membership tests with sets.
+--- explain
+`x in some_list` checks items one by one — O(n). Inside a loop over another list, that becomes O(n·m) and grinds to a halt with big data. A **set** (or dict) answers membership in O(1) on average using hashing:
+
+```python
+allowed = set(allowed_ids)          # build once: O(m)
+valid = [x for x in ids if x in allowed]   # each check O(1)
+```
+
+Typical costs worth memorising:
+
+| Operation | list | set / dict |
+|---|---|---|
+| `x in c` | O(n) | O(1) |
+| append / add | O(1) | O(1) |
+| insert at front | O(n) | — |
+| `deque.appendleft` | O(1) | — |
+--- task
+Write `missing_parts(required, in_stock)` returning the part numbers in `required` that aren't in `in_stock`, in the order they appear in `required`, without duplicates. It must handle 50,000 items in each list quickly — the tests count how many times your code searches the lists directly.
+--- starter
+def missing_parts(required, in_stock):
+    result = []
+    for part in required:
+        if part not in in_stock and part not in result:
+            result.append(part)
+    return result
+--- solution
+def missing_parts(required, in_stock):
+    stock = set(in_stock)
+    seen = set()
+    result = []
+    for part in required:
+        if part not in stock and part not in seen:
+            seen.add(part)
+            result.append(part)
+    return result
+--- tests
+class CountingList(list):
+    """A list that refuses to be searched item-by-item too many times."""
+    searches = 0
+    def __contains__(self, item):
+        CountingList.searches += 1
+        if CountingList.searches > 200:
+            raise AssertionError("searched a list with `in` hundreds of times")
+        return super().__contains__(item)
+
+@cf.test("finds missing parts in order")
+def _():
+    cf.equal(["R7", "C2"], cf.call("missing_parts", ["R1", "R7", "C2", "R7", "R1"], ["R1", "C9"]))
+    cf.equal([], cf.call("missing_parts", [], ["X"]))
+
+@cf.test("scales to large inventories")
+def _():
+    CountingList.searches = 0
+    required = CountingList(f"P{i}" for i in range(0, 100000, 2))
+    stock = CountingList(f"P{i}" for i in range(0, 100000, 3))
+    try:
+        result = cf.fn("missing_parts")(required, stock)
+    except AssertionError as e:
+        cf.true(False, f"Your code {e} — that's O(n²). Build a set from in_stock once, and track seen parts in a set.")
+    cf.equal(33333, len(result), "number of missing parts")
+    cf.equal("P2", result[0], "first missing part")
+--- hints
+- Convert `in_stock` to a set once, before the loop.
+- `part not in result` is also a list search — keep a separate `seen` set.
+- Append to the result list only when the part is new and missing.
+--- why
+Building the sets costs O(n) once; afterwards every membership test is O(1), so the whole function is linear instead of quadratic — the difference between milliseconds and minutes at 50,000 items.
+--- mistakes
+- Converting to a set *inside* the loop (rebuilds it every time).
+- Returning a set, which loses the required order.
+
+=== lesson py-53-03
+title: Caching with lru_cache
+type: code
+difficulty: 4
+minutes: 10
+skills: performance, recursion, decorators
+--- objective
+Eliminate repeated work with `functools.lru_cache`.
+--- explain
+When a pure function is called repeatedly with the same arguments, cache the results:
+
+```python
+from functools import lru_cache
+
+@lru_cache(maxsize=None)     # or functools.cache
+def cost(node):
+    ...
+```
+
+The arguments must be **hashable** (numbers, strings, tuples, frozensets — not lists). `cost.cache_info()` reports hits and misses; `cost.cache_clear()` empties the cache.
+
+Recursive grid problems are a classic case: the same sub-problem is reached by many paths.
+--- task
+A robot moves only **right** or **down** on a grid from `(0, 0)` to `(rows - 1, cols - 1)`, and can't enter blocked cells. Write `count_paths(rows, cols, blocked)` (blocked is a `frozenset` of `(r, c)` tuples) returning the number of distinct paths. It must handle an 18 × 18 grid instantly.
+--- starter
+def count_paths(rows, cols, blocked, r=0, c=0):
+    if r >= rows or c >= cols or (r, c) in blocked:
+        return 0
+    if (r, c) == (rows - 1, cols - 1):
+        return 1
+    return count_paths(rows, cols, blocked, r + 1, c) + count_paths(rows, cols, blocked, r, c + 1)
+--- solution
+from functools import lru_cache
+
+
+def count_paths(rows, cols, blocked):
+    @lru_cache(maxsize=None)
+    def paths(r, c):
+        if r >= rows or c >= cols or (r, c) in blocked:
+            return 0
+        if (r, c) == (rows - 1, cols - 1):
+            return 1
+        return paths(r + 1, c) + paths(r, c + 1)
+
+    return paths(0, 0)
+--- tests
+import sys
+
+def limited(func, *args, limit=200000):
+    calls = [0]
+    def tracer(frame, event, arg):
+        if event == "call" and frame.f_code.co_filename.endswith("main.py"):
+            calls[0] += 1
+            if calls[0] > limit:
+                raise RuntimeError("too many calls")
+        return None
+    sys.settrace(tracer)
+    try:
+        return func(*args)
+    except RuntimeError as e:
+        if str(e) == "too many calls":
+            cf.true(False, f"Your function made more than {limit:,} calls — the same sub-problems are being recomputed. Cache them with lru_cache.")
+        raise
+    finally:
+        sys.settrace(None)
+
+@cf.test("small grids")
+def _():
+    f = cf.fn("count_paths")
+    cf.equal(6, f(3, 3, frozenset()), "3×3 grid")
+    cf.equal(2, f(3, 3, frozenset({(1, 1)})), "3×3 with the centre blocked")
+    cf.equal(0, f(2, 2, frozenset({(0, 1), (1, 0)})), "fully blocked")
+
+@cf.test("large grid is fast")
+def _():
+    f = cf.fn("count_paths")
+    cf.equal(2333606220, limited(f, 18, 18, frozenset()), "18×18 grid")
+    cf.equal(1, limited(f, 1, 40, frozenset()), "1×40 corridor")
+--- hints
+- Define an inner function `paths(r, c)` decorated with `@lru_cache(maxsize=None)`.
+- The inner function can read `rows`, `cols` and `blocked` from the enclosing scope.
+- Return `paths(0, 0)`.
+- (Caching the outer function also works because a frozenset is hashable.)
+--- why
+There are only rows × cols distinct `(r, c)` sub-problems; with caching each is computed once (324 calls for 18 × 18) instead of billions of times by the naive recursion.
+--- mistakes
+- Passing a list or set as an argument to a cached function — unhashable, so it raises `TypeError`.
+- Caching a function whose result depends on mutable global state.
+
+=== lesson py-53-04
+title: Optimization principles
+type: quiz
+minutes: 6
+skills: performance
+--- explain
+A practical optimization checklist:
+
+1. **Make it work, make it right, then make it fast** — with tests in place first.
+2. **Measure** with a profiler; optimize the hot spot, not a guess.
+3. **Algorithm first**: O(n log n) beats a micro-optimized O(n²).
+4. **Use built-ins** (`sum`, `sorted`, `set`, `str.join`) — they run in optimized C.
+5. **Avoid repeated work**: hoist invariant code out of loops, cache pure results.
+6. **Stream large data** with generators instead of building huge lists.
+7. Stop when it's **fast enough** — readability has value too.
+--- question
+A report takes 30 seconds. What should you do first?
+[x] Profile it to find where the time actually goes
+[ ] Rewrite everything in a faster language
+[ ] Replace all for loops with while loops
+> Measure before you optimize.
+--- question
+Which is the fastest way to build a long string from many pieces?
+[x] `"".join(pieces)`
+[ ] `s += piece` in a loop, always
+[ ] Converting each piece to a list first
+> `join` computes the final size once and copies each piece once.
+--- predict
+What does this print?
+```python
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def square(n):
+    return n * n
+
+for n in [2, 3, 2, 2, 3, 4]:
+    square(n)
+info = square.cache_info()
+print(info.hits, info.misses)
+```
+> 2, 3 and 4 are computed once each (3 misses); the repeated 2, 2 and 3 are hits.

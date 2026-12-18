@@ -1,0 +1,237 @@
+chapter: cs-09
+title: Boolean logic
+level: beginner
+summary: Compare values, combine conditions with &&, || and !, understand short-circuiting, and model digital logic.
+
+=== lesson cs-09-01
+title: Comparison operators
+type: code
+difficulty: 1
+minutes: 5
+skills: booleans
+--- objective
+Produce `bool` values with comparison operators.
+--- explain
+Comparisons produce a `bool` (`true` or `false`):
+
+| Operator | Meaning |
+|---|---|
+| `==` / `!=` | equal / not equal |
+| `<` `>` `<=` `>=` | ordering |
+
+```csharp
+int temperature = 31;
+bool hot = temperature > 30;   // true
+```
+
+`=` assigns; `==` compares. Using `=` where a comparison belongs is usually a compile error in C# (for example `CS0029: Cannot implicitly convert type int to bool`), which helps catch the bug early.
+
+From this chapter on, many starters read a value **typed by the user** with `int.Parse(Console.ReadLine())`. You'll learn exactly how that works in the User Input chapter — for now, it lets the tests try your program with different values. When you press Run, type a number in the console.
+--- task
+Read `temperature` (already done in the starter) and print three flags:
+
+- `tooHot` — above 90
+- `freezing` — 0 or below
+- `nominal` — exactly 50
+
+For input `95`:
+
+```
+tooHot: True
+freezing: False
+nominal: False
+```
+--- starter
+int temperature = int.Parse(Console.ReadLine());
+--- solution
+int temperature = int.Parse(Console.ReadLine());
+bool tooHot = temperature > 90;
+bool freezing = temperature <= 0;
+bool nominal = temperature == 50;
+Console.WriteLine($"tooHot: {tooHot}");
+Console.WriteLine($"freezing: {freezing}");
+Console.WriteLine($"nominal: {nominal}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Expected(bool a, bool b, bool c) => $"tooHot: {a}\nfreezing: {b}\nnominal: {c}";
+
+    [Test("95 → too hot")]
+    public static void Hot() => CF.Output(Expected(true, false, false), CF.Run("95"));
+
+    [Test("50 → nominal")]
+    public static void Nominal() => CF.Output(Expected(false, false, true), CF.Run("50"));
+
+    [Test("boundaries 0 and 90", Hidden = true)]
+    public static void Boundaries()
+    {
+        CF.Output(Expected(false, true, false), CF.Run("0"), "With temperature 0");
+        CF.Output(Expected(false, false, false), CF.Run("90"), "With temperature 90");
+    }
+}
+--- hints
+- Each flag is one comparison: `bool tooHot = temperature > 90;`.
+- "0 or below" is `<= 0`; "exactly 50" is `== 50`.
+- Print each with interpolation; bools print as `True`/`False`.
+--- why
+Comparisons evaluate to `bool` values that can be stored and printed. Because they use the input variable, they're correct for every temperature the tests try.
+--- mistakes
+- Using `>= 90` for "above 90".
+- Typing `nominal = temperature = 50` — assignment, not comparison.
+
+=== lesson cs-09-02
+title: &&, || and !
+type: code
+difficulty: 2
+minutes: 6
+skills: booleans
+--- objective
+Combine conditions with the logical operators.
+--- explain
+| Operator | True when |
+|---|---|
+| `a && b` | both are true |
+| `a \|\| b` | at least one is true |
+| `!a` | `a` is false |
+
+`&&` and `||` **short-circuit**: in `a && b`, if `a` is false, `b` isn't evaluated at all. That lets you guard risky checks: `count > 0 && total / count > 10` never divides by zero.
+
+(There are also `&` and `|`, which always evaluate both sides — and `^` for exclusive-or on bools.)
+--- task
+A drone may fly only if the battery (first input line) is **at least 30**, the wind speed (second line) is **below 40**, and it is **not** raining (third line, `true` or `false`, read with `bool.Parse`). Print `Can fly: True` or `Can fly: False`.
+--- starter
+int battery = int.Parse(Console.ReadLine());
+int wind = int.Parse(Console.ReadLine());
+bool raining = bool.Parse(Console.ReadLine());
+--- solution
+int battery = int.Parse(Console.ReadLine());
+int wind = int.Parse(Console.ReadLine());
+bool raining = bool.Parse(Console.ReadLine());
+bool canFly = battery >= 30 && wind < 40 && !raining;
+Console.WriteLine($"Can fly: {canFly}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Run(int b, int w, bool r) => CF.Run($"{b}\n{w}\n{r}");
+
+    [Test("good conditions")]
+    public static void Good() => CF.Output("Can fly: True", Run(75, 12, false));
+
+    [Test("rain grounds the drone")]
+    public static void Rain() => CF.Output("Can fly: False", Run(90, 5, true));
+
+    [Test("boundaries", Hidden = true)]
+    public static void Boundaries()
+    {
+        CF.Output("Can fly: True", Run(30, 39, false), "battery 30, wind 39");
+        CF.Output("Can fly: False", Run(29, 10, false), "battery 29");
+        CF.Output("Can fly: False", Run(80, 40, false), "wind 40");
+    }
+}
+--- hints
+- All three conditions must hold, so join them with `&&`.
+- `!raining` is true when it is not raining.
+- `bool canFly = battery >= 30 && wind < 40 && !raining;`
+--- why
+`&&` requires every part to be true. `!` inverts the rain flag so dry weather passes.
+--- mistakes
+- Using `||`, which lets the drone fly if any single condition is fine.
+- Writing `raining == "false"` — compare bools directly or use `!`.
+
+=== lesson cs-09-03
+title: Logic gates
+type: challenge
+difficulty: 2
+minutes: 8
+skills: booleans, electronics
+--- objective
+Implement digital logic gates as boolean expressions.
+--- explain
+Digital circuits are built from **logic gates**:
+
+| Gate | Output true when | C# |
+|---|---|---|
+| AND | both inputs true | `a && b` |
+| OR | at least one true | `a \|\| b` |
+| NAND | not both true | `!(a && b)` |
+| XOR | exactly one true | `a ^ b` (or `a != b`) |
+| NOR | neither true | `!(a \|\| b)` |
+--- task
+Read two bools `a` and `b` (one per input line) and print:
+
+```
+AND=False OR=True NAND=True XOR=True NOR=False
+```
+
+(shown for `a = true`, `b = false`).
+--- starter
+bool a = bool.Parse(Console.ReadLine());
+bool b = bool.Parse(Console.ReadLine());
+--- solution
+bool a = bool.Parse(Console.ReadLine());
+bool b = bool.Parse(Console.ReadLine());
+Console.WriteLine($"AND={a && b} OR={a || b} NAND={!(a && b)} XOR={a ^ b} NOR={!(a || b)}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Expected(bool a, bool b) => $"AND={a && b} OR={a || b} NAND={!(a && b)} XOR={a ^ b} NOR={!(a || b)}";
+
+    [Test("a = true, b = false")]
+    public static void One() => CF.Output(Expected(true, false), CF.Run("true\nfalse"));
+
+    [Test("full truth table", Hidden = true)]
+    public static void All()
+    {
+        foreach (var a in new[] { false, true })
+            foreach (var b in new[] { false, true })
+                CF.Output(Expected(a, b), CF.Run($"{a}\n{b}"), $"a={a}, b={b}");
+    }
+}
+--- hints
+- Inside an interpolation hole you can write any expression: `{a && b}`.
+- NAND and NOR are the negations of AND and OR — use brackets: `!(a && b)`.
+- XOR on bools is `a ^ b`.
+--- why
+Each gate is one boolean expression. The hidden test checks all four input combinations — the gate's full truth table.
+--- mistakes
+- `!a && b` for NAND — without brackets `!` applies only to `a`.
+- Using `||` for XOR, which is also true when both inputs are true.
+
+=== lesson cs-09-04
+title: Chapter exam — boolean logic
+type: exam
+minutes: 5
+skills: booleans
+--- predict
+What does this print?
+```csharp
+int x = 7;
+Console.WriteLine($"{x > 5 && x < 10} {x < 5 || x == 7} {!(x == 7)}");
+```
+> 7 is between 5 and 10; x == 7 makes the || true; negating true gives false.
+--- question
+What does short-circuit evaluation mean for `a && b`?
+[x] If `a` is false, `b` is not evaluated
+[ ] Both sides are always evaluated
+[ ] `b` is evaluated first
+> The result is already known to be false, so C# skips `b`.
+--- predict
+What does this print?
+```csharp
+int count = 0;
+bool ok = count != 0 && 10 / count > 1;
+Console.WriteLine(ok);
+```
+> Because count != 0 is false, the division is never evaluated — no DivideByZeroException.
+--- question
+Which expression is true when `n` is outside the range 1–10 inclusive?
+[ ] `n < 1 && n > 10`
+[x] `n < 1 || n > 10`
+[ ] `!(n < 1)`
+> A number outside the range is below 1 or above 10 — never both.

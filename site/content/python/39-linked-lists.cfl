@@ -1,0 +1,325 @@
+chapter: py-39
+title: Linked lists
+level: advanced
+summary: Build singly linked lists from nodes, traverse, insert and delete, reverse in place, and detect cycles.
+
+=== lesson py-39-01
+title: Nodes and traversal
+type: code
+difficulty: 3
+minutes: 9
+skills: linked-lists, classes
+--- objective
+Build a singly linked list and walk it.
+--- explain
+A **linked list** stores items in **nodes**; each node holds a value and a reference to the next node:
+
+```python
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+head = Node(1, Node(2, Node(3)))   # 1 -> 2 -> 3 -> None
+node = head
+while node is not None:
+    print(node.value)
+    node = node.next
+```
+
+Compared with Python lists: inserting at the front is O(1) (no shifting), but reaching the k-th item is O(k) because you must follow the links. Linked structures underlie queues, LRU caches, and the trees and graphs in later chapters.
+--- task
+Write `class LinkedList` with `head` (initially `None`) and methods:
+
+- `push_front(value)` — O(1) insert at the front
+- `append(value)` — insert at the end
+- `to_list()` — values as a Python list
+- `__len__` — number of nodes
+- `find(value)` — index of the first match or `-1`
+
+Use the provided `Node` class.
+--- starter
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+--- solution
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+class LinkedList:
+    def __init__(self):
+        self.head = None
+
+    def push_front(self, value):
+        self.head = Node(value, self.head)
+
+    def append(self, value):
+        new = Node(value)
+        if self.head is None:
+            self.head = new
+            return
+        node = self.head
+        while node.next is not None:
+            node = node.next
+        node.next = new
+
+    def to_list(self):
+        out = []
+        node = self.head
+        while node is not None:
+            out.append(node.value)
+            node = node.next
+        return out
+
+    def __len__(self):
+        return len(self.to_list())
+
+    def find(self, value):
+        index = 0
+        node = self.head
+        while node is not None:
+            if node.value == value:
+                return index
+            node = node.next
+            index += 1
+        return -1
+--- tests
+@cf.test("push_front and append")
+def _():
+    ll = cf.guard(cf.cls("LinkedList"))
+    cf.guard(ll.append, 2)
+    cf.guard(ll.append, 3)
+    cf.guard(ll.push_front, 1)
+    cf.equal([1, 2, 3], cf.guard(ll.to_list))
+    cf.equal(3, len(ll), "len")
+
+@cf.test("find")
+def _():
+    ll = cf.guard(cf.cls("LinkedList"))
+    for v in "abc":
+        cf.guard(ll.append, v)
+    cf.equal(1, cf.guard(ll.find, "b"), "find('b')")
+    cf.equal(-1, cf.guard(ll.find, "z"), "find('z')")
+
+@cf.test("empty list", hidden=True)
+def _():
+    ll = cf.guard(cf.cls("LinkedList"))
+    cf.equal([], cf.guard(ll.to_list))
+    cf.equal(0, len(ll))
+--- hints
+- `push_front`: the new node's `next` is the old head.
+- `append`: walk to the last node (whose `next` is `None`) and link the new node there; handle an empty list first.
+- Traversal pattern: `node = self.head` then `while node is not None: ...; node = node.next`.
+--- why
+Every operation follows the `next` references. Inserting at the front only changes `head`, which is why it's O(1); appending needs a walk to the end (O(n)) unless you also keep a `tail` reference.
+--- mistakes
+- Losing the rest of the list by overwriting `head` before linking.
+- `while node.next:` on an empty list → `AttributeError: 'NoneType' object has no attribute 'next'`.
+
+=== lesson py-39-02
+title: Deleting and reversing
+type: code
+difficulty: 4
+minutes: 11
+skills: linked-lists, algorithms
+--- objective
+Remove nodes and reverse a list in place by re-pointing references.
+--- explain
+Deleting a node means making the **previous** node skip over it:
+
+```python
+prev.next = node.next
+```
+
+Deleting the head is a special case (`self.head = self.head.next`).
+
+Reversing in place walks the list once with three references — `prev`, `current`, `nxt` — flipping each `next` to point backwards. It's O(n) time and O(1) extra memory, and a classic interview problem.
+--- task
+Add to `LinkedList`:
+
+- `remove(value)` — removes the first node with that value; returns `True` if removed
+- `reverse()` — reverses the list **in place** (don't build a new list of values)
+--- starter
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+class LinkedList:
+    def __init__(self, values=()):
+        self.head = None
+        for v in reversed(list(values)):
+            self.head = Node(v, self.head)
+
+    def to_list(self):
+        out, node = [], self.head
+        while node:
+            out.append(node.value)
+            node = node.next
+        return out
+
+    def remove(self, value):
+        return False
+
+    def reverse(self):
+        values = self.to_list()[::-1]
+        self.__init__(values)
+--- solution
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+class LinkedList:
+    def __init__(self, values=()):
+        self.head = None
+        for v in reversed(list(values)):
+            self.head = Node(v, self.head)
+
+    def to_list(self):
+        out, node = [], self.head
+        while node:
+            out.append(node.value)
+            node = node.next
+        return out
+
+    def remove(self, value):
+        prev, node = None, self.head
+        while node is not None:
+            if node.value == value:
+                if prev is None:
+                    self.head = node.next
+                else:
+                    prev.next = node.next
+                return True
+            prev, node = node, node.next
+        return False
+
+    def reverse(self):
+        prev, current = None, self.head
+        while current is not None:
+            nxt = current.next
+            current.next = prev
+            prev, current = current, nxt
+        self.head = prev
+--- tests
+@cf.test("remove")
+def _():
+    L = cf.cls("LinkedList")
+    ll = cf.guard(L, [1, 2, 3, 2])
+    cf.equal(True, cf.guard(ll.remove, 2), "remove(2)")
+    cf.equal([1, 3, 2], cf.guard(ll.to_list))
+    cf.equal(True, cf.guard(ll.remove, 1), "remove head")
+    cf.equal(False, cf.guard(ll.remove, 9), "remove missing")
+    cf.equal([3, 2], cf.guard(ll.to_list))
+
+@cf.test("reverse in place")
+def _():
+    ll = cf.guard(cf.cls("LinkedList"), [1, 2, 3, 4])
+    old_nodes = []
+    n = ll.head
+    while n:
+        old_nodes.append(n)
+        n = n.next
+    cf.guard(ll.reverse)
+    cf.equal([4, 3, 2, 1], cf.guard(ll.to_list))
+    cf.true(ll.head is old_nodes[-1], "reverse() should re-link the existing nodes, not create new ones.")
+
+@cf.test("edge cases", hidden=True)
+def _():
+    L = cf.cls("LinkedList")
+    e = cf.guard(L, [])
+    cf.guard(e.reverse)
+    cf.equal([], cf.guard(e.to_list), "reverse empty")
+    one = cf.guard(L, [7])
+    cf.guard(one.reverse)
+    cf.equal([7], cf.guard(one.to_list), "reverse single")
+--- hints
+- For `remove`, walk with both `prev` and `node`; when found, link `prev.next = node.next` (or move `head` if `prev` is None).
+- For `reverse`, save `nxt = current.next` before changing `current.next`.
+- After the loop, `prev` is the new head.
+--- why
+Both operations only rewrite references, never values. Reversal visits each node once and flips its pointer, so it's O(n) time with no extra list.
+--- mistakes
+- Forgetting the head case in `remove`.
+- Overwriting `current.next` before saving it — the rest of the list is lost.
+
+=== lesson py-39-03
+title: Detecting cycles
+type: code
+difficulty: 4
+minutes: 9
+skills: linked-lists, algorithms
+--- objective
+Detect a loop in a linked structure with Floyd's tortoise-and-hare algorithm.
+--- explain
+A bug or corrupted data can make a node point back to an earlier node, creating a **cycle** — traversal never ends. Floyd's algorithm uses two pointers: `slow` moves one step, `fast` moves two. If there's a cycle, `fast` eventually laps `slow` and they meet; if not, `fast` reaches `None`. O(n) time, O(1) memory.
+--- task
+Write `has_cycle(head)` returning `True` if the list starting at `head` contains a cycle. Don't use a set of visited nodes.
+--- starter
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+def has_cycle(head):
+    return False
+--- solution
+class Node:
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+def has_cycle(head):
+    slow = fast = head
+    while fast is not None and fast.next is not None:
+        slow = slow.next
+        fast = fast.next.next
+        if slow is fast:
+            return True
+    return False
+--- tests
+def build(n, loop_to=None):
+    N = cf.cls("Node")
+    nodes = [N(i) for i in range(n)]
+    for a, b in zip(nodes, nodes[1:]):
+        a.next = b
+    if loop_to is not None and nodes:
+        nodes[-1].next = nodes[loop_to]
+    return nodes[0] if nodes else None
+
+@cf.test("detects cycles")
+def _():
+    cf.equal(True, cf.call("has_cycle", build(6, 2)), "cycle back to node 2")
+    cf.equal(True, cf.call("has_cycle", build(1, 0)), "node pointing to itself")
+
+@cf.test("no cycle")
+def _():
+    cf.equal(False, cf.call("has_cycle", build(6)), "straight list")
+    cf.equal(False, cf.call("has_cycle", None), "empty list")
+
+@cf.test("no visited set", hidden=True)
+def _():
+    cf.require(not cf.calls("set") and "{" not in cf.code(), "Use two pointers instead of remembering visited nodes.")
+--- hints
+- Start `slow` and `fast` at `head`.
+- Loop while `fast` and `fast.next` exist: advance slow by one, fast by two.
+- If they're ever the same node (`is`), there's a cycle.
+--- why
+In a cycle the fast pointer gains one step per iteration on the slow one, so it must catch up; without a cycle it falls off the end.
+--- mistakes
+- Comparing values (`==`) instead of node identity (`is`).
+- Not checking `fast.next` before taking two steps.

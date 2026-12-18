@@ -1,0 +1,355 @@
+chapter: cs-08
+title: Strings and interpolation
+level: beginner
+summary: Work with text — concatenation and interpolation, indexing and Substring, common string methods, Split and Join, and building strings efficiently.
+
+=== lesson cs-08-01
+title: Concatenation vs interpolation
+type: code
+difficulty: 1
+minutes: 5
+skills: strings
+--- objective
+Combine strings with `+` and with interpolation.
+--- explain
+`+` joins strings. Unlike some languages, C# lets you `+` a string and a number — the number is converted automatically:
+
+```csharp
+string name = "Vega";
+int level = 7;
+string badge = "Pilot " + name + " (level " + level + ")";
+```
+
+**Interpolation** is usually clearer:
+
+```csharp
+string badge = $"Pilot {name} (level {level})";
+```
+
+Interpolation also accepts expressions and formats: `$"{price * qty:F2}"`.
+--- task
+Build `badge` with **concatenation** (`+`) and `badge2` with **interpolation** so that both contain `Pilot Vega (level 7)`. Print both, then print whether they are equal (`==`):
+
+```
+Pilot Vega (level 7)
+Pilot Vega (level 7)
+True
+```
+--- starter
+string name = "Vega";
+int level = 7;
+--- solution
+string name = "Vega";
+int level = 7;
+string badge = "Pilot " + name + " (level " + level + ")";
+string badge2 = $"Pilot {name} (level {level})";
+Console.WriteLine(badge);
+Console.WriteLine(badge2);
+Console.WriteLine(badge == badge2);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints both badges and True")]
+    public static void Output() => CF.Output("Pilot Vega (level 7)\nPilot Vega (level 7)\nTrue", CF.Run());
+
+    [Test("uses both techniques")]
+    public static void Techniques()
+    {
+        CF.True(CF.Source.Contains("$\""), "Build badge2 with an interpolated string.");
+        CF.SourceMatches(@"\+\s*name\s*\+", "Build badge with + concatenation.");
+    }
+}
+--- hints
+- `"Pilot " + name + " (level " + level + ")"` — mind the spaces inside the quotes.
+- `$"Pilot {name} (level {level})"` for the interpolated version.
+- `badge == badge2` compares the text and prints `True`.
+--- why
+Both techniques produce identical text. In C#, `==` on strings compares their contents (not their identity), so the result is `True`.
+--- mistakes
+- Missing spaces when concatenating (`PilotVega`).
+- Forgetting the `$` prefix.
+
+=== lesson cs-08-02
+title: Indexing and Substring
+type: code
+difficulty: 2
+minutes: 6
+skills: strings, indexing
+--- objective
+Extract characters and parts of strings by position.
+--- explain
+Strings are indexed from 0; `s[i]` returns a `char`. `s.Length` is the number of characters.
+
+`Substring(start, length)` returns a part of the string:
+
+```csharp
+string line = "2026-12-18 14:05";
+line.Substring(0, 10);   // "2026-12-18"
+line.Substring(11);      // "14:05"  (to the end)
+```
+
+Modern C# also has **ranges**: `line[..10]`, `line[11..]`, and `line[^1]` for the last character (`^` counts from the end).
+
+An index out of range throws `ArgumentOutOfRangeException` (or `IndexOutOfRangeException`).
+--- task
+From `string line = "2026-12-18 14:05 TEMP=21.5C";` extract the date, time and reading and print them separated by ` | `:
+
+```
+2026-12-18 | 14:05 | 21.5
+```
+
+Use `Substring` for at least one part and a range (`..`) for at least one part.
+--- starter
+string line = "2026-12-18 14:05 TEMP=21.5C";
+--- solution
+string line = "2026-12-18 14:05 TEMP=21.5C";
+string date = line.Substring(0, 10);
+string time = line.Substring(11, 5);
+string reading = line[22..^1];
+Console.WriteLine($"{date} | {time} | {reading}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the fields")]
+    public static void Output() => CF.Output("2026-12-18 | 14:05 | 21.5", CF.Run());
+
+    [Test("uses Substring and a range")]
+    public static void Techniques()
+    {
+        CF.SourceContains("Substring", "Use Substring for at least one field.");
+        CF.SourceContains("..", "Use a range like line[22..^1] for at least one field.");
+    }
+}
+--- hints
+- The date is the first 10 characters: `line.Substring(0, 10)`.
+- The time starts at index 11 and is 5 characters long.
+- `line[22..^1]` takes from index 22 up to (not including) the last character.
+--- why
+`Substring(start, length)` and ranges `[start..end]` both slice text by position; `^1` means "one from the end", which conveniently drops the trailing `C`.
+--- mistakes
+- Confusing `Substring(start, length)` with an end index.
+- Off-by-one positions — count from 0.
+
+=== lesson cs-08-03
+title: String methods
+type: code
+difficulty: 2
+minutes: 6
+skills: strings, methods
+--- objective
+Clean and transform text with built-in string methods.
+--- explain
+Useful methods (each returns a **new** string — strings are immutable):
+
+| Method | Result |
+|---|---|
+| `Trim()` | removes whitespace at both ends |
+| `ToUpper()` / `ToLower()` | changes case |
+| `Replace(a, b)` | replaces all occurrences |
+| `Contains(s)`, `StartsWith(s)`, `EndsWith(s)` | `bool` tests |
+| `IndexOf(s)` | position of `s`, or `-1` |
+| `PadLeft(n)` / `PadRight(n)` | pad to width |
+
+Chain them: `raw.Trim().ToUpper()`.
+--- task
+Clean up `string raw = "   mars rover   opportunity  ";` so that `clean` is `MARS ROVER OPPORTUNITY` (trim, collapse the three-space gap into one, upper-case). Print it, then print whether it starts with `MARS` and the index of `ROVER`:
+
+```
+MARS ROVER OPPORTUNITY
+True 5
+```
+--- starter
+string raw = "   mars rover   opportunity  ";
+--- solution
+string raw = "   mars rover   opportunity  ";
+string clean = raw.Trim().Replace("   ", " ").ToUpper();
+Console.WriteLine(clean);
+Console.WriteLine($"{clean.StartsWith("MARS")} {clean.IndexOf("ROVER")}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the cleaned text and checks")]
+    public static void Output() => CF.Output("MARS ROVER OPPORTUNITY\nTrue 5", CF.Run());
+
+    [Test("uses Trim and ToUpper")]
+    public static void Methods()
+    {
+        CF.SourceContains("Trim", "Use Trim() to remove the outer spaces.");
+        CF.SourceContains("ToUpper", "Use ToUpper().");
+    }
+}
+--- hints
+- Chain the methods: `raw.Trim().Replace("   ", " ").ToUpper()`.
+- `StartsWith("MARS")` returns a bool.
+- `IndexOf("ROVER")` returns the position of the first match.
+--- why
+Each method returns a new string, so chaining applies them in order. `IndexOf` counts from 0, so `ROVER` (after `MARS `) starts at index 5.
+--- mistakes
+- Calling `raw.Trim();` without using the result — `raw` doesn't change.
+- Replacing a single space, which removes all spaces between words.
+
+=== lesson cs-08-04
+title: Split and Join
+type: code
+difficulty: 2
+minutes: 6
+skills: strings, arrays
+--- objective
+Break text apart with `Split` and combine parts with `string.Join`.
+--- explain
+`Split` breaks a string into an **array** of strings:
+
+```csharp
+string[] parts = "red,green,blue".Split(',');   // ["red", "green", "blue"]
+```
+
+`string.Join(separator, parts)` does the opposite:
+
+```csharp
+string.Join(" > ", parts);   // "red > green > blue"
+```
+
+(Arrays get their own chapter later. For now, think of `string[]` as "several strings in order".)
+--- task
+Convert `string fields = "temp;humidity;pressure";` into the header `TEMP -> HUMIDITY -> PRESSURE` using `Split`, `string.Join` and `ToUpper`, and print it.
+--- starter
+string fields = "temp;humidity;pressure";
+--- solution
+string fields = "temp;humidity;pressure";
+string[] parts = fields.ToUpper().Split(';');
+string header = string.Join(" -> ", parts);
+Console.WriteLine(header);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the header")]
+    public static void Output() => CF.Output("TEMP -> HUMIDITY -> PRESSURE", CF.Run());
+
+    [Test("uses Split and Join")]
+    public static void SplitJoin()
+    {
+        CF.SourceContains("Split", "Use Split(';').");
+        CF.SourceContains("Join", "Use string.Join(\" -> \", parts).");
+    }
+}
+--- hints
+- `fields.Split(';')` gives an array of three strings.
+- `string.Join(" -> ", parts)` joins them with arrows.
+- Upper-case the text before or after splitting.
+--- why
+`Split` and `Join` convert between a delimited string and its parts, which lets you change the delimiter (and transform the parts) cleanly.
+--- mistakes
+- Writing `parts.Join(...)` — `Join` is a static method on `string`.
+- Splitting on `","` when the data uses `;`.
+
+=== lesson cs-08-05
+title: Building strings efficiently
+type: code
+difficulty: 3
+minutes: 7
+skills: strings, loops
+--- objective
+Use `StringBuilder` when building text in many steps.
+--- explain
+Strings are **immutable**: every `+` creates a brand-new string and copies the old text. In a loop that runs thousands of times, that's wasteful.
+
+`StringBuilder` (in `System.Text`) keeps a growable buffer:
+
+```csharp
+using System.Text;
+
+var sb = new StringBuilder();
+for (int i = 1; i <= 3; i++)
+{
+    sb.Append(i).Append(' ');
+}
+Console.WriteLine(sb.ToString().Trim());   // "1 2 3"
+```
+
+(Loops are covered properly in a later chapter — here you only need to fill in the loop body.)
+--- task
+Using a `StringBuilder` inside the provided loop, build a row of 10 cells where every **third** cell (positions 3, 6, 9) is `#` and the others are `.`, and print it:
+
+```
+..#..#..#.
+```
+--- starter
+using System.Text;
+
+var sb = new StringBuilder();
+for (int i = 1; i <= 10; i++)
+{
+    // append '#' or '.' here
+}
+Console.WriteLine(sb.ToString());
+--- solution
+using System.Text;
+
+var sb = new StringBuilder();
+for (int i = 1; i <= 10; i++)
+{
+    sb.Append(i % 3 == 0 ? '#' : '.');
+}
+Console.WriteLine(sb.ToString());
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the pattern")]
+    public static void Output() => CF.Output("..#..#..#.", CF.Run());
+
+    [Test("uses StringBuilder.Append")]
+    public static void Uses() => CF.SourceContains(".Append(", "Append each character to the StringBuilder.");
+}
+--- hints
+- Every third position means `i % 3 == 0`.
+- The conditional operator picks a value: `condition ? '#' : '.'`.
+- `sb.Append(...)` adds one character per loop iteration.
+--- why
+The loop appends one character per position into the builder's buffer, and `ToString()` produces the final string once — no repeated copying.
+--- mistakes
+- Using `i % 3 == 1`, which shifts the pattern.
+- Calling `ToString()` inside the loop.
+
+=== lesson cs-08-06
+title: Chapter exam — strings
+type: exam
+minutes: 5
+skills: strings
+--- predict
+What does this print?
+```csharp
+string s = "telescope";
+Console.WriteLine($"{s[0]} {s[^1]} {s.Substring(2, 3)} {s.Length}");
+```
+> Index 0 is t, ^1 is the last char e, Substring(2, 3) is "les", 9 characters.
+--- predict
+What does this print?
+```csharp
+string s = "  Data  ";
+s.Trim();
+Console.WriteLine("[" + s + "]");
+```
+> Trim returns a new string that wasn't stored; s still has its spaces.
+--- question
+Why prefer `StringBuilder` when appending in a large loop?
+[x] Strings are immutable, so each `+` copies the whole string; StringBuilder appends into a buffer
+[ ] StringBuilder strings can hold more characters
+[ ] `+` doesn't work inside loops
+> Repeated concatenation is O(n²) work for n appends; StringBuilder avoids the copying.
+--- predict
+What does this print?
+```csharp
+Console.WriteLine(string.Join("-", "a b c".Split(' ')));
+Console.WriteLine("banana".IndexOf("na") + " " + "banana".Replace("a", ""));
+```
+> Split then Join swaps spaces for hyphens. "na" first appears at index 2; removing every "a" leaves "bnn".

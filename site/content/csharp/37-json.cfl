@@ -1,0 +1,187 @@
+chapter: cs-37
+title: JSON serialization
+level: intermediate
+summary: Convert objects to and from JSON with System.Text.Json — serializer options, naming policies, records, collections, and handling invalid input.
+
+=== lesson cs-37-01
+title: Serialize and deserialize
+type: code
+difficulty: 2
+minutes: 8
+skills: json, records
+--- objective
+Turn objects into JSON and back with `JsonSerializer`.
+--- explain
+`System.Text.Json` is .NET's built-in JSON library:
+
+```csharp
+using System.Text.Json;
+
+record Robot(string Name, int Battery, string[] Sensors);
+
+var r = new Robot("R1", 87, new[] { "temp", "gps" });
+string json = JsonSerializer.Serialize(r);
+// {"Name":"R1","Battery":87,"Sensors":["temp","gps"]}
+
+Robot? back = JsonSerializer.Deserialize<Robot>(json);
+```
+
+Options customise the output:
+
+```csharp
+var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+```
+
+Invalid JSON throws `JsonException`.
+--- task
+Using the provided `Robot` record, write:
+
+- `static string ToJson(Robot r)` — camelCase property names, not indented
+- `static Robot? FromJson(string json)` — reads camelCase JSON; returns `null` (instead of throwing) for invalid JSON
+--- starter
+using System.Text.Json;
+
+static string ToJson(Robot r) => "";
+
+static Robot? FromJson(string json) => null;
+
+record Robot(string Name, int Battery, string[] Sensors);
+--- solution
+using System.Text.Json;
+
+static string ToJson(Robot r) => JsonSerializer.Serialize(r, Options());
+
+static Robot? FromJson(string json)
+{
+    try
+    {
+        return JsonSerializer.Deserialize<Robot>(json, Options());
+    }
+    catch (JsonException)
+    {
+        return null;
+    }
+}
+
+static JsonSerializerOptions Options() => new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+record Robot(string Name, int Battery, string[] Sensors);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("serializes with camelCase")]
+    public static void Serialize()
+    {
+        var r = CF.New("Robot", "R1", 87, new[] { "temp", "gps" });
+        CF.Equal("{\"name\":\"R1\",\"battery\":87,\"sensors\":[\"temp\",\"gps\"]}", CF.Call("ToJson", r), "ToJson(...)");
+    }
+
+    [Test("round trip")]
+    public static void RoundTrip()
+    {
+        var r = CF.Call("FromJson", "{\"name\":\"R9\",\"battery\":12,\"sensors\":[\"lidar\"]}");
+        CF.Equal("R9", CF.Get(r!, "Name"), "Name");
+        CF.Equal(12, CF.Get(r!, "Battery"), "Battery");
+    }
+
+    [Test("invalid JSON returns null", Hidden = true)]
+    public static void Invalid() => CF.Equal(null, CF.Call("FromJson", "{not json"), "FromJson(\"{not json\")");
+}
+--- hints
+- Create options with `PropertyNamingPolicy = JsonNamingPolicy.CamelCase`.
+- Pass the same options to `Serialize` and `Deserialize`.
+- Wrap deserialisation in `try`/`catch (JsonException)`.
+--- why
+The naming policy converts `Name` ↔ `name` in both directions, so the C# code keeps PascalCase while the JSON follows web conventions.
+--- mistakes
+- Using different options for reading and writing, so `name` doesn't map back to `Name`.
+- Catching `Exception`, which would hide unrelated bugs.
+
+=== lesson cs-37-02
+title: Reading JSON documents
+type: code
+difficulty: 3
+minutes: 9
+skills: json, collections
+--- objective
+Navigate JSON whose shape you don't control with `JsonDocument`.
+--- explain
+When JSON comes from an API with a shape you don't want to model fully, read it as a **document**:
+
+```csharp
+using var doc = JsonDocument.Parse(json);
+JsonElement root = doc.RootElement;
+string name = root.GetProperty("name").GetString()!;
+foreach (JsonElement item in root.GetProperty("items").EnumerateArray()) { ... }
+if (root.TryGetProperty("optional", out var opt)) { ... }
+```
+
+`JsonElement.ValueKind` tells you whether a value is an object, array, string, number, true/false or null.
+--- task
+A fleet API returns JSON like:
+
+```json
+{"fleet":[{"id":"R1","status":"active","sensors":{"temp":41.0,"battery":72}}, ...]}
+```
+
+Write `static List<string> NeedsService(string json)` returning sorted IDs of robots that are `"active"` and have temperature above 60 or battery below 20. Missing `sensors`, `temp` or `battery` mean temp 0 / battery 100.
+--- starter
+using System.Text.Json;
+
+static List<string> NeedsService(string json)
+{
+    return new List<string>();
+}
+--- solution
+using System.Text.Json;
+
+static List<string> NeedsService(string json)
+{
+    var result = new List<string>();
+    using var doc = JsonDocument.Parse(json);
+    foreach (var robot in doc.RootElement.GetProperty("fleet").EnumerateArray())
+    {
+        if (robot.GetProperty("status").GetString() != "active") continue;
+        double temp = 0, battery = 100;
+        if (robot.TryGetProperty("sensors", out var sensors))
+        {
+            if (sensors.TryGetProperty("temp", out var t)) temp = t.GetDouble();
+            if (sensors.TryGetProperty("battery", out var b)) battery = b.GetDouble();
+        }
+        if (temp > 60 || battery < 20) result.Add(robot.GetProperty("id").GetString()!);
+    }
+    result.Sort(StringComparer.Ordinal);
+    return result;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string Fleet = "{\"fleet\":[" +
+        "{\"id\":\"R3\",\"status\":\"active\",\"sensors\":{\"temp\":75.5,\"battery\":80}}," +
+        "{\"id\":\"R1\",\"status\":\"active\",\"sensors\":{\"temp\":41.0,\"battery\":12}}," +
+        "{\"id\":\"R2\",\"status\":\"idle\",\"sensors\":{\"temp\":90.0,\"battery\":5}}," +
+        "{\"id\":\"R4\",\"status\":\"active\",\"sensors\":{\"temp\":40.0,\"battery\":50}}]}";
+
+    [Test("finds robots needing service")]
+    public static void Finds() => CF.Sequence(new[] { "R1", "R3" }, CF.Call<List<string>>("NeedsService", Fleet));
+
+    [Test("missing readings use defaults", Hidden = true)]
+    public static void Defaults()
+    {
+        string json = "{\"fleet\":[{\"id\":\"A\",\"status\":\"active\",\"sensors\":{}},{\"id\":\"B\",\"status\":\"active\",\"sensors\":{\"battery\":3}},{\"id\":\"C\",\"status\":\"active\"}]}";
+        CF.Sequence(new[] { "B" }, CF.Call<List<string>>("NeedsService", json));
+    }
+}
+--- hints
+- `JsonDocument.Parse(json)` and `RootElement.GetProperty("fleet").EnumerateArray()`.
+- `TryGetProperty` handles optional fields.
+- Collect IDs and sort with `StringComparer.Ordinal`.
+--- why
+`JsonDocument` lets you read only the fields you need, and `TryGetProperty` with defaults makes the code robust to incomplete data from real APIs.
+--- mistakes
+- `GetProperty("sensors")` without checking — throws `KeyNotFoundException` for robots without sensors.
+- Forgetting `using` on the document (it holds pooled memory).

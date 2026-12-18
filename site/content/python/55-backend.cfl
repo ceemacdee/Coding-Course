@@ -1,0 +1,547 @@
+chapter: py-55
+title: Backend concepts
+level: advanced
+summary: How web backends work — HTTP requests and responses, REST design, routing, validation, password hashing and authentication tokens — built as testable Python you can run in the browser.
+
+=== lesson py-55-01
+title: HTTP and REST
+type: quiz
+minutes: 7
+skills: backend, http
+--- explain
+A web **backend** is a program that receives **HTTP requests** and returns **HTTP responses**.
+
+A request has a **method**, a **path**, **headers** and an optional **body**:
+
+```
+POST /api/sensors HTTP/1.1
+Content-Type: application/json
+
+{"name": "t1", "kind": "temperature"}
+```
+
+A response has a **status code**, headers and a body:
+
+| Code | Meaning |
+|---|---|
+| 200 OK | success |
+| 201 Created | a new resource was created |
+| 400 Bad Request | the client sent invalid data |
+| 401 Unauthorized / 403 Forbidden | not logged in / not allowed |
+| 404 Not Found | no such resource |
+| 405 Method Not Allowed | path exists, method doesn't |
+| 500 Internal Server Error | the server crashed |
+
+**REST** maps resources to URLs and actions to methods: `GET /sensors` (list), `GET /sensors/7` (read), `POST /sensors` (create), `PUT/PATCH /sensors/7` (update), `DELETE /sensors/7` (delete).
+
+In production you'd use a framework such as Flask, FastAPI or Django; underneath, they do exactly what the next lessons build.
+--- question
+A client sends a POST with a missing required field. Which status should the API return?
+[ ] 200
+[x] 400
+[ ] 404
+[ ] 500
+> The client's data is invalid: 400 Bad Request (some APIs use 422).
+--- question
+Which request should **not** change data on the server?
+[x] GET /sensors/7
+[ ] DELETE /sensors/7
+[ ] POST /sensors
+> GET is meant to be safe: it only reads.
+--- question
+`/sensors/7` exists, but the client sends `PATCH` and the API doesn't support it. What's the best status?
+[ ] 404
+[x] 405
+[ ] 201
+> The resource exists; the method isn't allowed.
+
+=== lesson py-55-02
+title: A request router
+type: code
+difficulty: 4
+minutes: 13
+skills: backend, regex, dictionaries
+--- objective
+Map methods and path patterns like `/sensors/{id}` to handler functions.
+--- explain
+At the heart of every web framework is a **router**: given `("GET", "/sensors/7")` it finds the handler registered for `GET /sensors/{id}` and calls it with `id="7"`.
+
+A clean approach converts each pattern to a regular expression with named groups:
+
+```python
+import re
+pattern = "/sensors/{id}"
+regex = "^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", pattern) + "$"
+# ^/sensors/(?P<id>[^/]+)$
+m = re.match(regex, "/sensors/7")
+m.groupdict()      # {'id': '7'}
+```
+--- task
+Write `class Router` with:
+
+- `add(method, pattern, handler)` registering a route
+- `dispatch(method, path)` returning `(status, body)`:
+  - if a route matches path **and** method → `(200, handler(**params))`
+  - if the path matches but no route has that method → `(405, "Method Not Allowed")`
+  - if nothing matches the path → `(404, "Not Found")`
+  - if the handler raises an exception → `(500, "Internal Server Error")`
+--- starter
+class Router:
+    def __init__(self):
+        self.routes = {}
+
+    def add(self, method, pattern, handler):
+        self.routes[pattern] = handler
+
+    def dispatch(self, method, path):
+        return 200, self.routes[path]()
+--- solution
+import re
+
+
+class Router:
+    def __init__(self):
+        self.routes = []
+
+    def add(self, method, pattern, handler):
+        regex = "^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", pattern) + "$"
+        self.routes.append((method.upper(), re.compile(regex), handler))
+
+    def dispatch(self, method, path):
+        path_matched = False
+        for route_method, regex, handler in self.routes:
+            m = regex.match(path)
+            if not m:
+                continue
+            path_matched = True
+            if route_method != method.upper():
+                continue
+            try:
+                return 200, handler(**m.groupdict())
+            except Exception:
+                return 500, "Internal Server Error"
+        if path_matched:
+            return 405, "Method Not Allowed"
+        return 404, "Not Found"
+--- tests
+SENSORS = {"7": "temp", "9": "pressure"}
+
+def build():
+    r = cf.guard(cf.cls("Router"))
+    cf.guard(r.add, "GET", "/sensors", lambda: sorted(SENSORS.values()))
+    cf.guard(r.add, "GET", "/sensors/{id}", lambda id: SENSORS[id])
+    cf.guard(r.add, "DELETE", "/sensors/{id}", lambda id: f"deleted {id}")
+    cf.guard(r.add, "GET", "/sites/{site}/sensors/{id}", lambda site, id: f"{site}:{id}")
+    return r
+
+@cf.test("routes with and without parameters")
+def _():
+    r = build()
+    cf.equal((200, ["pressure", "temp"]), cf.guard(r.dispatch, "GET", "/sensors"))
+    cf.equal((200, "temp"), cf.guard(r.dispatch, "GET", "/sensors/7"))
+    cf.equal((200, "deleted 9"), cf.guard(r.dispatch, "DELETE", "/sensors/9"))
+    cf.equal((200, "lab:3"), cf.guard(r.dispatch, "GET", "/sites/lab/sensors/3"), "two parameters")
+
+@cf.test("404, 405 and 500")
+def _():
+    r = build()
+    cf.equal((404, "Not Found"), cf.guard(r.dispatch, "GET", "/robots"))
+    cf.equal((404, "Not Found"), cf.guard(r.dispatch, "GET", "/sensors/7/extra"), "extra path segment")
+    cf.equal((405, "Method Not Allowed"), cf.guard(r.dispatch, "PATCH", "/sensors/7"))
+    cf.equal((500, "Internal Server Error"), cf.guard(r.dispatch, "GET", "/sensors/404"), "handler raising KeyError")
+--- hints
+- Convert `{name}` to `(?P<name>[^/]+)` with `re.sub`, and anchor with `^...$`.
+- Store routes in a list of `(method, compiled_regex, handler)`.
+- Remember whether any route matched the path, so you can choose 405 over 404.
+- Call `handler(**match.groupdict())` inside `try/except Exception`.
+--- why
+Anchored regexes match whole paths only, named groups become keyword arguments, and tracking path matches separately from method matches yields the correct 404 vs 405.
+--- mistakes
+- Forgetting `^` and `$`, so `/sensors/7/extra` matches `/sensors/{id}`.
+- Using `.+` instead of `[^/]+`, which lets one parameter swallow several segments.
+
+=== lesson py-55-03
+title: Validating JSON input
+type: code
+difficulty: 3
+minutes: 11
+skills: backend, json, validation
+--- objective
+Never trust client input: parse and validate JSON request bodies, returning helpful errors.
+--- explain
+Everything that arrives over the network may be wrong, malicious or malformed. A good API **validates** input and returns *all* problems at once:
+
+```json
+HTTP 400
+{"errors": ["name is required", "interval must be an integer between 1 and 3600"]}
+```
+
+Validate **types** as well as values: in JSON, `"5"` (a string) is not `5`. In Python, `bool` is a subclass of `int`, so check `isinstance(x, bool)` first when you need a real integer.
+--- task
+Write `create_sensor(body)` where `body` is the raw JSON **text** of a request. Return `(status, response_dict)`:
+
+- invalid JSON or not an object → `(400, {"errors": ["body must be a JSON object"]})`
+- otherwise collect errors in this order:
+  - `"name is required"` if `name` is missing or not a non-blank string
+  - `"kind must be one of: humidity, pressure, temperature"` if `kind` isn't one of those
+  - `"interval must be an integer between 1 and 3600"` if `interval` is present and isn't such an integer (it defaults to 60)
+- any errors → `(400, {"errors": [...]})`
+- success → `(201, {"name": <stripped name>, "kind": kind, "interval": interval})`
+--- starter
+import json
+
+
+def create_sensor(body):
+    data = json.loads(body)
+    return 201, data
+--- solution
+import json
+
+KINDS = ("humidity", "pressure", "temperature")
+
+
+def create_sensor(body):
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        return 400, {"errors": ["body must be a JSON object"]}
+
+    errors = []
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        errors.append("name is required")
+    kind = data.get("kind")
+    if kind not in KINDS:
+        errors.append("kind must be one of: " + ", ".join(KINDS))
+    interval = data.get("interval", 60)
+    if isinstance(interval, bool) or not isinstance(interval, int) or not 1 <= interval <= 3600:
+        errors.append("interval must be an integer between 1 and 3600")
+
+    if errors:
+        return 400, {"errors": errors}
+    return 201, {"name": name.strip(), "kind": kind, "interval": interval}
+--- tests
+KIND_ERR = "kind must be one of: humidity, pressure, temperature"
+INT_ERR = "interval must be an integer between 1 and 3600"
+
+@cf.test("valid requests")
+def _():
+    cf.equal((201, {"name": "t1", "kind": "temperature", "interval": 60}), cf.call("create_sensor", '{"name": " t1 ", "kind": "temperature"}'))
+    cf.equal((201, {"name": "p", "kind": "pressure", "interval": 5}), cf.call("create_sensor", '{"name": "p", "kind": "pressure", "interval": 5}'))
+
+@cf.test("all errors reported")
+def _():
+    cf.equal((400, {"errors": ["name is required", KIND_ERR]}), cf.call("create_sensor", '{"name": "  ", "kind": "light"}'))
+    cf.equal((400, {"errors": [INT_ERR]}), cf.call("create_sensor", '{"name": "x", "kind": "humidity", "interval": "5"}'), "interval as a string")
+    cf.equal((400, {"errors": [INT_ERR]}), cf.call("create_sensor", '{"name": "x", "kind": "humidity", "interval": true}'), "interval as a boolean")
+    cf.equal((400, {"errors": [INT_ERR]}), cf.call("create_sensor", '{"name": "x", "kind": "humidity", "interval": 0}'), "interval 0")
+
+@cf.test("malformed bodies")
+def _():
+    bad = (400, {"errors": ["body must be a JSON object"]})
+    cf.equal(bad, cf.call("create_sensor", "{name: t1"), "invalid JSON")
+    cf.equal(bad, cf.call("create_sensor", "[1, 2]"), "a JSON array")
+--- hints
+- Catch `json.JSONDecodeError`, then check `isinstance(data, dict)`.
+- Use `data.get(...)` so missing keys give `None` (or a default) instead of a crash.
+- Reject booleans explicitly before checking `isinstance(interval, int)`.
+--- why
+Validating every field and returning all errors at once gives clients a precise fix list, and strict type checks stop `"5"` or `true` from sneaking through.
+--- mistakes
+- Letting a bad body crash the handler (a 500 for a client mistake).
+- Stopping at the first error so users fix one problem per request.
+
+=== lesson py-55-04
+title: Password hashing
+type: code
+difficulty: 5
+minutes: 14
+skills: backend, security
+--- objective
+Store passwords safely with salted, deliberately slow hashing (PBKDF2), and compare in constant time.
+--- explain
+Never store passwords. Store a **hash** that can verify a password but not reveal it:
+
+- **Salt**: random bytes per user, so identical passwords get different hashes and precomputed tables are useless.
+- **Key stretching**: repeat the hashing thousands of times so each guess is expensive for an attacker.
+- **Constant-time comparison**: `hmac.compare_digest(a, b)` doesn't leak how many characters matched through timing.
+
+Plain `hashlib.sha256(password)` is **not** enough — it's designed to be fast, which helps attackers.
+
+The standard algorithm is **PBKDF2-HMAC-SHA256**. For a 32-byte key it works like this:
+
+```
+U1 = HMAC(password, salt + b"\x00\x00\x00\x01")
+U2 = HMAC(password, U1)
+...
+Un = HMAC(password, Un-1)
+key = U1 XOR U2 XOR ... XOR Un
+```
+
+```python
+import hmac, hashlib
+u = hmac.new(password_bytes, message, hashlib.sha256).digest()   # 32 bytes
+```
+
+In desktop Python you'd simply call `hashlib.pbkdf2_hmac("sha256", password, salt, iterations)` (backed by OpenSSL). CodeForge's offline browser Python doesn't bundle OpenSSL, so here you'll build PBKDF2 from `hmac` yourself — which is exactly how the library implements it. Your result is checked against the official test vectors.
+--- task
+Write:
+
+- `pbkdf2_sha256(password, salt, iterations)` → the 32-byte key (as `bytes`) using the algorithm above (`password` is a `str`, `salt` is `bytes`)
+- `hash_password(password, iterations=5000)` → `"pbkdf2_sha256$<iterations>$<salt hex>$<key hex>"` with a fresh 16-byte random salt (`os.urandom(16)`)
+- `verify_password(password, stored)` → `True`/`False`; parse the string, recompute with the same salt and iterations, and compare with `hmac.compare_digest`. Return `False` for malformed stored values.
+--- starter
+import hashlib
+
+
+def pbkdf2_sha256(password, salt, iterations):
+    return hashlib.sha256(password.encode() + salt).digest()
+
+
+def hash_password(password, iterations=5000):
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+def verify_password(password, stored):
+    return hash_password(password) == stored
+--- solution
+import hashlib
+import hmac
+import os
+
+
+def pbkdf2_sha256(password, salt, iterations):
+    key = password.encode()
+    u = hmac.new(key, salt + b"\x00\x00\x00\x01", hashlib.sha256).digest()
+    result = bytearray(u)
+    for _ in range(iterations - 1):
+        u = hmac.new(key, u, hashlib.sha256).digest()
+        for i, b in enumerate(u):
+            result[i] ^= b
+    return bytes(result)
+
+
+def hash_password(password, iterations=5000):
+    salt = os.urandom(16)
+    key = pbkdf2_sha256(password, salt, iterations)
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${key.hex()}"
+
+
+def verify_password(password, stored):
+    try:
+        algorithm, iterations, salt_hex, key_hex = stored.split("$")
+        iterations = int(iterations)
+        salt = bytes.fromhex(salt_hex)
+    except ValueError:
+        return False
+    if algorithm != "pbkdf2_sha256" or iterations < 1:
+        return False
+    key = pbkdf2_sha256(password, salt, iterations)
+    return hmac.compare_digest(key.hex(), key_hex)
+--- tests
+@cf.test("matches the official PBKDF2 test vectors")
+def _():
+    f = cf.fn("pbkdf2_sha256")
+    cf.equal("120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b", f("password", b"salt", 1).hex(), "1 iteration")
+    cf.equal("ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43", f("password", b"salt", 2).hex(), "2 iterations")
+    cf.equal("c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a", f("password", b"salt", 4096).hex(), "4096 iterations")
+
+@cf.test("format and salting")
+def _():
+    h1 = cf.call("hash_password", "hunter2", iterations=50)
+    h2 = cf.call("hash_password", "hunter2", iterations=50)
+    parts = h1.split("$")
+    cf.equal(4, len(parts), "number of $-separated parts")
+    cf.equal(["pbkdf2_sha256", "50"], parts[:2], "algorithm and iterations")
+    cf.equal(32, len(parts[2]), "length of the salt in hex (16 bytes)")
+    cf.true(h1 != h2, "Hashing the same password twice should give different results (random salt).")
+    cf.equal(cf.fn("pbkdf2_sha256")("hunter2", bytes.fromhex(parts[2]), 50).hex(), parts[3], "the stored key")
+
+@cf.test("verification")
+def _():
+    stored = cf.call("hash_password", "correct horse", iterations=500)
+    cf.equal(True, cf.call("verify_password", "correct horse", stored))
+    cf.equal(False, cf.call("verify_password", "Correct horse", stored), "wrong password")
+    cf.equal(False, cf.call("verify_password", "x", "garbage"), "malformed stored value")
+
+@cf.test("constant-time comparison", hidden=True)
+def _():
+    cf.require(cf.calls("compare_digest"), "Compare keys with hmac.compare_digest.")
+--- hints
+- `u = hmac.new(password.encode(), salt + b"\x00\x00\x00\x01", hashlib.sha256).digest()` is U1.
+- Keep a `bytearray(u)` as the running result and XOR each new `u` into it byte by byte.
+- `os.urandom(16)` makes the salt; `.hex()` and `bytes.fromhex()` convert to and from text.
+- Split the stored string on `"$"`; return `False` instead of crashing on bad input.
+--- why
+Each iteration feeds the previous HMAC output back in, so computing one key costs thousands of hash operations — trivial for a single login, crippling for an attacker trying billions of guesses. The unique salt makes every user's hash different, and storing the parameters lets you raise the iteration count later.
+--- mistakes
+- XOR-ing only the last block instead of accumulating all of them.
+- Reusing one salt for every user, or comparing with `==`.
+
+=== lesson py-55-05
+title: REST API simulator
+type: project
+difficulty: 5
+minutes: 20
+skills: backend, json, classes, http
+--- objective
+Combine routing, validation and storage into a complete in-memory REST API.
+--- explain
+Time to assemble a backend. Your `InventoryAPI` receives requests as `(method, path, body_text)` and returns `(status, json_text)` — exactly the contract a real web framework gives your code, minus the network.
+
+| Request | Response |
+|---|---|
+| `GET /items` | 200, list of all items sorted by id |
+| `GET /items/<id>` | 200 item, or 404 `{"error": "not found"}` |
+| `POST /items` | 201 created item (with new id), or 400 `{"errors": [...]}` |
+| `PATCH /items/<id>` | 200 updated item, 400, or 404 |
+| `DELETE /items/<id>` | 204 with body `""`, or 404 |
+| anything else | 404 `{"error": "not found"}` |
+--- task
+Write `class InventoryAPI` with `handle(method, path, body="")` returning `(status, text)` where `text` is `json.dumps(...)` of the response (or `""` for 204). Items are `{"id": int, "name": str, "qty": int}`; ids start at 1 and are never reused.
+
+Validation for POST (both fields required) and PATCH (fields optional, but at least one must be given): `name` must be a non-blank string → error `"name must be a non-empty string"`; `qty` must be an integer ≥ 0 (not a bool) → error `"qty must be a non-negative integer"`. Invalid JSON or a non-object body → `{"errors": ["invalid JSON body"]}`. An empty PATCH object → `{"errors": ["nothing to update"]}`.
+--- starter
+import json
+
+
+class InventoryAPI:
+    def __init__(self):
+        self.items = {}
+
+    def handle(self, method, path, body=""):
+        return 200, json.dumps(list(self.items.values()))
+--- solution
+import json
+import re
+
+
+class InventoryAPI:
+    def __init__(self):
+        self.items = {}
+        self.next_id = 1
+
+    def handle(self, method, path, body=""):
+        if path == "/items":
+            if method == "GET":
+                return self._ok(200, [self.items[i] for i in sorted(self.items)])
+            if method == "POST":
+                return self._create(body)
+        m = re.fullmatch(r"/items/(\d+)", path)
+        if m:
+            item_id = int(m.group(1))
+            if item_id not in self.items:
+                return self._ok(404, {"error": "not found"})
+            if method == "GET":
+                return self._ok(200, self.items[item_id])
+            if method == "PATCH":
+                return self._update(item_id, body)
+            if method == "DELETE":
+                del self.items[item_id]
+                return 204, ""
+        return self._ok(404, {"error": "not found"})
+
+    def _ok(self, status, payload):
+        return status, json.dumps(payload)
+
+    def _parse(self, body):
+        try:
+            data = json.loads(body)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def _validate(self, data, required):
+        errors = []
+        if required or "name" in data:
+            name = data.get("name")
+            if not isinstance(name, str) or not name.strip():
+                errors.append("name must be a non-empty string")
+        if required or "qty" in data:
+            qty = data.get("qty")
+            if isinstance(qty, bool) or not isinstance(qty, int) or qty < 0:
+                errors.append("qty must be a non-negative integer")
+        return errors
+
+    def _create(self, body):
+        data = self._parse(body)
+        if data is None:
+            return self._ok(400, {"errors": ["invalid JSON body"]})
+        errors = self._validate(data, required=True)
+        if errors:
+            return self._ok(400, {"errors": errors})
+        item = {"id": self.next_id, "name": data["name"].strip(), "qty": data["qty"]}
+        self.items[self.next_id] = item
+        self.next_id += 1
+        return self._ok(201, item)
+
+    def _update(self, item_id, body):
+        data = self._parse(body)
+        if data is None:
+            return self._ok(400, {"errors": ["invalid JSON body"]})
+        changes = {k: v for k, v in data.items() if k in ("name", "qty")}
+        if not changes:
+            return self._ok(400, {"errors": ["nothing to update"]})
+        errors = self._validate(changes, required=False)
+        if errors:
+            return self._ok(400, {"errors": errors})
+        item = self.items[item_id]
+        if "name" in changes:
+            item["name"] = changes["name"].strip()
+        if "qty" in changes:
+            item["qty"] = changes["qty"]
+        return self._ok(200, item)
+--- tests
+import json
+
+def api():
+    return cf.guard(cf.cls("InventoryAPI"))
+
+def req(a, method, path, body=""):
+    status, text = cf.guard(a.handle, method, path, body, what=f"handle({method!r}, {path!r}, ...)")
+    return status, (json.loads(text) if text else text)
+
+@cf.test("create, read and list")
+def _():
+    a = api()
+    cf.equal((201, {"id": 1, "name": "servo", "qty": 4}), req(a, "POST", "/items", '{"name": " servo ", "qty": 4}'))
+    cf.equal((201, {"id": 2, "name": "LED", "qty": 0}), req(a, "POST", "/items", '{"name": "LED", "qty": 0}'))
+    cf.equal((200, {"id": 2, "name": "LED", "qty": 0}), req(a, "GET", "/items/2"))
+    cf.equal((200, [{"id": 1, "name": "servo", "qty": 4}, {"id": 2, "name": "LED", "qty": 0}]), req(a, "GET", "/items"))
+
+@cf.test("update and delete")
+def _():
+    a = api()
+    req(a, "POST", "/items", '{"name": "servo", "qty": 4}')
+    cf.equal((200, {"id": 1, "name": "servo", "qty": 10}), req(a, "PATCH", "/items/1", '{"qty": 10}'))
+    cf.equal((204, ""), req(a, "DELETE", "/items/1"))
+    cf.equal((404, {"error": "not found"}), req(a, "GET", "/items/1"), "after deleting")
+    cf.equal((201, {"id": 2, "name": "x", "qty": 1}), req(a, "POST", "/items", '{"name": "x", "qty": 1}'), "ids are never reused")
+
+@cf.test("validation errors")
+def _():
+    a = api()
+    cf.equal((400, {"errors": ["name must be a non-empty string", "qty must be a non-negative integer"]}), req(a, "POST", "/items", '{"qty": -1}'))
+    cf.equal((400, {"errors": ["invalid JSON body"]}), req(a, "POST", "/items", "not json"))
+    req(a, "POST", "/items", '{"name": "servo", "qty": 4}')
+    cf.equal((400, {"errors": ["nothing to update"]}), req(a, "PATCH", "/items/1", "{}"))
+    cf.equal((400, {"errors": ["qty must be a non-negative integer"]}), req(a, "PATCH", "/items/1", '{"qty": true}'))
+
+@cf.test("unknown resources")
+def _():
+    a = api()
+    cf.equal((404, {"error": "not found"}), req(a, "GET", "/items/9"))
+    cf.equal((404, {"error": "not found"}), req(a, "DELETE", "/items/9"))
+    cf.equal((404, {"error": "not found"}), req(a, "GET", "/robots"))
+--- hints
+- Split `handle` into small helpers: `_create`, `_update`, `_parse`, `_validate`.
+- Match item paths with `re.fullmatch(r"/items/(\d+)", path)`.
+- Keep a separate `next_id` counter so deleted ids aren't reused.
+- One validation function can serve POST (fields required) and PATCH (only present fields checked).
+--- why
+Keeping parsing, validation and storage in separate helpers makes each rule easy to find and test, and the request/response contract mirrors real frameworks — moving this to Flask or FastAPI would mostly mean replacing `handle`.
+--- mistakes
+- Computing the next id as `len(items) + 1`, which reuses ids after deletes.
+- Returning Python objects instead of JSON text.

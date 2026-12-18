@@ -1,0 +1,468 @@
+chapter: py-14
+title: Dictionaries
+level: beginner
+summary: Map keys to values with dictionaries — look up, add, update and delete entries, loop over them, count things and nest structures.
+
+=== lesson py-14-01
+title: Keys and values
+type: code
+difficulty: 1
+minutes: 6
+skills: dictionaries
+--- objective
+Create dictionaries and look up values by key.
+--- explain
+A **dictionary** (`dict`) maps **keys** to **values** — like a real dictionary maps words to definitions:
+
+```python
+robot = {"name": "Atlas", "battery": 87, "online": True}
+robot["name"]       # "Atlas"
+robot["battery"]    # 87
+```
+
+- Keys are usually strings (any immutable value works).
+- Each key appears **once**; assigning to an existing key replaces its value.
+- Looking up a missing key with `[]` raises `KeyError`. Use `.get(key, default)` to supply a fallback instead:
+
+```python
+robot.get("speed", 0)   # 0 — no error
+```
+
+Dictionary lookups are **fast** no matter how many entries there are.
+--- task
+Write `element_info(symbol)` that looks up a chemical symbol in the dictionary below and returns `"<symbol>: <name>"`, or `"<symbol>: unknown"` if it isn't there. Use `.get`.
+
+```python
+ELEMENTS = {"H": "Hydrogen", "He": "Helium", "C": "Carbon", "O": "Oxygen", "Fe": "Iron"}
+```
+--- starter
+ELEMENTS = {"H": "Hydrogen", "He": "Helium", "C": "Carbon", "O": "Oxygen", "Fe": "Iron"}
+
+
+def element_info(symbol):
+    return symbol + ": " + ELEMENTS[symbol]
+--- solution
+ELEMENTS = {"H": "Hydrogen", "He": "Helium", "C": "Carbon", "O": "Oxygen", "Fe": "Iron"}
+
+
+def element_info(symbol):
+    return f"{symbol}: {ELEMENTS.get(symbol, 'unknown')}"
+--- tests
+@cf.test("known symbols")
+def _():
+    cf.equal("Fe: Iron", cf.call("element_info", "Fe"))
+    cf.equal("O: Oxygen", cf.call("element_info", "O"))
+
+@cf.test("unknown symbol doesn't crash")
+def _():
+    cf.equal("Xx: unknown", cf.call("element_info", "Xx"))
+
+@cf.test("lookups are case-sensitive", hidden=True)
+def _():
+    cf.equal("fe: unknown", cf.call("element_info", "fe"))
+--- hints
+- `ELEMENTS[symbol]` crashes with `KeyError` for missing symbols.
+- `ELEMENTS.get(symbol, "unknown")` returns `"unknown"` instead.
+- Return `f"{symbol}: {...}"`.
+--- why
+`.get` performs the lookup but returns the default rather than raising an error, which is exactly what you want for user-supplied keys.
+--- mistakes
+- Checking with `if symbol in ELEMENTS.values()` — that searches values, not keys.
+- Forgetting that `"fe"` and `"Fe"` are different keys.
+
+=== lesson py-14-02
+title: Adding, updating and removing
+type: code
+difficulty: 2
+minutes: 7
+skills: dictionaries
+--- objective
+Modify dictionaries with assignment, `del`, `pop` and `in`.
+--- explain
+Dictionaries are mutable:
+
+```python
+stock = {"bolt": 40}
+stock["nut"] = 15        # add a new key
+stock["bolt"] -= 5       # update an existing value
+del stock["nut"]         # remove (KeyError if missing)
+qty = stock.pop("bolt", 0)   # remove and return, with a default
+"bolt" in stock          # True/False — checks KEYS
+```
+
+A very common pattern is "add if new, otherwise update":
+
+```python
+if item in stock:
+    stock[item] += amount
+else:
+    stock[item] = amount
+```
+
+…which `.get` shortens to `stock[item] = stock.get(item, 0) + amount`.
+--- task
+Write `apply_delivery(stock, deliveries)` where `stock` is a dict of part → quantity and `deliveries` is a list of `(part, amount)` tuples. Update `stock` **in place**: add amounts to existing parts, create new parts, and **remove** any part whose quantity reaches 0 or below (negative amounts represent parts being used). Return nothing.
+--- starter
+def apply_delivery(stock, deliveries):
+    pass
+--- solution
+def apply_delivery(stock, deliveries):
+    for part, amount in deliveries:
+        stock[part] = stock.get(part, 0) + amount
+        if stock[part] <= 0:
+            del stock[part]
+--- tests
+def run(stock, deliveries):
+    cf.guard(cf.fn("apply_delivery"), stock, deliveries, what="apply_delivery(...)")
+    return stock
+
+@cf.test("adds to existing and new parts")
+def _():
+    cf.equal({"bolt": 50, "gear": 3}, run({"bolt": 40}, [("bolt", 10), ("gear", 3)]))
+
+@cf.test("parts used up are removed")
+def _():
+    cf.equal({"nut": 2}, run({"bolt": 5, "nut": 2}, [("bolt", -5)]))
+
+@cf.test("mixed sequence", hidden=True)
+def _():
+    cf.equal({"a": 1}, run({}, [("a", 2), ("b", 1), ("b", -3), ("a", -1)]))
+    cf.equal({}, run({"x": 1}, [("x", -1)]), "empty after use")
+--- hints
+- Loop over the tuples: `for part, amount in deliveries:`.
+- `stock.get(part, 0) + amount` works whether or not the part exists yet.
+- After updating, `del stock[part]` if the quantity is `<= 0`.
+--- why
+Using `.get` with a default of 0 merges the "new part" and "existing part" cases into one line. Deleting zero-quantity parts keeps the inventory free of clutter.
+--- mistakes
+- Creating a new dict instead of changing `stock` in place.
+- Deleting before adding, or forgetting negative totals.
+
+=== lesson py-14-03
+title: Looping over dictionaries
+type: code
+difficulty: 2
+minutes: 7
+skills: dictionaries, loops
+--- objective
+Iterate over keys, values and key-value pairs.
+--- explain
+Three ways to loop:
+
+```python
+for key in d:                 # keys (same as d.keys())
+for value in d.values():      # values
+for key, value in d.items():  # pairs — the most common
+```
+
+Dictionaries remember **insertion order**, so loops visit keys in the order they were added. To process keys in another order, use `sorted(d)` or `sorted(d.items(), key=...)`.
+--- task
+Write `power_report(devices)` where `devices` maps device name → watts. Return a list of lines, **sorted by watts, highest first** (ties alphabetically by name), each formatted as `"<name>: <watts> W"`, followed by a final line `"Total: <sum> W"`.
+
+```python
+power_report({"heater": 1500, "lamp": 60, "router": 15})
+# ["heater: 1500 W", "lamp: 60 W", "router: 15 W", "Total: 1575 W"]
+```
+--- starter
+def power_report(devices):
+    lines = []
+    for name in devices:
+        lines.append(name)
+    return lines
+--- solution
+def power_report(devices):
+    lines = []
+    ordered = sorted(devices.items(), key=lambda pair: (-pair[1], pair[0]))
+    for name, watts in ordered:
+        lines.append(f"{name}: {watts} W")
+    lines.append(f"Total: {sum(devices.values())} W")
+    return lines
+--- tests
+@cf.test("example")
+def _():
+    cf.equal(["heater: 1500 W", "lamp: 60 W", "router: 15 W", "Total: 1575 W"], cf.call("power_report", {"lamp": 60, "heater": 1500, "router": 15}))
+
+@cf.test("ties sorted by name", hidden=True)
+def _():
+    cf.equal(["fan: 40 W", "tv: 40 W", "Total: 80 W"], cf.call("power_report", {"tv": 40, "fan": 40}))
+    cf.equal(["Total: 0 W"], cf.call("power_report", {}), "no devices")
+--- hints
+- `devices.items()` gives `(name, watts)` pairs.
+- Sort with `key=lambda pair: (-pair[1], pair[0])` for highest watts first, then name.
+- `sum(devices.values())` gives the total.
+--- why
+Sorting the item pairs with a tuple key orders by descending power and breaks ties alphabetically. The total is computed from the values directly.
+--- mistakes
+- Sorting `devices` itself, which only sorts the keys.
+- Formatting the total inside the loop.
+
+=== lesson py-14-04
+title: Counting with dictionaries
+type: code
+difficulty: 2
+minutes: 7
+skills: dictionaries, loops, strings
+--- objective
+Use a dictionary as a counter.
+--- explain
+Counting occurrences is one of the most useful dictionary patterns:
+
+```python
+counts = {}
+for word in ["a", "b", "a"]:
+    counts[word] = counts.get(word, 0) + 1
+# {'a': 2, 'b': 1}
+```
+
+The standard library also offers `collections.Counter`, which does this for you — but understanding the manual version first shows how it works.
+--- task
+Write `word_frequencies(text)` that returns a dict counting each word in `text`. Words are separated by whitespace, comparisons ignore case (use lowercase keys), and these punctuation marks are stripped from the ends of words: `.,!?;:`.
+
+```python
+word_frequencies("Go, go, GO! Stop.")   # {"go": 3, "stop": 1}
+```
+--- starter
+def word_frequencies(text):
+    counts = {}
+    return counts
+--- solution
+def word_frequencies(text):
+    counts = {}
+    for raw in text.split():
+        word = raw.strip(".,!?;:").lower()
+        if word:
+            counts[word] = counts.get(word, 0) + 1
+    return counts
+--- tests
+@cf.test("example")
+def _():
+    cf.equal({"go": 3, "stop": 1}, cf.call("word_frequencies", "Go, go, GO! Stop."))
+
+@cf.test("sentence", hidden=True)
+def _():
+    cf.equal({"the": 2, "robot": 2, "saw": 1, "other": 1}, cf.call("word_frequencies", "The robot saw the other robot."))
+    cf.equal({}, cf.call("word_frequencies", "  ...  "), "only punctuation")
+--- hints
+- `text.split()` splits on any whitespace.
+- `raw.strip(".,!?;:")` removes those characters from both ends; then `.lower()`.
+- Skip empty strings (a "word" that was only punctuation), then count with `.get(word, 0) + 1`.
+--- why
+Normalising each word (strip punctuation, lowercase) before counting means `Go,`, `go` and `GO!` all count as `go`.
+--- mistakes
+- Counting before normalising, giving separate entries for `Go,` and `go`.
+- Using `.replace` to remove punctuation from the middle of words (e.g. turning `don't` into `dont`) — strip only the ends.
+
+=== lesson py-14-05
+title: Nested data
+type: code
+difficulty: 3
+minutes: 9
+skills: dictionaries, lists
+--- objective
+Work with dictionaries that contain lists and other dictionaries.
+--- explain
+Real data is often **nested** — this is exactly the shape of JSON from web APIs:
+
+```python
+mission = {
+    "name": "Artemis",
+    "crew": ["Reid", "Victor", "Christina", "Jeremy"],
+    "vehicle": {"name": "Orion", "mass_kg": 26520},
+}
+mission["crew"][0]              # "Reid"
+mission["vehicle"]["mass_kg"]   # 26520
+```
+
+Chain the lookups from the outside in. Loops can walk nested structures too.
+--- task
+`fleet` is a list of robot dictionaries like:
+
+```python
+{"id": "R1", "status": "active", "sensors": {"temp": 41.0, "battery": 72}}
+```
+
+Write `needs_service(fleet)` that returns a **sorted list of IDs** for robots that are `"active"` **and** have either a temperature above 60 or battery below 20. Robots whose `sensors` dict lacks a reading should treat temperature as 0 and battery as 100.
+--- starter
+def needs_service(fleet):
+    pass
+--- solution
+def needs_service(fleet):
+    result = []
+    for robot in fleet:
+        if robot.get("status") != "active":
+            continue
+        sensors = robot.get("sensors", {})
+        temp = sensors.get("temp", 0)
+        battery = sensors.get("battery", 100)
+        if temp > 60 or battery < 20:
+            result.append(robot["id"])
+    return sorted(result)
+--- tests
+FLEET = [
+    {"id": "R3", "status": "active", "sensors": {"temp": 75.5, "battery": 80}},
+    {"id": "R1", "status": "active", "sensors": {"temp": 41.0, "battery": 12}},
+    {"id": "R2", "status": "idle", "sensors": {"temp": 90.0, "battery": 5}},
+    {"id": "R4", "status": "active", "sensors": {"temp": 40.0, "battery": 50}},
+]
+
+@cf.test("finds robots needing service")
+def _():
+    cf.equal(["R1", "R3"], cf.call("needs_service", FLEET))
+
+@cf.test("missing readings use safe defaults", hidden=True)
+def _():
+    fleet = [{"id": "A", "status": "active", "sensors": {}}, {"id": "B", "status": "active", "sensors": {"battery": 3}}, {"id": "C", "status": "active"}]
+    cf.equal(["B"], cf.call("needs_service", fleet))
+    cf.equal([], cf.call("needs_service", []), "empty fleet")
+--- hints
+- Skip robots whose status isn't `"active"` with `continue`.
+- `robot.get("sensors", {})` gives an empty dict if sensors are missing; then use `.get` with defaults for each reading.
+- Collect matching IDs and return `sorted(result)`.
+--- why
+Chained `.get` calls with sensible defaults make the code robust to incomplete records — a must when processing real data feeds.
+--- mistakes
+- Using `robot["sensors"]["temp"]`, which crashes on missing readings.
+- Forgetting the `"active"` check, so idle robots are flagged.
+
+=== lesson py-14-06
+title: Contact manager — step 1
+type: project
+difficulty: 3
+minutes: 12
+skills: dictionaries, functions, strings
+project: py-contacts
+--- objective
+Build the core of a contact management system with a dictionary.
+--- explain
+Guided project: a **contact manager**. You'll store contacts in a dictionary keyed by lowercase name, with each value being another dictionary of details.
+
+In this step, you'll write the functions that manage the data. Keeping data logic in small functions makes it easy to add a menu-driven interface later.
+--- task
+Write these functions. `book` is a dict mapping a **lowercase** name to a dict `{"name": <name as typed>, "phone": ..., "email": ...}`.
+
+- `add_contact(book, name, phone, email)` — adds the contact and returns `True`; if a contact with that name (ignoring case) already exists, change nothing and return `False`.
+- `find_contact(book, name)` — returns the contact dict (case-insensitive), or `None`.
+- `search(book, text)` — returns a **sorted** list of display names whose name **or** email contains `text` (case-insensitive).
+- `delete_contact(book, name)` — removes it and returns `True`, or returns `False` if not found.
+--- starter
+def add_contact(book, name, phone, email):
+    pass
+
+
+def find_contact(book, name):
+    pass
+
+
+def search(book, text):
+    pass
+
+
+def delete_contact(book, name):
+    pass
+--- solution
+def add_contact(book, name, phone, email):
+    key = name.lower()
+    if key in book:
+        return False
+    book[key] = {"name": name, "phone": phone, "email": email}
+    return True
+
+
+def find_contact(book, name):
+    return book.get(name.lower())
+
+
+def search(book, text):
+    needle = text.lower()
+    found = []
+    for contact in book.values():
+        if needle in contact["name"].lower() or needle in contact["email"].lower():
+            found.append(contact["name"])
+    return sorted(found)
+
+
+def delete_contact(book, name):
+    key = name.lower()
+    if key not in book:
+        return False
+    del book[key]
+    return True
+--- tests
+def sample():
+    book = {}
+    add = cf.fn("add_contact")
+    cf.guard(add, book, "Ada Lovelace", "555-0101", "ada@engine.org")
+    cf.guard(add, book, "Grace Hopper", "555-0199", "grace@navy.mil")
+    cf.guard(add, book, "Alan Turing", "555-0142", "alan@bletchley.uk")
+    return book
+
+@cf.test("add and find (case-insensitive)")
+def _():
+    book = sample()
+    c = cf.call("find_contact", book, "grace HOPPER")
+    cf.equal({"name": "Grace Hopper", "phone": "555-0199", "email": "grace@navy.mil"}, c, "find_contact(book, 'grace HOPPER')")
+    cf.equal(None, cf.call("find_contact", book, "Nobody"), "find_contact for a missing name")
+
+@cf.test("duplicates are rejected")
+def _():
+    book = sample()
+    cf.equal(False, cf.call("add_contact", book, "ADA LOVELACE", "1", "x@y.z"), "adding a duplicate")
+    cf.equal("555-0101", book["ada lovelace"]["phone"], "the original contact's phone")
+
+@cf.test("search names and emails")
+def _():
+    book = sample()
+    cf.equal(["Ada Lovelace", "Alan Turing"], cf.call("search", book, "LA"), "search 'LA'")
+    cf.equal(["Grace Hopper"], cf.call("search", book, "NAVY"), "search 'NAVY'")
+
+@cf.test("delete", hidden=True)
+def _():
+    book = sample()
+    cf.equal(True, cf.call("delete_contact", book, "alan turing"))
+    cf.equal(False, cf.call("delete_contact", book, "alan turing"), "deleting twice")
+    cf.equal(2, len(book), "contacts left")
+--- hints
+- Always use `name.lower()` as the dictionary key so lookups ignore case.
+- `find_contact` is a one-liner with `.get`.
+- In `search`, loop over `book.values()` and test both the name and the email (lower-cased).
+--- why
+Normalising keys to lowercase makes every operation case-insensitive while the stored `"name"` keeps the original capitalisation for display. Each function does one job, which keeps them easy to test and to reuse in the menu you'll build after learning error handling.
+--- mistakes
+- Using the original name as the key, so "ada lovelace" and "Ada Lovelace" become different contacts.
+- Returning unsorted search results.
+
+=== lesson py-14-07
+title: Chapter exam — dictionaries
+type: exam
+minutes: 6
+skills: dictionaries
+--- predict
+What does this print?
+```python
+d = {"a": 1, "b": 2}
+d["c"] = 3
+d["a"] = 10
+print(d, len(d))
+```
+> Adding a new key appends it; assigning to an existing key replaces the value but keeps its position.
+--- question
+How do you check whether `"speed"` is a key in dict `d`?
+[x] `"speed" in d`
+[ ] `"speed" in d.values()`
+[ ] `d.has("speed")`
+> `in` on a dictionary checks keys.
+--- predict
+What does this print?
+```python
+counts = {}
+for ch in "banana":
+    counts[ch] = counts.get(ch, 0) + 1
+print(counts)
+```
+> Each character's count increases; keys appear in the order first seen.
+--- question
+What happens with `d = {}; print(d["x"])`?
+[ ] It prints `None`
+[x] It raises `KeyError`
+[ ] It prints an empty string
+> Missing keys raise `KeyError` with `[]`. Use `d.get("x")` to get `None` instead.

@@ -1,0 +1,287 @@
+chapter: cs-56
+title: SOLID principles
+level: advanced
+summary: Five principles for maintainable object-oriented design — Single responsibility, Open/closed, Liskov substitution, Interface segregation and Dependency inversion — applied to real refactorings.
+
+=== lesson cs-56-01
+title: The five principles
+type: quiz
+minutes: 7
+skills: solid, design
+--- explain
+**SOLID** is a set of guidelines for object-oriented code that is easy to change:
+
+- **S — Single responsibility**: a class should have one reason to change. A `ReportGenerator` that also emails and saves files has three.
+- **O — Open/closed**: open for extension, closed for modification. Add new behaviour with new classes (strategies, subclasses) instead of editing a growing `switch`.
+- **L — Liskov substitution**: a subtype must work anywhere its base type is expected, without surprises. If `Square : Rectangle` breaks code that sets width and height independently, the hierarchy is wrong.
+- **I — Interface segregation**: many small, focused interfaces beat one fat interface that forces classes to implement methods they don't support (`throw new NotSupportedException()` is a warning sign).
+- **D — Dependency inversion**: high-level code depends on abstractions; details (database, email, hardware) implement them.
+
+They're guidelines, not laws — apply them where change is likely.
+--- question
+A `DeviceManager` class reads sensors, formats HTML reports and sends emails. Which principle does it violate most clearly?
+[x] Single responsibility
+[ ] Liskov substitution
+[ ] Interface segregation
+> It has several unrelated reasons to change.
+--- question
+Every new payment method requires editing a `switch` in `PaymentProcessor`. Which principle suggests a fix?
+[ ] Liskov substitution
+[x] Open/closed — add a new IPaymentMethod class instead
+[ ] Interface segregation
+> Extension through new types, not modification of existing code.
+--- question
+`interface IPrinter { Print(); Scan(); Fax(); }` forces a basic printer to throw in `Scan` and `Fax`. Which principle is broken?
+[ ] Single responsibility
+[ ] Open/closed
+[x] Interface segregation
+> Split it into IPrinter, IScanner, IFax.
+
+=== lesson cs-56-02
+title: Open/closed with rule objects
+type: code
+difficulty: 4
+minutes: 12
+skills: solid, interfaces, polymorphism
+--- objective
+Replace a growing switch statement with pluggable rule classes.
+--- explain
+This kind of method grows forever:
+
+```csharp
+decimal Discount(Order o, string type) => type switch
+{
+    "bulk" => ..., "loyalty" => ..., "promo" => ..., // edit here for every new rule
+};
+```
+
+Following **open/closed**, each rule becomes a class implementing an interface, and the calculator works with any collection of rules. New discounts are new classes — the calculator never changes.
+--- task
+The `Order` record and `IDiscountRule` interface are provided. Write:
+
+- `class BulkDiscount(int minQuantity, decimal percent)` — `percent`% of the subtotal when `Quantity >= minQuantity`
+- `class LoyaltyDiscount(int minYears, decimal percent)` — when `CustomerYears >= minYears`
+- `class PromoCode(string code, decimal amount)` — a fixed `amount` off when the order's `Code` matches (case-insensitive)
+- `class PriceCalculator(IEnumerable<IDiscountRule> rules)` with `decimal Total(Order order)`: subtotal (`UnitPrice * Quantity`) minus the **sum** of all discounts, but the total discount is capped at 50% of the subtotal. Round the result to 2 decimals.
+--- starter
+class PriceCalculator
+{
+    public decimal Total(Order order, string discountType)
+    {
+        var subtotal = order.UnitPrice * order.Quantity;
+        return discountType switch
+        {
+            "bulk" => order.Quantity >= 10 ? subtotal * 0.9m : subtotal,
+            "loyalty" => order.CustomerYears >= 3 ? subtotal * 0.95m : subtotal,
+            _ => subtotal
+        };
+    }
+}
+
+interface IDiscountRule { decimal DiscountFor(Order order); }
+record Order(decimal UnitPrice, int Quantity, int CustomerYears, string? Code);
+--- solution
+class BulkDiscount(int minQuantity, decimal percent) : IDiscountRule
+{
+    public decimal DiscountFor(Order order) =>
+        order.Quantity >= minQuantity ? order.UnitPrice * order.Quantity * percent / 100 : 0;
+}
+
+class LoyaltyDiscount(int minYears, decimal percent) : IDiscountRule
+{
+    public decimal DiscountFor(Order order) =>
+        order.CustomerYears >= minYears ? order.UnitPrice * order.Quantity * percent / 100 : 0;
+}
+
+class PromoCode(string code, decimal amount) : IDiscountRule
+{
+    public decimal DiscountFor(Order order) =>
+        string.Equals(order.Code, code, StringComparison.OrdinalIgnoreCase) ? amount : 0;
+}
+
+class PriceCalculator(IEnumerable<IDiscountRule> rules)
+{
+    public decimal Total(Order order)
+    {
+        var subtotal = order.UnitPrice * order.Quantity;
+        var discount = Math.Min(rules.Sum(r => r.DiscountFor(order)), subtotal / 2);
+        return Math.Round(subtotal - discount, 2);
+    }
+}
+
+interface IDiscountRule { decimal DiscountFor(Order order); }
+record Order(decimal UnitPrice, int Quantity, int CustomerYears, string? Code);
+--- tests
+using CodeForge.Testing;
+
+class FreeShipping : IDiscountRule
+{
+    public decimal DiscountFor(Order order) => 4.99m;
+}
+
+public static class LessonTests
+{
+    static PriceCalculator Calc(params IDiscountRule[] rules) => new PriceCalculator(rules);
+
+    [Test("individual rules")]
+    public static void Rules()
+    {
+        var o = new Order(20m, 10, 1, null);
+        CF.Equal(180.00m, Calc(new BulkDiscount(10, 10m)).Total(o), "bulk 10% on 200");
+        CF.Equal(200.00m, Calc(new LoyaltyDiscount(3, 5m)).Total(o), "loyalty not reached");
+        CF.Equal(185.00m, Calc(new PromoCode("SPRING", 15m)).Total(o with { Code = "spring" }), "promo code (case-insensitive)");
+    }
+
+    [Test("rules combine and are capped")]
+    public static void Combine()
+    {
+        var o = new Order(10m, 12, 5, "VIP");
+        var calc = Calc(new BulkDiscount(10, 10m), new LoyaltyDiscount(3, 5m), new PromoCode("VIP", 20m));
+        CF.Equal(82.00m, calc.Total(o), "120 - 12 - 6 - 20");
+        CF.Equal(60.00m, Calc(new PromoCode("VIP", 500m)).Total(o), "discount capped at 50%");
+        CF.Equal(115.01m, Calc(new FreeShipping()).Total(o), "a brand-new rule class works without changing the calculator");
+    }
+}
+--- hints
+- Each rule class implements `IDiscountRule.DiscountFor` and returns 0 when it doesn't apply.
+- Primary constructors (`class BulkDiscount(int minQuantity, decimal percent) : IDiscountRule`) keep the classes short.
+- `PriceCalculator.Total`: `Math.Min(rules.Sum(r => r.DiscountFor(order)), subtotal / 2)`.
+--- why
+The calculator only knows the interface, so any number of rules — including ones written later, like `FreeShipping` in the tests — plug in without modifying it.
+--- mistakes
+- Keeping a `switch` on rule names inside the calculator.
+- Applying percentages to the already-discounted price, so results depend on rule order.
+
+=== lesson cs-56-03
+title: Interface segregation
+type: code
+difficulty: 4
+minutes: 11
+skills: solid, interfaces
+--- objective
+Design small role interfaces so each class implements only what it supports.
+--- explain
+A fat interface forces fake implementations:
+
+```csharp
+interface IDevice { void TurnOn(); void TurnOff(); void SetBrightness(int b); double ReadTemperature(); }
+class DoorSensor : IDevice { public void SetBrightness(int b) => throw new NotSupportedException(); ... }
+```
+
+Split it into **role interfaces** and let each class pick the roles it really has:
+
+```csharp
+interface ISwitchable { void TurnOn(); void TurnOff(); bool IsOn { get; } }
+interface IDimmable { int Brightness { get; set; } }
+```
+
+Code then asks only for the role it needs: `void AllOff(IEnumerable<ISwitchable> devices)`.
+--- task
+The role interfaces `IDevice` (Name), `ISwitchable` and `IDimmable` are provided. Write:
+
+- `class Lamp(string name) : IDevice, ISwitchable, IDimmable` — brightness clamped to 0–100, starts at 100
+- `class Fan(string name) : IDevice, ISwitchable`
+- `class DoorSensor(string name) : IDevice` with `bool IsOpen { get; set; }` — **not** switchable
+- `static List<string> AllOff(IEnumerable<IDevice> devices)` — turns off every switchable device that is on, returning their names in order
+- `static void DimAll(IEnumerable<IDevice> devices, int brightness)` — sets the brightness of every dimmable device
+--- starter
+static List<string> AllOff(IEnumerable<IDevice> devices) => new();
+static void DimAll(IEnumerable<IDevice> devices, int brightness) { }
+
+interface IDevice { string Name { get; } }
+interface ISwitchable { bool IsOn { get; } void TurnOn(); void TurnOff(); }
+interface IDimmable { int Brightness { get; set; } }
+--- solution
+static List<string> AllOff(IEnumerable<IDevice> devices)
+{
+    var turnedOff = new List<string>();
+    foreach (var device in devices)
+    {
+        if (device is ISwitchable { IsOn: true } s)
+        {
+            s.TurnOff();
+            turnedOff.Add(device.Name);
+        }
+    }
+    return turnedOff;
+}
+
+static void DimAll(IEnumerable<IDevice> devices, int brightness)
+{
+    foreach (var d in devices.OfType<IDimmable>()) d.Brightness = brightness;
+}
+
+class Lamp(string name) : IDevice, ISwitchable, IDimmable
+{
+    private int _brightness = 100;
+    public string Name { get; } = name;
+    public bool IsOn { get; private set; }
+    public void TurnOn() => IsOn = true;
+    public void TurnOff() => IsOn = false;
+    public int Brightness
+    {
+        get => _brightness;
+        set => _brightness = Math.Clamp(value, 0, 100);
+    }
+}
+
+class Fan(string name) : IDevice, ISwitchable
+{
+    public string Name { get; } = name;
+    public bool IsOn { get; private set; }
+    public void TurnOn() => IsOn = true;
+    public void TurnOff() => IsOn = false;
+}
+
+class DoorSensor(string name) : IDevice
+{
+    public string Name { get; } = name;
+    public bool IsOpen { get; set; }
+}
+
+interface IDevice { string Name { get; } }
+interface ISwitchable { bool IsOn { get; } void TurnOn(); void TurnOff(); }
+interface IDimmable { int Brightness { get; set; } }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("devices implement only their roles")]
+    public static void Roles()
+    {
+        CF.True(typeof(ISwitchable).IsAssignableFrom(CF.Type("Lamp")) && typeof(IDimmable).IsAssignableFrom(CF.Type("Lamp")), "Lamp should be switchable and dimmable.");
+        CF.True(typeof(ISwitchable).IsAssignableFrom(CF.Type("Fan")) && !typeof(IDimmable).IsAssignableFrom(CF.Type("Fan")), "Fan should be switchable but not dimmable.");
+        CF.True(!typeof(ISwitchable).IsAssignableFrom(CF.Type("DoorSensor")), "DoorSensor must not implement ISwitchable.");
+    }
+
+    [Test("AllOff and DimAll")]
+    public static void Operations()
+    {
+        var lamp = (IDevice)CF.New("Lamp", "desk lamp");
+        var fan = (IDevice)CF.New("Fan", "fan");
+        var spare = (IDevice)CF.New("Fan", "spare fan");
+        var door = (IDevice)CF.New("DoorSensor", "front door");
+        ((ISwitchable)lamp).TurnOn();
+        ((ISwitchable)fan).TurnOn();
+        var devices = new List<IDevice> { lamp, door, fan, spare };
+        CF.Sequence(new[] { "desk lamp", "fan" }, CF.Call<List<string>>("AllOff", devices), "devices turned off");
+        CF.False(((ISwitchable)lamp).IsOn, "the lamp should now be off");
+        CF.Call("DimAll", devices, 150);
+        CF.Equal(100, ((IDimmable)lamp).Brightness, "brightness is clamped to 100");
+        CF.Call("DimAll", devices, 30);
+        CF.Equal(30, ((IDimmable)lamp).Brightness, "brightness after DimAll(30)");
+    }
+
+    [Test("no NotSupportedException", Hidden = true)]
+    public static void NoFakes() => CF.SourceLacks("NotSupportedException", "Don't implement roles a device doesn't support.");
+}
+--- hints
+- Implement only the interfaces each device really supports.
+- In `AllOff`, a property pattern does it neatly: `device is ISwitchable { IsOn: true } s`.
+- `devices.OfType<IDimmable>()` selects only the dimmable ones.
+--- why
+Each class implements exactly its capabilities, and the helper methods ask for roles rather than concrete types — adding a dimmable fan later requires no changes to `AllOff` or `DimAll`.
+--- mistakes
+- One big interface with methods that throw for unsupported devices.
+- Checking concrete types (`is Lamp`) instead of roles.

@@ -1,0 +1,222 @@
+chapter: cs-44
+title: Extension methods
+level: advanced
+summary: Add methods to existing types without modifying them — extension method rules, extending interfaces and generics, and writing your own LINQ-style operators.
+
+=== lesson cs-44-01
+title: Writing extension methods
+type: code
+difficulty: 3
+minutes: 9
+skills: extension-methods, static
+--- objective
+Add readable helper methods to existing types with `this` parameters.
+--- explain
+An **extension method** is a static method that can be called as if it were an instance method:
+
+```csharp
+static class StringExtensions
+{
+    public static bool IsBlank(this string? s) => string.IsNullOrWhiteSpace(s);
+}
+
+"   ".IsBlank();     // true — the compiler rewrites this to StringExtensions.IsBlank("   ")
+```
+
+Rules: it must be in a **static, non-generic, top-level** class; the first parameter has `this` before its type; the namespace containing the class must be in scope. Extension methods can't access private members — they only use the public API. LINQ itself is a set of extension methods on `IEnumerable<T>`.
+--- task
+In a `static class UnitExtensions`, write extension methods:
+
+- `double ToFahrenheit(this double celsius)`
+- `double ToRadians(this double degrees)`
+- `string ToHumanBytes(this long bytes)` — `"512 B"`, `"1.5 KB"`, `"3.2 MB"`, `"1.1 GB"` (powers of 1024, one decimal place except for bytes)
+- `bool Between(this int value, int low, int high)` — inclusive
+--- starter
+static class UnitExtensions
+{
+    public static double ToFahrenheit(double celsius) => celsius;
+}
+--- solution
+static class UnitExtensions
+{
+    public static double ToFahrenheit(this double celsius) => celsius * 9 / 5 + 32;
+
+    public static double ToRadians(this double degrees) => degrees * Math.PI / 180;
+
+    public static string ToHumanBytes(this long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        string[] units = { "KB", "MB", "GB", "TB" };
+        double value = bytes;
+        int unit = -1;
+        while (value >= 1024 && unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+        return $"{value:F1} {units[unit]}";
+    }
+
+    public static bool Between(this int value, int low, int high) => value >= low && value <= high;
+}
+--- tests
+using CodeForge.Testing;
+using System.Runtime.CompilerServices;
+
+public static class LessonTests
+{
+    static object? X(string name, params object[] args)
+    {
+        var m = CF.Method("UnitExtensions", name, args.Length);
+        CF.True(m.IsDefined(typeof(ExtensionAttribute), false), $"{name} should be an extension method — put `this` before its first parameter.");
+        return CF.Invoke(null, m, args);
+    }
+
+    [Test("unit conversions")]
+    public static void Units()
+    {
+        CF.Near(212.0, X("ToFahrenheit", 100.0), 1e-9, "100.0.ToFahrenheit()");
+        CF.Near(Math.PI, X("ToRadians", 180.0), 1e-9, "180.0.ToRadians()");
+    }
+
+    [Test("human-readable sizes")]
+    public static void Bytes()
+    {
+        CF.Equal("512 B", X("ToHumanBytes", 512L));
+        CF.Equal("1.5 KB", X("ToHumanBytes", 1536L));
+        CF.Equal("3.2 MB", X("ToHumanBytes", 3355443L));
+        CF.Equal("1.1 GB", X("ToHumanBytes", 1181116006L));
+    }
+
+    [Test("Between")]
+    public static void BetweenTest()
+    {
+        CF.Equal(true, X("Between", 5, 1, 5), "5.Between(1, 5)");
+        CF.Equal(false, X("Between", 6, 1, 5), "6.Between(1, 5)");
+    }
+}
+--- hints
+- Add `this` before the first parameter's type: `ToFahrenheit(this double celsius)`.
+- For bytes, divide by 1024 in a loop while the value is at least 1024, tracking the unit index.
+- Format with `{value:F1}`.
+--- why
+The `this` modifier lets callers write `reading.ToFahrenheit()` — discoverable and readable — while the implementation stays a plain static method that doesn't touch the original type.
+--- mistakes
+- Putting extension methods in a non-static or nested class (compile error CS1106/CS1109).
+- Forgetting `this`, which makes it an ordinary static method.
+
+=== lesson cs-44-02
+title: Your own LINQ operators
+type: code
+difficulty: 4
+minutes: 11
+skills: extension-methods, generics, iterators
+--- objective
+Write generic extension methods on `IEnumerable<T>` with lazy `yield return`.
+--- explain
+LINQ operators are generic extension methods that use **iterators**:
+
+```csharp
+public static IEnumerable<T> WhereNot<T>(this IEnumerable<T> source, Func<T, bool> predicate)
+{
+    foreach (var item in source)
+        if (!predicate(item)) yield return item;      // lazy: produced on demand
+}
+```
+
+`yield return` makes the method deferred, just like built-in LINQ — it works on infinite sequences and composes with other operators.
+--- task
+In `static class SequenceExtensions`, write:
+
+- `IEnumerable<T> EveryNth<T>(this IEnumerable<T> source, int n)` — items at positions 0, n, 2n, … (throw `ArgumentOutOfRangeException` if `n < 1`, immediately when called is not required)
+- `IEnumerable<(T Previous, T Current)> Pairwise<T>(this IEnumerable<T> source)` — consecutive pairs
+- `IEnumerable<double> RunningAverage(this IEnumerable<double> source)` — the average so far after each item
+
+All three must be **lazy** (use `yield return`) so they work on infinite sequences.
+--- starter
+static class SequenceExtensions
+{
+    public static IEnumerable<T> EveryNth<T>(this IEnumerable<T> source, int n) => source.ToList();
+}
+--- solution
+static class SequenceExtensions
+{
+    public static IEnumerable<T> EveryNth<T>(this IEnumerable<T> source, int n)
+    {
+        if (n < 1) throw new ArgumentOutOfRangeException(nameof(n));
+        int i = 0;
+        foreach (var item in source)
+        {
+            if (i % n == 0) yield return item;
+            i++;
+        }
+    }
+
+    public static IEnumerable<(T Previous, T Current)> Pairwise<T>(this IEnumerable<T> source)
+    {
+        using var e = source.GetEnumerator();
+        if (!e.MoveNext()) yield break;
+        var previous = e.Current;
+        while (e.MoveNext())
+        {
+            yield return (previous, e.Current);
+            previous = e.Current;
+        }
+    }
+
+    public static IEnumerable<double> RunningAverage(this IEnumerable<double> source)
+    {
+        double sum = 0;
+        int count = 0;
+        foreach (var x in source)
+        {
+            sum += x;
+            count++;
+            yield return sum / count;
+        }
+    }
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+public static class LessonTests
+{
+    static IEnumerable<int> Naturals() { for (int i = 0; ; i++) yield return i; }
+    static IEnumerable<double> Ones() { while (true) yield return 1.0; }
+
+    static object Call(string name, Type t, params object[] args) =>
+        CF.Method("SequenceExtensions", name, args.Length).MakeGenericMethod(t).Invoke(null, args)!;
+
+    [Test("EveryNth")]
+    public static void Nth()
+    {
+        CF.Sequence(new[] { 0, 3, 6, 9 }, ((IEnumerable<int>)Call("EveryNth", typeof(int), Naturals(), 3)).Take(4), "EveryNth(3) on an infinite sequence");
+        CF.Sequence(new[] { "a", "c" }, (IEnumerable<string>)Call("EveryNth", typeof(string), new[] { "a", "b", "c" }, 2));
+    }
+
+    [Test("Pairwise")]
+    public static void Pairs()
+    {
+        var pairs = ((IEnumerable<(int, int)>)Call("Pairwise", typeof(int), Naturals())).Take(3).Select(p => $"{p.Item1}-{p.Item2}");
+        CF.Sequence(new[] { "0-1", "1-2", "2-3" }, pairs, "Pairwise on an infinite sequence");
+        CF.Equal(0, ((IEnumerable<(string, string)>)Call("Pairwise", typeof(string), (object)new[] { "x" })).Count(), "pairs of a single item");
+    }
+
+    [Test("RunningAverage")]
+    public static void Running()
+    {
+        var m = CF.Method("SequenceExtensions", "RunningAverage", 1);
+        CF.Sequence(new[] { 2.0, 3.0, 4.0 }, (IEnumerable<double>)m.Invoke(null, new object[] { new[] { 2.0, 4.0, 6.0 } })!);
+        CF.Sequence(new[] { 1.0, 1.0 }, ((IEnumerable<double>)m.Invoke(null, new object[] { Ones() })!).Take(2), "on an infinite sequence");
+    }
+}
+--- hints
+- Use `foreach` with `yield return` so items are produced one at a time.
+- For `Pairwise`, take the enumerator manually: `MoveNext()` once for the first item, then loop.
+- Keep a running `sum` and `count` in `RunningAverage`.
+--- why
+Iterators produce each result only when the consumer asks, so `Take(3)` stops the loop early — the same mechanism that makes built-in LINQ lazy.
+--- mistakes
+- Calling `ToList()` inside the operator, which never finishes on an infinite sequence.
+- Forgetting the generic type parameter `<T>` on the method.

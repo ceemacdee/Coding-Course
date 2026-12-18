@@ -1,0 +1,289 @@
+chapter: py-07
+title: Boolean logic
+level: beginner
+summary: Compare values, combine conditions with and/or/not, and understand truthiness — the foundation of every decision a program makes.
+
+=== lesson py-07-01
+title: Comparison operators
+type: code
+difficulty: 1
+minutes: 5
+skills: booleans
+--- objective
+Compare values with `==`, `!=`, `<`, `>`, `<=` and `>=` to produce `True` or `False`.
+--- explain
+A **comparison** asks a yes/no question and produces a `bool`:
+
+| Operator | Question |
+|---|---|
+| `==` | equal to? |
+| `!=` | not equal to? |
+| `<` / `>` | less than / greater than? |
+| `<=` / `>=` | less than or equal / greater than or equal? |
+
+```python
+temperature = 31
+print(temperature > 30)   # True
+print(temperature == 25)  # False
+```
+
+**Watch out:** `=` *assigns*, `==` *compares*. Mixing them up is one of the most common beginner bugs.
+
+Strings can be compared too: `"abc" == "abc"` is `True`, and comparisons are case-sensitive.
+--- task
+A reactor's `temperature` is set at the top of the program. Create three boolean variables:
+
+- `too_hot` — `True` when temperature is **above** 90
+- `freezing` — `True` when temperature is **0 or below**
+- `nominal` — `True` when temperature is **exactly** 50
+
+Then print them with labels, like this (for `temperature = 95`):
+
+```
+too_hot: True
+freezing: False
+nominal: False
+```
+--- starter
+temperature = 95
+--- solution
+temperature = 95
+too_hot = temperature > 90
+freezing = temperature <= 0
+nominal = temperature == 50
+print("too_hot:", too_hot)
+print("freezing:", freezing)
+print("nominal:", nominal)
+--- tests
+@cf.test("prints the three flags for 95")
+def _():
+    cf.output("too_hot: True\nfreezing: False\nnominal: False", cf.run())
+
+@cf.test("works for 50 (nominal)")
+def _():
+    cf.output("too_hot: False\nfreezing: False\nnominal: True", cf.run_with(temperature=50))
+
+@cf.test("0 counts as freezing", hidden=True)
+def _():
+    cf.output("too_hot: False\nfreezing: True\nnominal: False", cf.run_with(temperature=0))
+
+@cf.test("90 is not too hot", hidden=True)
+def _():
+    cf.output("too_hot: False\nfreezing: False\nnominal: False", cf.run_with(temperature=90))
+--- hints
+- A comparison produces a `bool` you can store: `too_hot = temperature > 90`.
+- "0 or below" means `<= 0`.
+- "Exactly 50" uses `==`, not `=`.
+--- why
+Each comparison is evaluated once and stored as `True` or `False`. Using the variable `temperature` (not a fixed number) means the flags are right for any reading — which the tests check by trying different temperatures.
+--- mistakes
+- Using `>= 90` for "above 90" — 90 itself is not above 90.
+- Writing `nominal = temperature = 50`, which assigns instead of comparing.
+
+=== lesson py-07-02
+title: and, or, not
+type: code
+difficulty: 2
+minutes: 6
+skills: booleans
+--- objective
+Combine conditions with the logical operators `and`, `or` and `not`.
+--- explain
+Logical operators combine booleans:
+
+| Expression | True when… |
+|---|---|
+| `a and b` | **both** `a` and `b` are True |
+| `a or b` | **at least one** is True |
+| `not a` | `a` is False |
+
+```python
+battery = 80
+signal = True
+can_launch = battery > 50 and signal
+```
+
+You can also **chain comparisons**: `0 <= x <= 100` means "x is between 0 and 100 inclusive".
+--- task
+A drone may take off only when **all** of these are true:
+
+- `battery` is at least 30
+- `wind` is below 40
+- it is **not** `raining`
+
+Set `can_fly` accordingly and print `Can fly: True` or `Can fly: False`.
+--- starter
+battery = 75
+wind = 12
+raining = False
+--- solution
+battery = 75
+wind = 12
+raining = False
+can_fly = battery >= 30 and wind < 40 and not raining
+print("Can fly:", can_fly)
+--- tests
+cases = [
+    (75, 12, False, True), (29, 12, False, False), (30, 39, False, True),
+    (80, 40, False, False), (90, 5, True, False),
+]
+
+@cf.test("good conditions → True")
+def _():
+    cf.output("Can fly: True", cf.run())
+
+@cf.test("low battery → False")
+def _():
+    cf.output("Can fly: False", cf.run_with(battery=29, wind=12, raining=False))
+
+@cf.test("rain → False")
+def _():
+    cf.output("Can fly: False", cf.run_with(battery=90, wind=5, raining=True))
+
+@cf.test("boundary values", hidden=True)
+def _():
+    for b, w, r, expected in cases:
+        cf.output(f"Can fly: {expected}", cf.run_with(battery=b, wind=w, raining=r), f"With battery={b}, wind={w}, raining={r}")
+--- hints
+- All three conditions must be True, so join them with `and`.
+- "At least 30" is `>= 30`; "below 40" is `< 40`.
+- `not raining` is True when `raining` is False.
+--- why
+`and` only yields True if every part is True, which matches "all of these". `not raining` flips the rain flag so that dry weather counts as a pass.
+--- mistakes
+- Using `or`, which lets the drone fly if *any* single condition is fine.
+- Writing `raining == "False"` — compare booleans directly or use `not`.
+
+=== lesson py-07-03
+title: Truthiness
+type: quiz
+minutes: 5
+skills: booleans
+--- explain
+Python can treat **any** value as true or false. This is called **truthiness**:
+
+- **Falsy** values: `False`, `None`, `0`, `0.0`, `""` (empty string), and empty collections like `[]`.
+- Everything else is **truthy**: non-zero numbers, non-empty strings, and so on.
+
+`bool(value)` shows how Python will treat a value:
+
+```python
+print(bool(""))      # False
+print(bool("0"))     # True  — a non-empty string!
+```
+
+`and`/`or` also **short-circuit**: in `a or b`, if `a` is truthy, Python doesn't even look at `b`.
+--- predict
+What does this print?
+```python
+print(bool(0), bool(42), bool(""), bool(" "))
+```
+> 0 and the empty string are falsy. 42 and a string containing a space are truthy.
+--- predict
+What does this print?
+```python
+x = 7
+print(x > 5 and x < 10, x < 5 or x == 7, not x == 7)
+```
+> 7 is between 5 and 10 (True), `x == 7` makes the `or` True, and `not True` is False.
+--- question
+Which value is **truthy**?
+[ ] `0`
+[ ] `None`
+[x] `"False"`
+[ ] `""`
+> `"False"` is a non-empty string, so it's truthy — even though the text says False.
+--- predict
+What does this print?
+```python
+print(3 < 5 < 4, 1 <= 1 < 2)
+```
+> Chained comparisons check each pair: 3 < 5 is True but 5 < 4 is False, so the first is False. 1 <= 1 and 1 < 2 are both True.
+
+=== lesson py-07-04
+title: Logic gates
+type: challenge
+difficulty: 2
+minutes: 8
+skills: booleans, electronics
+--- objective
+Model digital logic gates with Python's boolean operators.
+--- explain
+Digital electronics is built from **logic gates**: tiny circuits that take on/off inputs and produce an on/off output. Each gate matches a boolean expression:
+
+| Gate | Output is 1 when… | Python |
+|---|---|---|
+| AND | both inputs are 1 | `a and b` |
+| OR | at least one input is 1 | `a or b` |
+| NOT | the input is 0 | `not a` |
+| NAND | not (both are 1) | `not (a and b)` |
+| XOR | exactly one input is 1 | `a != b` |
+
+Every chip in a computer — including the one running this page — is made of billions of these.
+--- task
+For the inputs `a` and `b` (booleans set at the top), print a truth line in this exact format (shown for `a = True`, `b = False`):
+
+```
+AND=False OR=True NAND=True XOR=True
+```
+--- starter
+a = True
+b = False
+--- solution
+a = True
+b = False
+print(f"AND={a and b} OR={a or b} NAND={not (a and b)} XOR={a != b}")
+--- tests
+def expected(a, b):
+    return f"AND={a and b} OR={a or b} NAND={not (a and b)} XOR={a != b}"
+
+@cf.test("a=True, b=False")
+def _():
+    cf.output(expected(True, False), cf.run())
+
+@cf.test("full truth table", hidden=True)
+def _():
+    for a in (False, True):
+        for b in (False, True):
+            cf.output(expected(a, b), cf.run_with(a=a, b=b), f"With a={a}, b={b}")
+--- hints
+- An f-string can hold several expressions: `f"AND={a and b} ..."`.
+- NAND is the opposite of AND: `not (a and b)`.
+- XOR is True when the inputs differ: `a != b`.
+--- why
+Each gate is a single boolean expression over `a` and `b`. Printing them inside one f-string produces the whole line; the hidden test checks all four input combinations — the gate's complete **truth table**.
+--- mistakes
+- Writing `not a and b` for NAND — without brackets, `not` applies only to `a`.
+- Using `a or b` for XOR — that's also True when both are True.
+
+=== lesson py-07-05
+title: Chapter exam — boolean logic
+type: exam
+minutes: 5
+skills: booleans
+--- question
+What is the difference between `=` and `==`?
+[x] `=` assigns a value; `==` compares two values
+[ ] They are interchangeable
+[ ] `==` assigns; `=` compares
+> Using `=` inside a condition is a classic bug — Python will usually report a SyntaxError.
+--- predict
+What does this print?
+```python
+speed = 55
+limit = 50
+print(speed > limit and speed - limit < 10)
+```
+> 55 > 50 is True and 55 − 50 = 5 is less than 10, so both sides are True.
+--- question
+Which expression is True when `x` is between 1 and 10 inclusive?
+[ ] `1 < x < 10`
+[x] `1 <= x <= 10`
+[ ] `x >= 1 or x <= 10`
+> Inclusive means the ends count, so use `<=`. The `or` version is True for every number.
+--- predict
+What does this print?
+```python
+print(not (True and False), False or None)
+```
+> `True and False` is False, so `not` gives True. `False or None` returns its last operand, `None`.

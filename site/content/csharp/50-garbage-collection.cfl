@@ -1,0 +1,258 @@
+chapter: cs-50
+title: Garbage collection
+level: advanced
+summary: How the .NET garbage collector works — reachability, generations, the large object heap, finalizers — and practical techniques that reduce GC pressure such as weak references and object pooling.
+
+=== lesson cs-50-01
+title: How the GC works
+type: quiz
+minutes: 7
+skills: memory, gc
+--- explain
+The .NET **garbage collector** reclaims heap objects that are no longer **reachable**. Starting from **roots** (static fields, local variables on the stack, CPU registers), it marks every object it can reach; everything else is garbage and its memory is reused.
+
+**Generations** make this fast, based on the observation that most objects die young:
+
+- **Gen 0** — new objects; collected very often and cheaply.
+- **Gen 1** — survived one collection; a buffer between young and old.
+- **Gen 2** — long-lived objects (caches, singletons); collected rarely, more expensive.
+- **Large Object Heap (LOH)** — objects ≥ 85,000 bytes, collected with Gen 2.
+
+**Finalizers** (`~MyType()`) run on a background thread some time after an object becomes unreachable — unpredictably, and they make collection slower. Use `IDisposable` for cleanup; a finalizer is only a safety net for unmanaged handles.
+
+Avoid calling `GC.Collect()` in normal code — the runtime tunes itself better than manual calls.
+--- question
+When does an object become eligible for garbage collection?
+[x] When no root can reach it through any chain of references
+[ ] When its method returns
+[ ] Exactly 60 seconds after it was created
+> Reachability, not scope or time, decides.
+--- question
+Why are most collections cheap?
+[x] Most objects die young, so Gen 0 collections examine a small set of new objects
+[ ] The GC never moves objects
+[ ] Objects are freed with reference counting
+> Generational collection focuses on the youngest objects.
+--- question
+What is the recommended way to release a file handle promptly?
+[x] Implement IDisposable and use a using statement
+[ ] Write a finalizer and call GC.Collect()
+[ ] Set the variable to null
+> Disposal is deterministic; finalization is not.
+
+=== lesson cs-50-02
+title: Object pooling
+type: code
+difficulty: 4
+minutes: 11
+skills: memory, gc, generics
+--- objective
+Reduce allocations in hot paths by reusing objects from a pool.
+--- explain
+Allocating many short-lived buffers (e.g. one per network packet) creates GC pressure. A **pool** keeps returned objects and hands them out again:
+
+```csharp
+var buffer = ArrayPool<byte>.Shared.Rent(4096);   // may be larger than requested
+try { ... } finally { ArrayPool<byte>.Shared.Return(buffer); }
+```
+
+A pool should:
+
+- reuse returned objects before creating new ones,
+- cap how many it keeps (an unbounded pool is a memory leak),
+- optionally **reset** objects so no data leaks between users.
+--- task
+Write a generic `class ObjectPool<T> where T : class` with constructor `(Func<T> factory, int maxRetained, Action<T>? reset = null)` and:
+
+- `T Rent()` — returns a pooled object if available (most recently returned first), otherwise creates one with the factory
+- `void Return(T item)` — runs `reset` on the item, then keeps it if fewer than `maxRetained` are pooled (otherwise drops it)
+- `int Created` — how many objects the factory has made
+- `int Available` — how many are waiting in the pool
+--- starter
+class ObjectPool<T> where T : class
+{
+    private readonly Func<T> _factory;
+
+    public ObjectPool(Func<T> factory, int maxRetained, Action<T>? reset = null) => _factory = factory;
+
+    public T Rent() => _factory();
+
+    public void Return(T item) { }
+}
+--- solution
+class ObjectPool<T> where T : class
+{
+    private readonly Func<T> _factory;
+    private readonly Action<T>? _reset;
+    private readonly int _maxRetained;
+    private readonly Stack<T> _items = new();
+
+    public ObjectPool(Func<T> factory, int maxRetained, Action<T>? reset = null)
+    {
+        _factory = factory;
+        _maxRetained = maxRetained;
+        _reset = reset;
+    }
+
+    public int Created { get; private set; }
+    public int Available => _items.Count;
+
+    public T Rent()
+    {
+        if (_items.TryPop(out var item)) return item;
+        Created++;
+        return _factory();
+    }
+
+    public void Return(T item)
+    {
+        _reset?.Invoke(item);
+        if (_items.Count < _maxRetained) _items.Push(item);
+    }
+}
+--- tests
+using CodeForge.Testing;
+using System.Text;
+
+public static class LessonTests
+{
+    static object Pool(int max, Action<StringBuilder>? reset = null) =>
+        Activator.CreateInstance(CF.Type("ObjectPool`1").MakeGenericType(typeof(StringBuilder)),
+            (Func<StringBuilder>)(() => new StringBuilder()), max, reset)!;
+
+    [Test("reuses returned objects")]
+    public static void Reuse()
+    {
+        var pool = Pool(4);
+        var a = (StringBuilder)CF.Invoke(pool, "Rent")!;
+        var b = (StringBuilder)CF.Invoke(pool, "Rent")!;
+        CF.Invoke(pool, "Return", a);
+        CF.Invoke(pool, "Return", b);
+        CF.True(ReferenceEquals(b, CF.Invoke(pool, "Rent")), "Rent should return the most recently returned object.");
+        CF.True(ReferenceEquals(a, CF.Invoke(pool, "Rent")), "Then the one returned before it.");
+        CF.Invoke(pool, "Rent");
+        CF.Equal(3, CF.Get(pool, "Created"), "objects created");
+        CF.Equal(0, CF.Get(pool, "Available"), "available after renting everything");
+    }
+
+    [Test("limits and reset")]
+    public static void Limits()
+    {
+        var pool = Pool(2, sb => sb.Clear());
+        var items = Enumerable.Range(0, 5).Select(_ => (StringBuilder)CF.Invoke(pool, "Rent")!).ToList();
+        items[0].Append("secret");
+        foreach (var it in items) CF.Invoke(pool, "Return", it);
+        CF.Equal(2, CF.Get(pool, "Available"), "the pool keeps at most maxRetained objects");
+        CF.Equal("", items[0].ToString(), "returned objects are reset");
+    }
+}
+--- hints
+- Store pooled items in a `Stack<T>` so the most recently returned comes out first.
+- `Rent`: `if (_items.TryPop(out var item)) return item;` otherwise increment `Created` and call the factory.
+- `Return`: call `_reset?.Invoke(item)` then push only if the stack is below the limit.
+--- why
+Reusing objects turns thousands of allocations into a handful, so the GC has far less to do; the cap stops the pool from growing without bound, and the reset hook prevents data leaking between users.
+--- mistakes
+- Never limiting the pool size (it becomes a memory leak).
+- Forgetting to count only objects the factory actually created.
+
+=== lesson cs-50-03
+title: Weak references and caches
+type: code
+difficulty: 4
+minutes: 10
+skills: memory, gc, dictionaries
+--- objective
+Build a cache that doesn't keep objects alive with `WeakReference<T>`.
+--- explain
+A normal cache holds **strong** references: cached objects can never be collected, even if nobody else uses them. A `WeakReference<T>` lets the GC collect the target when memory is needed:
+
+```csharp
+var weak = new WeakReference<byte[]>(bigArray);
+if (weak.TryGetTarget(out var data))
+    Use(data);          // still alive
+else
+    Reload();           // collected — recreate it
+```
+
+`ConditionalWeakTable<TKey, TValue>` attaches data to objects without keeping the keys alive. For most caches, `MemoryCache` with size limits and expiration is the practical choice; weak caches suit large objects that are cheap to recreate.
+--- task
+Write `class WeakCache<TKey, TValue> where TKey : notnull where TValue : class` with:
+
+- `TValue GetOrLoad(TKey key, Func<TKey, TValue> loader)` — return the cached value if its weak reference is still alive; otherwise load, cache (as a weak reference) and return it
+- `int Loads` — how many times the loader ran
+- `int Compact()` — remove entries whose targets have been collected; return how many were removed
+--- starter
+class WeakCache<TKey, TValue> where TKey : notnull where TValue : class
+{
+    private readonly Dictionary<TKey, TValue> _items = new();
+
+    public int Loads { get; private set; }
+
+    public TValue GetOrLoad(TKey key, Func<TKey, TValue> loader)
+    {
+        Loads++;
+        return loader(key);
+    }
+}
+--- solution
+class WeakCache<TKey, TValue> where TKey : notnull where TValue : class
+{
+    private readonly Dictionary<TKey, WeakReference<TValue>> _items = new();
+
+    public int Loads { get; private set; }
+
+    public TValue GetOrLoad(TKey key, Func<TKey, TValue> loader)
+    {
+        if (_items.TryGetValue(key, out var weak) && weak.TryGetTarget(out var cached))
+            return cached;
+        var value = loader(key);
+        Loads++;
+        _items[key] = new WeakReference<TValue>(value);
+        return value;
+    }
+
+    public int Compact()
+    {
+        var dead = _items.Where(kv => !kv.Value.TryGetTarget(out _)).Select(kv => kv.Key).ToList();
+        foreach (var key in dead) _items.Remove(key);
+        return dead.Count;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object Cache() => Activator.CreateInstance(CF.Type("WeakCache`2").MakeGenericType(typeof(string), typeof(byte[])))!;
+
+    [Test("caches while values are alive")]
+    public static void Caches()
+    {
+        var cache = Cache();
+        Func<string, byte[]> load = k => new byte[k.Length * 1000];
+        var a = (byte[])CF.Invoke(cache, "GetOrLoad", "alpha", load)!;
+        var a2 = (byte[])CF.Invoke(cache, "GetOrLoad", "alpha", load)!;
+        var b = (byte[])CF.Invoke(cache, "GetOrLoad", "beta", load)!;
+        CF.True(ReferenceEquals(a, a2), "The second GetOrLoad for the same key should return the cached object.");
+        CF.Equal(2, CF.Get(cache, "Loads"), "loader calls");
+        CF.Equal(0, CF.Invoke(cache, "Compact"), "Compact while everything is alive");
+        GC.KeepAlive(a); GC.KeepAlive(b);
+    }
+
+    [Test("stores weak references", Hidden = true)]
+    public static void Weak()
+    {
+        CF.SourceContains("WeakReference<", "Store values as WeakReference<TValue>.");
+        CF.SourceContains("TryGetTarget", "Check whether a target is still alive with TryGetTarget.");
+    }
+}
+--- hints
+- Store `Dictionary<TKey, WeakReference<TValue>>`.
+- `weak.TryGetTarget(out var cached)` returns `false` if the object was collected.
+- In `Compact`, collect the dead keys into a list first, then remove them (don't modify a dictionary while enumerating it).
+--- why
+The cache never prevents collection: while callers hold the value it's reused, and once the GC reclaims it the next request simply reloads it. `Compact` cleans up the dead entries.
+--- mistakes
+- Keeping a strong reference somewhere else in the cache, defeating the purpose.
+- Removing from the dictionary inside a `foreach` over it.

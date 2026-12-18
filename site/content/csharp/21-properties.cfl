@@ -1,0 +1,239 @@
+chapter: cs-21
+title: Properties
+level: intermediate
+summary: Expose data safely with properties — auto-properties, get/set/init accessors, validation in setters, computed and read-only properties, and required members.
+
+=== lesson cs-21-01
+title: Auto-properties and accessors
+type: code
+difficulty: 2
+minutes: 7
+skills: properties, classes
+--- objective
+Replace public fields with properties and control who can set them.
+--- explain
+A **property** looks like a field to callers but is really a pair of methods (`get`/`set`). The simplest form is an **auto-property**:
+
+```csharp
+class Sensor
+{
+    public string Name { get; set; } = "";     // read & write
+    public double Reading { get; private set; } // anyone reads, only the class writes
+    public DateTime Created { get; } = DateTime.Now;   // read-only after construction
+    public string Unit { get; init; } = "C";   // settable only during object initialisation
+}
+
+var s = new Sensor { Name = "T1", Unit = "K" };   // init accessors work here
+```
+
+Why not public fields? Properties let you add validation or logic later **without changing how callers use them**, and accessors like `private set` express intent precisely. Convention: properties are PascalCase.
+--- task
+Write `class Probe` with:
+
+- `string Name { get; init; }` (default `""`)
+- `double Depth { get; private set; }`
+- `int Samples { get; private set; }`
+- `void Descend(double metres)` that increases `Depth` (ignore non-positive amounts)
+- `void TakeSample()` that increments `Samples`
+--- starter
+class Probe
+{
+    public string Name;
+    public double Depth;
+    public int Samples;
+}
+--- solution
+class Probe
+{
+    public string Name { get; init; } = "";
+    public double Depth { get; private set; }
+    public int Samples { get; private set; }
+
+    public void Descend(double metres)
+    {
+        if (metres > 0) Depth += metres;
+    }
+
+    public void TakeSample() => Samples++;
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+public static class LessonTests
+{
+    [Test("behaviour")]
+    public static void Behaviour()
+    {
+        var p = CF.New("Probe");
+        CF.Invoke(p, "Descend", 12.5);
+        CF.Invoke(p, "Descend", -3.0);
+        CF.Invoke(p, "TakeSample");
+        CF.Invoke(p, "TakeSample");
+        CF.Near(12.5, CF.Get(p, "Depth"), what: "Depth");
+        CF.Equal(2, CF.Get(p, "Samples"), "Samples");
+    }
+
+    [Test("uses properties with restricted setters")]
+    public static void Accessors()
+    {
+        var t = CF.Type("Probe");
+        var depth = t.GetProperty("Depth");
+        CF.True(depth != null, "Depth should be a property ({ get; private set; }), not a field.");
+        CF.True(depth!.SetMethod != null && !depth.SetMethod.IsPublic, "Depth's setter should be private.");
+        var name = t.GetProperty("Name");
+        CF.True(name != null && name.SetMethod != null && name.SetMethod.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.Name == "IsExternalInit"), "Name should use an init accessor.");
+    }
+}
+--- hints
+- Replace each field with a property: `public double Depth { get; private set; }`.
+- `init` instead of `set` allows setting only in an object initializer.
+- `Descend` updates `Depth` inside the class, where the private setter is allowed.
+--- why
+Outside code can read `Depth` and `Samples` but can only change them through methods that enforce the rules. `init` makes `Name` fixed after creation.
+--- mistakes
+- Leaving public fields — anyone could set `Depth = -1000`.
+- Using `private get` (callers couldn't read the value at all).
+
+=== lesson cs-21-02
+title: Validation and computed properties
+type: code
+difficulty: 3
+minutes: 8
+skills: properties, encapsulation
+--- objective
+Write full properties with backing fields and validation, plus computed properties.
+--- explain
+When a property needs logic, write the accessors yourself with a **backing field**:
+
+```csharp
+class Thermostat
+{
+    private double _target = 20;
+
+    public double Target
+    {
+        get => _target;
+        set
+        {
+            if (value < 5 || value > 30) throw new ArgumentOutOfRangeException(nameof(value));
+            _target = value;          // 'value' is the incoming value
+        }
+    }
+
+    public double TargetF => _target * 9 / 5 + 32;   // computed, read-only
+}
+```
+
+(C# 14 also offers the `field` keyword so simple validation doesn't need a separately declared backing field: `set => field = value > 0 ? value : throw ...;`.)
+--- task
+Write `class Motor` with:
+
+- `int Rpm` property: valid range 0–12000, else `ArgumentOutOfRangeException`
+- `double Load` property: clamped silently to 0.0–1.0 (no exception)
+- computed `double PowerWatts` = `Rpm * Load * 0.05`
+- computed `bool IsOverloaded` = `Load > 0.9 && Rpm > 10000`
+--- starter
+class Motor
+{
+    public int Rpm { get; set; }
+    public double Load { get; set; }
+}
+--- solution
+class Motor
+{
+    private int _rpm;
+    private double _load;
+
+    public int Rpm
+    {
+        get => _rpm;
+        set
+        {
+            if (value < 0 || value > 12000) throw new ArgumentOutOfRangeException(nameof(value), "rpm must be 0-12000");
+            _rpm = value;
+        }
+    }
+
+    public double Load
+    {
+        get => _load;
+        set => _load = Math.Clamp(value, 0.0, 1.0);
+    }
+
+    public double PowerWatts => Rpm * Load * 0.05;
+
+    public bool IsOverloaded => Load > 0.9 && Rpm > 10000;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("computed properties")]
+    public static void Computed()
+    {
+        var m = CF.New("Motor");
+        CF.Set(m, "Rpm", 8000);
+        CF.Set(m, "Load", 0.5);
+        CF.Near(200, CF.Get(m, "PowerWatts"), what: "PowerWatts");
+        CF.Equal(false, CF.Get(m, "IsOverloaded"), "IsOverloaded");
+        CF.Set(m, "Rpm", 11000);
+        CF.Set(m, "Load", 0.95);
+        CF.Equal(true, CF.Get(m, "IsOverloaded"), "IsOverloaded at high load");
+    }
+
+    [Test("validation and clamping")]
+    public static void Validation()
+    {
+        var m = CF.New("Motor");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Set(m, "Rpm", 13000), "Rpm = 13000");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Set(m, "Rpm", -1), "Rpm = -1");
+        CF.Set(m, "Load", 1.7);
+        CF.Near(1.0, CF.Get(m, "Load"), what: "Load after setting 1.7");
+    }
+
+    [Test("computed properties are read-only", Hidden = true)]
+    public static void ReadOnly() => CF.True(CF.Type("Motor").GetProperty("PowerWatts")?.SetMethod == null, "PowerWatts should have no setter.");
+}
+--- hints
+- Declare private backing fields `_rpm` and `_load`.
+- In the `Rpm` setter, throw for out-of-range values; in `Load`, use `Math.Clamp`.
+- Expression-bodied properties: `public double PowerWatts => Rpm * Load * 0.05;`.
+--- why
+Setters enforce the rules every time a value is assigned; computed properties always reflect the current state and can't get out of sync because they're never stored.
+--- mistakes
+- Assigning `Rpm = value` inside the `Rpm` setter — infinite recursion (stack overflow).
+- Storing `PowerWatts` in a field that isn't updated when Rpm changes.
+
+=== lesson cs-21-03
+title: Chapter exam — properties
+type: exam
+minutes: 4
+skills: properties
+--- question
+What can set an `init`-only property?
+[ ] Any code at any time
+[x] Constructors and object initializers, at creation time
+[ ] Nothing — it's always default
+> After initialisation the value is fixed.
+--- predict
+What does this print?
+```csharp
+var c = new Circle { Radius = 2 };
+c.Radius = 3;
+Console.WriteLine($"{c.Radius} {c.Area:F2}");
+
+class Circle
+{
+    public double Radius { get; set; }
+    public double Area => Math.PI * Radius * Radius;
+}
+```
+> Area is computed from the current Radius every time it's read.
+--- question
+Why prefer properties over public fields?
+[x] You can add validation or computation later without changing callers
+[ ] Fields can't store numbers
+[ ] Properties use less memory
+> The calling syntax stays `obj.Name` either way.

@@ -1,0 +1,321 @@
+chapter: cs-45
+title: Pattern matching
+level: advanced
+summary: Modern C# patterns — type, property, relational, logical, tuple and list patterns — in switch expressions and is-expressions.
+
+=== lesson cs-45-01
+title: Type and property patterns
+type: code
+difficulty: 3
+minutes: 10
+skills: pattern-matching, records
+--- objective
+Branch on an object's type and shape with switch expressions.
+--- explain
+A **switch expression** matches a value against patterns, top to bottom:
+
+```csharp
+string Describe(object o) => o switch
+{
+    null => "nothing",
+    int n when n < 0 => "negative int",                // type pattern + guard
+    int n => $"int {n}",
+    string { Length: 0 } => "empty string",            // property pattern
+    Point { X: 0, Y: 0 } => "origin",
+    Point { X: var x, Y: var y } => $"point {x},{y}",  // capture properties
+    _ => "something else"                              // discard: matches anything
+};
+```
+
+The compiler warns if a switch expression may not cover every case, and errors if a case can never be reached.
+--- task
+Records `Circle(double R)`, `Rect(double W, double H)` and `Triangle(double A, double B, double C)` are provided. Write `static string Describe(object shape)` using a switch expression:
+
+- `null` → `"no shape"`
+- a circle with R ≤ 0, a rect with W or H ≤ 0 → `"invalid"`
+- a rect with W == H → `"square <W>"`
+- other rects → `"rect <W>x<H>"`
+- circle → `"circle r=<R>"`
+- triangle with all three sides equal → `"equilateral triangle"`; otherwise `"triangle"`
+- anything else → `"unknown"`
+--- starter
+static string Describe(object shape)
+{
+    if (shape is Circle c) return "circle r=" + c.R;
+    return "unknown";
+}
+
+record Circle(double R);
+record Rect(double W, double H);
+record Triangle(double A, double B, double C);
+--- solution
+static string Describe(object shape) => shape switch
+{
+    null => "no shape",
+    Circle { R: <= 0 } => "invalid",
+    Rect { W: <= 0 } or Rect { H: <= 0 } => "invalid",
+    Rect { W: var w, H: var h } when w == h => $"square {w}",
+    Rect r => $"rect {r.W}x{r.H}",
+    Circle c => $"circle r={c.R}",
+    Triangle { A: var a, B: var b, C: var c } when a == b && b == c => "equilateral triangle",
+    Triangle => "triangle",
+    _ => "unknown"
+};
+
+record Circle(double R);
+record Rect(double W, double H);
+record Triangle(double A, double B, double C);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string D(object? o) => (string)CF.Call("Describe", o)!;
+
+    [Test("shapes")]
+    public static void Shapes()
+    {
+        CF.Equal("circle r=2.5", D(CF.New("Circle", 2.5)));
+        CF.Equal("square 3", D(CF.New("Rect", 3.0, 3.0)));
+        CF.Equal("rect 4x2", D(CF.New("Rect", 4.0, 2.0)));
+        CF.Equal("equilateral triangle", D(CF.New("Triangle", 2.0, 2.0, 2.0)));
+        CF.Equal("triangle", D(CF.New("Triangle", 3.0, 4.0, 5.0)));
+    }
+
+    [Test("edge cases")]
+    public static void Edges()
+    {
+        CF.Equal("no shape", D(null), "null");
+        CF.Equal("invalid", D(CF.New("Circle", 0.0)), "Circle(0)");
+        CF.Equal("invalid", D(CF.New("Rect", 5.0, -1.0)), "Rect(5, -1)");
+        CF.Equal("unknown", D("hexagon"), "a string");
+    }
+
+    [Test("uses a switch expression", Hidden = true)]
+    public static void Switch() => CF.SourceMatches(@"\bswitch\s*\{", "Use a switch expression: shape switch { ... }.");
+}
+--- hints
+- Put the specific cases (invalid sizes, squares) **before** the general `Rect r` case.
+- Relational patterns work inside property patterns: `Circle { R: <= 0 }`.
+- `when` adds a condition: `Rect { W: var w, H: var h } when w == h`.
+--- why
+Patterns are tried in order, so specific shapes come first; property patterns read each record's fields directly, and the final `_` handles anything unexpected.
+--- mistakes
+- Putting `Rect r` before the square case — the compiler reports the later case as unreachable.
+- Forgetting the `null` case, which would otherwise fall to `_`.
+
+=== lesson cs-45-02
+title: Relational, logical and list patterns
+type: code
+difficulty: 4
+minutes: 11
+skills: pattern-matching, arrays
+--- objective
+Match ranges with relational/logical patterns and parse commands with list patterns.
+--- explain
+**Relational** (`<`, `>=`, …) and **logical** (`and`, `or`, `not`) patterns describe ranges cleanly:
+
+```csharp
+string Band(int hz) => hz switch
+{
+    < 20 => "infrasound",
+    >= 20 and <= 20_000 => "audible",
+    _ => "ultrasound"
+};
+if (input is not null and not "") { ... }
+```
+
+**List patterns** match arrays and lists by shape:
+
+```csharp
+string Parse(string[] words) => words switch
+{
+    [] => "empty",
+    ["stop"] => "stop",
+    ["move", var dir] => $"move {dir} 1",
+    ["move", var dir, var n] when int.TryParse(n, out var k) => $"move {dir} {k}",
+    ["say", .. var rest] => string.Join(" ", rest),   // slice pattern
+    _ => "unknown"
+};
+```
+--- task
+Write:
+
+- `static string Battery(int percent)` → `"invalid"` (< 0 or > 100), `"critical"` (0–9), `"low"` (10–29), `"ok"` (30–89), `"full"` (90–100) — using relational/logical patterns
+- `static string Command(string line)` — split on spaces (remove empty entries) and match:
+  - `[]` → `"empty"`
+  - `["stop"]` → `"STOP"`
+  - `["move", "forward" or "back", var n]` with `n` a positive int → `"MOVE <dir> <n>"`
+  - `["turn", "left" or "right"]` → `"TURN <dir>"`
+  - `["say", ..]` with at least one word → `"SAY <words joined by space>"`
+  - anything else → `"ERROR"`
+--- starter
+static string Battery(int percent)
+{
+    if (percent < 30) return "low";
+    return "ok";
+}
+
+static string Command(string line) => "ERROR";
+--- solution
+static string Battery(int percent) => percent switch
+{
+    < 0 or > 100 => "invalid",
+    < 10 => "critical",
+    < 30 => "low",
+    < 90 => "ok",
+    _ => "full"
+};
+
+static string Command(string line) =>
+    line.Split(' ', StringSplitOptions.RemoveEmptyEntries) switch
+    {
+        [] => "empty",
+        ["stop"] => "STOP",
+        ["move", ("forward" or "back") and var dir, var n] when int.TryParse(n, out var k) && k > 0 => $"MOVE {dir} {k}",
+        ["turn", ("left" or "right") and var dir] => $"TURN {dir}",
+        ["say", .. var words] when words.Length > 0 => "SAY " + string.Join(" ", words),
+        _ => "ERROR"
+    };
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("battery bands")]
+    public static void Bands()
+    {
+        var cases = new (int, string)[] { (-1, "invalid"), (0, "critical"), (9, "critical"), (10, "low"), (29, "low"), (30, "ok"), (89, "ok"), (90, "full"), (100, "full"), (101, "invalid") };
+        foreach (var (p, expected) in cases) CF.Equal(expected, CF.Call("Battery", p), $"Battery({p})");
+    }
+
+    [Test("commands")]
+    public static void Commands()
+    {
+        var cases = new (string, string)[] {
+            ("", "empty"), ("stop", "STOP"), ("move forward 3", "MOVE forward 3"), ("  move   back 10 ", "MOVE back 10"),
+            ("move sideways 3", "ERROR"), ("move forward -2", "ERROR"), ("move forward", "ERROR"),
+            ("turn left", "TURN left"), ("turn around", "ERROR"), ("say hello there", "SAY hello there"), ("say", "ERROR"), ("dance", "ERROR") };
+        foreach (var (line, expected) in cases) CF.Equal(expected, CF.Call("Command", line), $"Command(\"{line}\")");
+    }
+
+    [Test("uses list patterns", Hidden = true)]
+    public static void ListPatterns() => CF.SourceMatches(@"\[\s*\]\s*=>", "Match commands with list patterns, e.g. [] => \"empty\".");
+}
+--- hints
+- Switch arms are checked in order, so `< 10` after `< 0 or > 100` means "0 to 9".
+- `("forward" or "back") and var dir` matches either word and captures it. The parentheses matter: `and` binds tighter than `or`, and a variable can't be declared inside an `or` pattern.
+- `.. var words` captures the rest of the array as a slice.
+--- why
+Ordered relational arms express ranges without repeating bounds, and list patterns check the command's shape and pull out its parts in one step instead of index-juggling.
+--- mistakes
+- Splitting without `RemoveEmptyEntries`, so extra spaces create empty words.
+- Accepting zero or negative step counts.
+
+=== lesson cs-45-03
+title: Tuple patterns and state machines
+type: code
+difficulty: 4
+minutes: 10
+skills: pattern-matching, enums
+--- objective
+Implement a state machine as a switch on a `(state, event)` tuple.
+--- explain
+Switching on a **tuple** matches several values at once — perfect for state machines:
+
+```csharp
+Light Next(Light s, Signal e) => (s, e) switch
+{
+    (Light.Red, Signal.Timer) => Light.Green,
+    (Light.Green, Signal.Timer) => Light.Yellow,
+    (Light.Yellow, Signal.Timer) => Light.Red,
+    (_, Signal.Fault) => Light.FlashingRed,
+    (var state, _) => state                  // ignore anything else
+};
+```
+--- task
+Enums `ArmState { Idle, Moving, Gripping, Holding, Fault }` and `ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }` are provided. Write `static ArmState Next(ArmState state, ArmEvent e)`:
+
+- Idle + Move → Moving; Moving + Arrived → Idle
+- Idle + Grip → Gripping; Gripping + Gripped → Holding; Holding + Release → Idle
+- Holding + Move → Moving is **not** allowed — any other combination keeps the current state
+- Error from any state → Fault; Fault + Reset → Idle; in Fault every other event is ignored
+
+Also write `static ArmState Run(params ArmEvent[] events)` starting from Idle.
+--- starter
+static ArmState Next(ArmState state, ArmEvent e)
+{
+    if (e == ArmEvent.Move) return ArmState.Moving;
+    return state;
+}
+
+static ArmState Run(params ArmEvent[] events) => ArmState.Idle;
+
+enum ArmState { Idle, Moving, Gripping, Holding, Fault }
+enum ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }
+--- solution
+static ArmState Next(ArmState state, ArmEvent e) => (state, e) switch
+{
+    (_, ArmEvent.Error) => ArmState.Fault,
+    (ArmState.Fault, ArmEvent.Reset) => ArmState.Idle,
+    (ArmState.Idle, ArmEvent.Move) => ArmState.Moving,
+    (ArmState.Moving, ArmEvent.Arrived) => ArmState.Idle,
+    (ArmState.Idle, ArmEvent.Grip) => ArmState.Gripping,
+    (ArmState.Gripping, ArmEvent.Gripped) => ArmState.Holding,
+    (ArmState.Holding, ArmEvent.Release) => ArmState.Idle,
+    _ => state
+};
+
+static ArmState Run(params ArmEvent[] events)
+{
+    var state = ArmState.Idle;
+    foreach (var e in events) state = Next(state, e);
+    return state;
+}
+
+enum ArmState { Idle, Moving, Gripping, Holding, Fault }
+enum ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object S(string n) => Enum.Parse(CF.Type("ArmState"), n);
+    static object E(string n) => Enum.Parse(CF.Type("ArmEvent"), n);
+    static string Next(string s, string e) => CF.Call("Next", S(s), E(e))!.ToString()!;
+    static string Run(params string[] events)
+    {
+        var arr = Array.CreateInstance(CF.Type("ArmEvent"), events.Length);
+        for (int i = 0; i < events.Length; i++) arr.SetValue(E(events[i]), i);
+        return CF.Call("Run", arr)!.ToString()!;
+    }
+
+    [Test("transitions")]
+    public static void Transitions()
+    {
+        CF.Equal("Moving", Next("Idle", "Move"));
+        CF.Equal("Holding", Next("Gripping", "Gripped"));
+        CF.Equal("Holding", Next("Holding", "Move"), "Holding + Move is ignored");
+        CF.Equal("Fault", Next("Holding", "Error"));
+        CF.Equal("Fault", Next("Fault", "Move"), "Fault ignores Move");
+        CF.Equal("Idle", Next("Fault", "Reset"));
+    }
+
+    [Test("event sequences")]
+    public static void Sequences()
+    {
+        CF.Equal("Idle", Run("Grip", "Gripped", "Release", "Move", "Arrived"));
+        CF.Equal("Holding", Run("Grip", "Gripped", "Move", "Arrived"));
+        CF.Equal("Moving", Run("Move", "Error", "Grip", "Reset", "Move"));
+        CF.Equal("Idle", Run(), "no events");
+    }
+}
+--- hints
+- Switch on the tuple: `(state, e) switch { ... }`.
+- Put `(_, ArmEvent.Error)` first so it applies in every state.
+- End with `_ => state` to keep the state for every other combination.
+--- why
+The whole behaviour lives in one table of `(state, event) => next` rules that's easy to compare against a specification diagram; the discard arm makes "everything else is ignored" explicit.
+--- mistakes
+- Placing the general `_ => state` arm before specific ones (they become unreachable — a compile error).
+- Letting `Reset` work outside the Fault state.

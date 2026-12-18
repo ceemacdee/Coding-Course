@@ -1,0 +1,179 @@
+chapter: py-45
+title: Context managers
+level: advanced
+summary: Guarantee setup and cleanup with the with statement — writing context managers with __enter__/__exit__ and with contextlib.contextmanager.
+
+=== lesson py-45-01
+title: __enter__ and __exit__
+type: code
+difficulty: 3
+minutes: 10
+skills: context-managers, classes, exceptions
+--- objective
+Write a class-based context manager that always cleans up.
+--- explain
+`with` guarantees cleanup, even if an exception occurs:
+
+```python
+with open("data.txt") as f:   # __enter__ opens, returns f
+    ...                       # body
+# __exit__ runs here: the file is closed, error or not
+```
+
+Any class can be a context manager:
+
+```python
+class Timer:
+    def __enter__(self):
+        self.start = time.perf_counter()
+        return self                      # bound to the name after 'as'
+    def __exit__(self, exc_type, exc, tb):
+        self.elapsed = time.perf_counter() - self.start
+        return False                     # False = don't swallow exceptions
+```
+
+`__exit__` receives the exception details (or `None`s). Returning `True` suppresses the exception — use that sparingly.
+--- task
+Write `class PowerRail(name, log)` modelling a lab power supply: `__enter__` appends `"<name> ON"` to the `log` list and returns `self`; `__exit__` appends `"<name> OFF"` (always — even after an error) and, if an exception occurred, first appends `"<name> FAULT: <ExceptionType>"`. Exceptions must **not** be suppressed.
+--- starter
+class PowerRail:
+    def __init__(self, name, log):
+        self.name = name
+        self.log = log
+--- solution
+class PowerRail:
+    def __init__(self, name, log):
+        self.name = name
+        self.log = log
+
+    def __enter__(self):
+        self.log.append(f"{self.name} ON")
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None:
+            self.log.append(f"{self.name} FAULT: {exc_type.__name__}")
+        self.log.append(f"{self.name} OFF")
+        return False
+--- tests
+@cf.test("normal use")
+def _():
+    log = []
+    P = cf.cls("PowerRail")
+    with P("5V", log) as rail:
+        log.append("work")
+        cf.true(rail is not None and rail.name == "5V", "__enter__ should return self")
+    cf.equal(["5V ON", "work", "5V OFF"], log)
+
+@cf.test("errors are logged and re-raised")
+def _():
+    log = []
+    P = cf.cls("PowerRail")
+    try:
+        with P("12V", log):
+            raise ZeroDivisionError()
+        cf.true(False, "The exception should not be suppressed.")
+    except ZeroDivisionError:
+        pass
+    cf.equal(["12V ON", "12V FAULT: ZeroDivisionError", "12V OFF"], log)
+
+@cf.test("nested rails", hidden=True)
+def _():
+    log = []
+    P = cf.cls("PowerRail")
+    with P("A", log), P("B", log):
+        pass
+    cf.equal(["A ON", "B ON", "B OFF", "A OFF"], log)
+--- hints
+- `__enter__(self)` logs ON and returns `self`.
+- `__exit__(self, exc_type, exc, tb)`: if `exc_type` isn't None, log the fault with `exc_type.__name__`.
+- Return `False` so exceptions continue propagating.
+--- why
+Python always calls `__exit__` when the `with` block ends — normally or through an exception — so the rail is guaranteed to switch off. Nested managers exit in reverse order, like closing brackets.
+--- mistakes
+- Returning `True`, which hides the error from the caller.
+- Logging OFF before the fault message.
+
+=== lesson py-45-02
+title: contextlib.contextmanager
+type: code
+difficulty: 3
+minutes: 9
+skills: context-managers, generators
+--- objective
+Write context managers concisely with a generator and `@contextmanager`.
+--- explain
+`contextlib.contextmanager` turns a generator into a context manager: code before `yield` is the setup, the yielded value goes to `as`, and code after `yield` is the cleanup. Wrap the `yield` in `try`/`finally` so cleanup runs even on errors:
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def working_directory(path):
+    old = os.getcwd()
+    os.chdir(path)
+    try:
+        yield path
+    finally:
+        os.chdir(old)
+```
+--- task
+Write `@contextmanager def temporary_setting(settings, key, value)` that sets `settings[key] = value` for the duration of the block and afterwards restores the old value — or **removes** the key if it didn't exist before — even if the block raises.
+--- starter
+from contextlib import contextmanager
+
+
+@contextmanager
+def temporary_setting(settings, key, value):
+    settings[key] = value
+    yield settings
+--- solution
+from contextlib import contextmanager
+
+_MISSING = object()
+
+
+@contextmanager
+def temporary_setting(settings, key, value):
+    old = settings.get(key, _MISSING)
+    settings[key] = value
+    try:
+        yield settings
+    finally:
+        if old is _MISSING:
+            del settings[key]
+        else:
+            settings[key] = old
+--- tests
+@cf.test("restores the old value")
+def _():
+    s = {"mode": "safe"}
+    with cf.call("temporary_setting", s, "mode", "turbo"):
+        cf.equal("turbo", s["mode"], "inside the block")
+    cf.equal({"mode": "safe"}, s, "after the block")
+
+@cf.test("removes new keys, even after errors")
+def _():
+    s = {}
+    try:
+        with cf.call("temporary_setting", s, "debug", True):
+            raise RuntimeError("boom")
+    except RuntimeError:
+        pass
+    cf.equal({}, s, "after an error")
+
+@cf.test("None is a real old value", hidden=True)
+def _():
+    s = {"x": None}
+    with cf.call("temporary_setting", s, "x", 1):
+        pass
+    cf.equal({"x": None}, s)
+--- hints
+- Remember the old value before changing it — use a unique sentinel object for "missing" (not `None`, which could be a real value).
+- Put `yield` inside `try:` and the restore logic in `finally:`.
+- Delete the key if it was missing before.
+--- why
+`finally` runs whether the block finishes normally or raises, so the settings are always restored. A private sentinel object distinguishes "key absent" from "key present with value None".
+--- mistakes
+- Restoring after `yield` without `try/finally` — an exception skips the cleanup.
+- Using `None` as the "missing" marker.

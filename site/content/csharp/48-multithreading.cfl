@@ -1,0 +1,290 @@
+chapter: cs-48
+title: Multithreading concepts
+level: advanced
+summary: Threads, the thread pool and Parallel; race conditions, locks, Interlocked and concurrent collections; and deadlocks — with an honest note on how this runs in the browser.
+
+=== lesson cs-48-01
+title: Threads, the thread pool and Parallel
+type: quiz
+minutes: 7
+skills: concurrency
+--- explain
+A **thread** is an independent path of execution. On a multi-core machine, threads truly run at the same time.
+
+- `new Thread(...)` creates a dedicated OS thread — expensive; rarely needed directly.
+- The **thread pool** reuses a set of worker threads: `Task.Run(() => Work())` queues work onto it.
+- `Parallel.For` / `Parallel.ForEach` / PLINQ (`.AsParallel()`) split CPU-bound loops across cores.
+- `async`/`await` is about **not blocking** while waiting for I/O — it doesn't need extra threads at all.
+
+| Work | Use |
+|---|---|
+| waiting on network/disk | `async`/`await` |
+| CPU-heavy, independent items | `Parallel.ForEach`, PLINQ, `Task.Run` |
+| background service loop | a long-running `Task` |
+
+**In CodeForge:** your C# runs on .NET WebAssembly in a single browser worker thread. `Task.Run` and `Parallel.For` still work, but their work runs one piece at a time, and creating a raw `Thread` is not supported. The code you write in this chapter is correct, thread-safe .NET that would run in parallel on a desktop or server.
+--- question
+You need to resize 10,000 images (CPU-heavy) on an 8-core server. What fits best?
+[x] Parallel.ForEach over the images
+[ ] await Task.Delay between images
+[ ] A single new Thread for everything
+> Independent CPU work spreads well across cores.
+--- question
+What does `Task.Run(() => Work())` do on a normal .NET runtime?
+[x] Queues Work to run on a thread-pool thread and returns a Task
+[ ] Runs Work immediately on the current thread and blocks
+[ ] Creates a new process
+> The thread pool reuses worker threads.
+--- question
+A web API handler waits 200 ms for a database. Which approach frees the thread while it waits?
+[x] await the database call asynchronously
+[ ] Thread.Sleep(200)
+[ ] Parallel.For with one iteration
+> Async I/O releases the thread back to the pool.
+
+=== lesson cs-48-02
+title: Race conditions and locks
+type: code
+difficulty: 4
+minutes: 11
+skills: concurrency, classes
+--- objective
+Make shared state thread-safe with `lock` and `Interlocked`.
+--- explain
+When several threads update shared data, **read-modify-write** sequences can interleave and lose updates:
+
+```
+Thread A reads balance 100      Thread B reads balance 100
+Thread A writes 100 + 50        Thread B writes 100 - 30     → 70: the deposit vanished
+```
+
+A **lock** ensures only one thread at a time runs a critical section:
+
+```csharp
+private readonly object _gate = new();
+public void Deposit(decimal amount)
+{
+    lock (_gate) { _balance += amount; }
+}
+```
+
+For a single number, `Interlocked.Increment(ref _count)` / `Interlocked.Add` do the update atomically without a lock.
+
+Watch for **check-then-act** races: "if balance ≥ amount, then subtract" must be inside one lock, or two threads can both pass the check.
+--- task
+Write a thread-safe `class Account` with:
+
+- `decimal Balance` (read under the lock)
+- `void Deposit(decimal amount)` — throws `ArgumentOutOfRangeException` for amount ≤ 0
+- `bool TryWithdraw(decimal amount)` — atomically withdraws if funds allow, returning whether it did
+- `int TransactionCount` — successful deposits and withdrawals, updated with `Interlocked.Increment`
+
+Use a private lock object for the balance.
+--- starter
+class Account
+{
+    public decimal Balance { get; private set; }
+    public int TransactionCount { get; private set; }
+
+    public void Deposit(decimal amount)
+    {
+        Balance += amount;
+        TransactionCount++;
+    }
+
+    public bool TryWithdraw(decimal amount)
+    {
+        if (Balance < amount) return false;
+        Balance -= amount;
+        TransactionCount++;
+        return true;
+    }
+}
+--- solution
+class Account
+{
+    private readonly object _gate = new();
+    private decimal _balance;
+    private int _transactions;
+
+    public decimal Balance
+    {
+        get { lock (_gate) return _balance; }
+    }
+
+    public int TransactionCount => Volatile.Read(ref _transactions);
+
+    public void Deposit(decimal amount)
+    {
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        lock (_gate) _balance += amount;
+        Interlocked.Increment(ref _transactions);
+    }
+
+    public bool TryWithdraw(decimal amount)
+    {
+        lock (_gate)
+        {
+            if (amount <= 0 || _balance < amount) return false;
+            _balance -= amount;
+        }
+        Interlocked.Increment(ref _transactions);
+        return true;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("basic behaviour")]
+    public static void Basic()
+    {
+        var a = CF.New("Account");
+        CF.Invoke(a, "Deposit", 100m);
+        CF.Equal(true, CF.Invoke(a, "TryWithdraw", 30m), "withdraw 30");
+        CF.Equal(false, CF.Invoke(a, "TryWithdraw", 500m), "withdraw 500");
+        CF.Equal(70m, CF.Get(a, "Balance"), "Balance");
+        CF.Equal(2, CF.Get(a, "TransactionCount"), "TransactionCount");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Invoke(a, "Deposit", 0m), "depositing 0");
+    }
+
+    [Test("correct under parallel load")]
+    public static void Parallel_()
+    {
+        var a = CF.New("Account");
+        var deposit = CF.Type("Account").GetMethod("Deposit")!;
+        var withdraw = CF.Type("Account").GetMethod("TryWithdraw")!;
+        Parallel.For(0, 2000, i => deposit.Invoke(a, new object[] { 1m }));
+        int ok = 0;
+        Parallel.For(0, 3000, i => { if ((bool)withdraw.Invoke(a, new object[] { 1m })!) Interlocked.Increment(ref ok); });
+        CF.Equal(2000, ok, "successful withdrawals (never more than the money deposited)");
+        CF.Equal(0m, CF.Get(a, "Balance"), "final balance");
+        CF.Equal(4000, CF.Get(a, "TransactionCount"), "TransactionCount");
+    }
+
+    [Test("uses lock and Interlocked", Hidden = true)]
+    public static void Structure()
+    {
+        CF.SourceMatches(@"\block\s*\(", "Protect the balance with lock (...).");
+        CF.SourceContains("Interlocked.Increment", "Count transactions with Interlocked.Increment.");
+    }
+}
+--- hints
+- Keep the balance in a private field and guard every read and write with `lock (_gate)`.
+- Put the check and the subtraction in `TryWithdraw` inside the **same** lock.
+- `Interlocked.Increment(ref _transactions)` needs a field, not an auto-property.
+--- why
+The lock makes check-and-subtract a single indivisible step, so concurrent withdrawals can never overdraw; the counter uses an atomic increment because it's a single integer.
+--- mistakes
+- Locking the check and the update separately (two threads can both pass the check).
+- Locking on `this` or a public object that outside code could also lock.
+
+=== lesson cs-48-03
+title: Concurrent collections
+type: code
+difficulty: 4
+minutes: 9
+skills: concurrency, dictionaries
+--- objective
+Use `ConcurrentDictionary` for safe shared counting.
+--- explain
+`Dictionary<TKey, TValue>` isn't safe to modify from several threads. `System.Collections.Concurrent` provides thread-safe alternatives:
+
+- `ConcurrentDictionary<K, V>` — with atomic helpers:
+  - `AddOrUpdate(key, addValue, (k, old) => old + 1)`
+  - `GetOrAdd(key, k => Create(k))`
+  - `TryRemove(key, out var value)`
+- `ConcurrentQueue<T>`, `ConcurrentBag<T>`, `BlockingCollection<T>`
+
+Even with a concurrent dictionary, `if (!d.ContainsKey(k)) d[k] = 1; else d[k]++;` is a race — use the atomic methods.
+--- task
+Write `static Dictionary<string, int> CountWords(IEnumerable<string> lines)` that processes lines with `Parallel.ForEach`, splitting each on spaces (remove empty entries, lower-case words), and counts occurrences in a `ConcurrentDictionary` using `AddOrUpdate`. Return a normal `Dictionary` copy.
+--- starter
+using System.Collections.Concurrent;
+
+static Dictionary<string, int> CountWords(IEnumerable<string> lines)
+{
+    var counts = new Dictionary<string, int>();
+    Parallel.ForEach(lines, line =>
+    {
+        foreach (var w in line.Split(' '))
+            counts[w] = counts.GetValueOrDefault(w) + 1;
+    });
+    return counts;
+}
+--- solution
+using System.Collections.Concurrent;
+
+static Dictionary<string, int> CountWords(IEnumerable<string> lines)
+{
+    var counts = new ConcurrentDictionary<string, int>();
+    Parallel.ForEach(lines, line =>
+    {
+        foreach (var w in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            counts.AddOrUpdate(w.ToLowerInvariant(), 1, (_, old) => old + 1);
+    });
+    return new Dictionary<string, int>(counts);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("counts words")]
+    public static void Counts()
+    {
+        var d = CF.Call<Dictionary<string, int>>("CountWords", (IEnumerable<string>)new[] { "Motor  OK", "motor fault", "sensor ok" });
+        CF.Equal(4, d.Count, "distinct words");
+        CF.Equal(2, d["motor"], "motor");
+        CF.Equal(2, d["ok"], "ok");
+        CF.Equal(1, d["fault"], "fault");
+    }
+
+    [Test("correct with many lines")]
+    public static void Many()
+    {
+        var lines = Enumerable.Range(0, 5000).Select(i => i % 2 == 0 ? "alpha beta" : "beta gamma beta").ToList();
+        var d = CF.Call<Dictionary<string, int>>("CountWords", (IEnumerable<string>)lines);
+        CF.Equal(2500, d["alpha"], "alpha");
+        CF.Equal(7500, d["beta"], "beta");
+        CF.SourceContains("ConcurrentDictionary", "Count in a ConcurrentDictionary.");
+        CF.SourceContains("AddOrUpdate", "Use AddOrUpdate for an atomic increment.");
+    }
+}
+--- hints
+- `new ConcurrentDictionary<string, int>()` replaces the dictionary.
+- `counts.AddOrUpdate(word, 1, (_, old) => old + 1)` adds 1 or increments atomically.
+- `new Dictionary<string, int>(counts)` makes the copy to return.
+--- why
+`AddOrUpdate` performs the read-increment-write as one atomic operation (retrying internally if another thread got there first), so no counts are lost however the lines are spread across threads.
+--- mistakes
+- Using `counts[w]++` on a concurrent dictionary — still a read-then-write race.
+- Forgetting to normalise case and empty entries.
+
+=== lesson cs-48-04
+title: Deadlocks
+type: quiz
+minutes: 5
+skills: concurrency
+--- explain
+A **deadlock** happens when threads wait on each other forever. Classic case: thread 1 holds lock A and wants B; thread 2 holds B and wants A.
+
+Prevention:
+
+- Acquire multiple locks in a **consistent global order**.
+- Keep critical sections short; never call unknown code (events, callbacks) while holding a lock.
+- Use `Monitor.TryEnter` with a timeout where appropriate.
+- Don't block on async code (`.Result`) — a common deadlock in UI and older ASP.NET apps.
+--- question
+Two methods each lock `inventory` and `orders`. How do you prevent deadlock?
+[x] Both always lock inventory first, then orders
+[ ] Each locks whichever it needs first
+[ ] Remove all locks
+> A consistent order rules out a circular wait.
+--- question
+Why is raising an event while holding a lock risky?
+[x] A subscriber might try to take another lock or the same lock from another thread, causing a deadlock
+[ ] Events can't be raised inside methods
+[ ] It makes the event fire twice
+> Never call unknown code while holding a lock.

@@ -1,0 +1,301 @@
+chapter: cs-54
+title: Big O notation
+level: advanced
+summary: Analyse how code scales — common complexity classes, the costs of .NET collection operations, and rewriting quadratic algorithms into linear ones.
+
+=== lesson cs-54-01
+title: Complexity classes
+type: quiz
+minutes: 7
+skills: big-o
+--- explain
+**Big O** describes how running time (or memory) grows with input size *n*, ignoring constants:
+
+| Class | Example | n = 1,000,000 |
+|---|---|---|
+| O(1) | dictionary lookup, array index | 1 step |
+| O(log n) | binary search | ~20 steps |
+| O(n) | one loop over the data | 10⁶ |
+| O(n log n) | good sorting (merge sort, `Array.Sort`) | ~2·10⁷ |
+| O(n²) | nested loops over the data | 10¹² — hours |
+| O(2ⁿ) | trying every subset | impossible |
+
+Costs of common .NET operations:
+
+| Operation | Cost |
+|---|---|
+| `List<T>` index / `Add` (amortised) | O(1) |
+| `List<T>.Contains`, `IndexOf`, `Insert(0, x)`, `Remove` | O(n) |
+| `HashSet<T>` / `Dictionary` add, lookup, remove | O(1) average |
+| `SortedDictionary` operations | O(log n) |
+| LINQ `OrderBy` | O(n log n) |
+--- question
+A method loops over a list and, inside, calls `otherList.Contains(x)`. Both lists have n items. What's the complexity?
+[ ] O(n)
+[x] O(n²)
+[ ] O(log n)
+> Contains on a List is O(n), executed n times.
+--- question
+What's the complexity of checking membership in a HashSet<string> with n items?
+[x] O(1) on average
+[ ] O(n)
+[ ] O(n log n)
+> Hashing jumps straight to the right bucket.
+--- predict
+What does this print?
+```csharp
+int steps = 0;
+int n = 16;
+for (int i = n; i > 1; i /= 2) steps++;
+int nested = 0;
+for (int i = 0; i < n; i++)
+    for (int j = i; j < n; j++) nested++;
+Console.WriteLine($"{steps} {nested}");
+```
+> Halving 16 takes 4 steps (log₂ 16); the triangle loop runs n(n+1)/2 = 136 times — still O(n²).
+
+=== lesson cs-54-02
+title: From quadratic to linear
+type: code
+difficulty: 4
+minutes: 11
+skills: big-o, hashset, performance
+--- objective
+Replace nested scans with hash-based lookups.
+--- explain
+Many slow programs hide an O(n²) loop: comparing every item with every other item, or calling `List.Contains` inside a loop. The fix is usually a `HashSet` or `Dictionary` that remembers what you've seen:
+
+```csharp
+var seen = new HashSet<int>();
+foreach (var id in ids)
+    if (!seen.Add(id))         // Add returns false if it was already there
+        Console.WriteLine($"duplicate {id}");
+```
+
+The tests for this lesson **count** how many times your code reads the input list — a quadratic algorithm reads it far too often.
+--- task
+Write:
+
+- `static List<int> Duplicates(IReadOnlyList<int> ids)` — each value that appears more than once, listed once, in order of its **second** appearance
+- `static bool HasPairWithSum(IReadOnlyList<int> values, int target)` — whether two different positions hold values adding up to `target`
+
+Both must be O(n): read each element only a few times.
+--- starter
+static List<int> Duplicates(IReadOnlyList<int> ids)
+{
+    var result = new List<int>();
+    for (int i = 0; i < ids.Count; i++)
+        for (int j = 0; j < i; j++)
+            if (ids[i] == ids[j] && !result.Contains(ids[i])) { result.Add(ids[i]); break; }
+    return result;
+}
+
+static bool HasPairWithSum(IReadOnlyList<int> values, int target)
+{
+    for (int i = 0; i < values.Count; i++)
+        for (int j = i + 1; j < values.Count; j++)
+            if (values[i] + values[j] == target) return true;
+    return false;
+}
+--- solution
+static List<int> Duplicates(IReadOnlyList<int> ids)
+{
+    var seen = new HashSet<int>();
+    var reported = new HashSet<int>();
+    var result = new List<int>();
+    foreach (var id in ids)
+    {
+        if (!seen.Add(id) && reported.Add(id)) result.Add(id);
+    }
+    return result;
+}
+
+static bool HasPairWithSum(IReadOnlyList<int> values, int target)
+{
+    var seen = new HashSet<int>();
+    foreach (var v in values)
+    {
+        if (seen.Contains(target - v)) return true;
+        seen.Add(v);
+    }
+    return false;
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public class CountingList : IReadOnlyList<int>
+{
+    private readonly int[] _items;
+    private readonly int _budget;
+    public int Reads;
+    public CountingList(IEnumerable<int> items, int budgetPerItem = 4) { _items = items.ToArray(); _budget = _items.Length * budgetPerItem + 10; }
+    private int Read(int i)
+    {
+        if (++Reads > _budget) throw new TestFailure($"Your code read the list more than {_budget:N0} times for {_items.Length:N0} items — that's quadratic. Use a HashSet to remember what you've seen.");
+        return _items[i];
+    }
+    public int this[int index] => Read(index);
+    public int Count => _items.Length;
+    public IEnumerator<int> GetEnumerator() { for (int i = 0; i < _items.Length; i++) yield return Read(i); }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+public static class LessonTests
+{
+    [Test("duplicates")]
+    public static void Dups()
+    {
+        CF.Sequence(new[] { 7, 3 }, CF.Call<List<int>>("Duplicates", new CountingList(new[] { 3, 7, 1, 7, 3, 7, 3 })));
+        CF.Equal(0, CF.Call<List<int>>("Duplicates", new CountingList(new[] { 1, 2, 3 })).Count, "no duplicates");
+    }
+
+    [Test("pair with sum")]
+    public static void Pairs()
+    {
+        CF.Equal(true, CF.Call("HasPairWithSum", new CountingList(new[] { 8, 3, 11, 5 }), 16), "8 + ... = 16? (11 + 5)");
+        CF.Equal(false, CF.Call("HasPairWithSum", new CountingList(new[] { 8, 3, 11 }), 16), "16 from 8, 3, 11 (8 can't be used twice)");
+    }
+
+    [Test("linear on large inputs")]
+    public static void Large()
+    {
+        var ids = Enumerable.Range(0, 20000).Select(i => i % 15000).ToList();
+        CF.Equal(5000, CF.Call<List<int>>("Duplicates", new CountingList(ids)).Count, "duplicates among 20,000 ids");
+        CF.Equal(false, CF.Call("HasPairWithSum", new CountingList(Enumerable.Range(0, 20000).Select(i => i * 2)), 1), "no odd sum from even numbers");
+    }
+}
+--- hints
+- `HashSet<T>.Add` returns `false` when the value was already present — that's a duplicate.
+- Keep a second set of values you've already reported so each duplicate is listed once.
+- For the pair: for each value `v`, check whether `target - v` was seen earlier, then add `v`.
+--- why
+Each element is read once and each hash-set operation is O(1) on average, so both methods are linear: 20,000 items take 20,000 steps instead of 200,000,000.
+--- mistakes
+- Using `result.Contains` (a list search) to avoid repeats — quadratic again.
+- Adding `v` to the set before checking, which lets a value pair with itself.
+
+=== lesson cs-54-03
+title: Sliding windows
+type: code
+difficulty: 4
+minutes: 10
+skills: big-o, arrays, algorithms
+--- objective
+Compute rolling statistics in O(n) by updating a window instead of recomputing it.
+--- explain
+A **moving average** or **rolling maximum** over the last *k* readings is common in sensor processing. Recomputing each window from scratch costs O(n·k). A **sliding window** updates the previous result:
+
+```csharp
+double sum = 0;
+for (int i = 0; i < values.Length; i++)
+{
+    sum += values[i];                     // new value enters
+    if (i >= k) sum -= values[i - k];     // oldest value leaves
+    if (i >= k - 1) averages.Add(sum / k);
+}
+```
+--- task
+Write:
+
+- `static List<double> MovingAverage(IReadOnlyList<int> values, int window)` — one average per full window
+- `static int LongestRunAbove(IReadOnlyList<int> values, int threshold)` — length of the longest run of consecutive values strictly above `threshold`
+
+Both O(n) — the tests count reads (a few per element allowed). Throw `ArgumentOutOfRangeException` if `window < 1`.
+--- starter
+static List<double> MovingAverage(IReadOnlyList<int> values, int window)
+{
+    var result = new List<double>();
+    for (int i = 0; i + window <= values.Count; i++)
+    {
+        double sum = 0;
+        for (int j = i; j < i + window; j++) sum += values[j];
+        result.Add(sum / window);
+    }
+    return result;
+}
+
+static int LongestRunAbove(IReadOnlyList<int> values, int threshold) => 0;
+--- solution
+static List<double> MovingAverage(IReadOnlyList<int> values, int window)
+{
+    if (window < 1) throw new ArgumentOutOfRangeException(nameof(window));
+    var result = new List<double>();
+    var buffer = new Queue<int>();
+    double sum = 0;
+    foreach (var v in values)
+    {
+        buffer.Enqueue(v);
+        sum += v;
+        if (buffer.Count > window) sum -= buffer.Dequeue();
+        if (buffer.Count == window) result.Add(sum / window);
+    }
+    return result;
+}
+
+static int LongestRunAbove(IReadOnlyList<int> values, int threshold)
+{
+    int best = 0, current = 0;
+    foreach (var v in values)
+    {
+        current = v > threshold ? current + 1 : 0;
+        best = Math.Max(best, current);
+    }
+    return best;
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public class CountingList : IReadOnlyList<int>
+{
+    private readonly int[] _items;
+    private readonly int _budget;
+    private int _reads;
+    public CountingList(IEnumerable<int> items) { _items = items.ToArray(); _budget = _items.Length * 3 + 10; }
+    private int Read(int i)
+    {
+        if (++_reads > _budget) throw new TestFailure($"Your code read the input more than {_budget:N0} times for {_items.Length:N0} values — slide the window instead of recomputing it.");
+        return _items[i];
+    }
+    public int this[int index] => Read(index);
+    public int Count => _items.Length;
+    public IEnumerator<int> GetEnumerator() { for (int i = 0; i < _items.Length; i++) yield return Read(i); }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+public static class LessonTests
+{
+    [Test("moving average")]
+    public static void Avg()
+    {
+        CF.Sequence(new[] { 2.0, 3.0, 4.0 }, CF.Call<List<double>>("MovingAverage", new CountingList(new[] { 1, 2, 3, 4, 5 }), 3));
+        CF.Equal(0, CF.Call<List<double>>("MovingAverage", new CountingList(new[] { 1, 2 }), 3).Count, "fewer values than the window");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("MovingAverage", new CountingList(new[] { 1 }), 0), "window 0");
+    }
+
+    [Test("longest run")]
+    public static void Run()
+    {
+        CF.Equal(3, CF.Call("LongestRunAbove", new CountingList(new[] { 5, 9, 9, 2, 8, 9, 7, 1 }), 6));
+        CF.Equal(0, CF.Call("LongestRunAbove", new CountingList(new[] { 1, 2 }), 6), "no values above");
+    }
+
+    [Test("linear for big windows")]
+    public static void Big()
+    {
+        var data = Enumerable.Range(0, 20000).Select(i => i % 100).ToList();
+        var avgs = CF.Call<List<double>>("MovingAverage", new CountingList(data), 1000);
+        CF.Equal(19001, avgs.Count, "number of averages");
+        CF.Near(49.5, avgs[0], 1e-9, "first average");
+    }
+}
+--- hints
+- Keep a running `sum`: add the new value, subtract the value leaving the window.
+- A `Queue<int>` (or reading `values[i - window]`) tells you which value leaves.
+- For runs, keep the current run length and the best so far; reset the current run when a value isn't above the threshold.
+--- why
+Each value enters and leaves the window exactly once, so the work is proportional to n regardless of the window size.
+--- mistakes
+- Re-summing the whole window each step (O(n·k)).
+- Off-by-one errors producing a partial first window.

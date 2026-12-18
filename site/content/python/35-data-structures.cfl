@@ -1,0 +1,237 @@
+chapter: py-35
+title: Advanced data structures
+level: advanced
+summary: Pick the right specialised structure — deque, heapq priority queues, bisect for sorted lists, namedtuple, and Counter arithmetic.
+
+=== lesson py-35-01
+title: deque — fast at both ends
+type: code
+difficulty: 3
+minutes: 8
+skills: data-structures, collections
+--- objective
+Use `collections.deque` for efficient appends and pops at both ends.
+--- explain
+Lists are fast at the **end** but slow at the **front**: `list.pop(0)` and `list.insert(0, x)` shift every element — O(n). A **deque** (double-ended queue) is O(1) at both ends:
+
+```python
+from collections import deque
+d = deque([1, 2, 3])
+d.appendleft(0)    # deque([0, 1, 2, 3])
+d.pop()            # 3
+d.popleft()        # 0
+d.rotate(1)        # move the last item to the front
+recent = deque(maxlen=3)   # keeps only the 3 newest items
+```
+
+A deque with `maxlen` is perfect for **sliding windows** of sensor readings.
+--- task
+Write `class MovingAverage` with `__init__(self, window)` and `add(self, value)` that stores the value and returns the average of the **last `window` values** (rounded to 2 decimals). Use a `deque(maxlen=window)` and keep a running sum so `add` is O(1).
+--- starter
+class MovingAverage:
+    def __init__(self, window):
+        self.values = []
+
+    def add(self, value):
+        self.values.append(value)
+        last = self.values[-3:]
+        return sum(last) / len(last)
+--- solution
+from collections import deque
+
+
+class MovingAverage:
+    def __init__(self, window):
+        self.window = deque(maxlen=window)
+        self.total = 0.0
+
+    def add(self, value):
+        if len(self.window) == self.window.maxlen:
+            self.total -= self.window[0]
+        self.window.append(value)
+        self.total += value
+        return round(self.total / len(self.window), 2)
+--- tests
+@cf.test("averages the last N values")
+def _():
+    m = cf.guard(cf.cls("MovingAverage"), 3)
+    results = [cf.guard(m.add, v) for v in [10, 20, 30, 40, 50]]
+    cf.equal([10.0, 15.0, 20.0, 30.0, 40.0], results, "averages after each add")
+
+@cf.test("window of 1 and decimals", hidden=True)
+def _():
+    m = cf.guard(cf.cls("MovingAverage"), 1)
+    cf.equal(7.5, cf.guard(m.add, 7.5), "window 1")
+    m2 = cf.guard(cf.cls("MovingAverage"), 2)
+    cf.guard(m2.add, 1)
+    cf.equal(1.5, cf.guard(m2.add, 2), "window 2")
+
+@cf.test("uses a deque")
+def _():
+    m = cf.guard(cf.cls("MovingAverage"), 4)
+    from collections import deque
+    cf.require(any(isinstance(v, deque) for v in vars(m).values()), "Store the window in a collections.deque(maxlen=...).")
+--- hints
+- `deque(maxlen=window)` automatically drops the oldest value when full.
+- Before appending to a full deque, subtract the value about to be dropped (`self.window[0]`) from the running sum.
+- Divide the running sum by `len(self.window)`.
+--- why
+The deque discards old values automatically and the running sum avoids re-adding the window each time, so every `add` is constant time regardless of window size.
+--- mistakes
+- Hard-coding a window of 3 (the starter's bug).
+- Summing the whole window on every call — correct, but O(window).
+
+=== lesson py-35-02
+title: heapq — priority queues
+type: code
+difficulty: 3
+minutes: 9
+skills: data-structures, algorithms
+--- objective
+Process items by priority with a binary heap.
+--- explain
+A **heap** keeps the smallest item at index 0 and supports push/pop in O(log n). Python's `heapq` module turns a list into a min-heap:
+
+```python
+import heapq
+tasks = []
+heapq.heappush(tasks, (2, "charge"))
+heapq.heappush(tasks, (1, "avoid obstacle"))
+heapq.heappush(tasks, (3, "log data"))
+heapq.heappop(tasks)       # (1, 'avoid obstacle') — lowest number = highest priority
+heapq.nsmallest(2, data)   # quick top-k
+```
+
+Tuples compare item by item, so `(priority, ...)` orders by priority. Add a counter as a tie-breaker to keep insertion order for equal priorities.
+--- task
+Write `class TaskScheduler` with `add(name, priority)` and `next()` returning the name of the highest-priority task (**lowest number**), ties in insertion order; `next()` returns `None` when empty. Add `__len__`.
+--- starter
+class TaskScheduler:
+    def __init__(self):
+        self.tasks = []
+
+    def add(self, name, priority):
+        self.tasks.append((priority, name))
+
+    def next(self):
+        return self.tasks.pop(0)[1]
+--- solution
+import heapq
+from itertools import count
+
+
+class TaskScheduler:
+    def __init__(self):
+        self._heap = []
+        self._counter = count()
+
+    def add(self, name, priority):
+        heapq.heappush(self._heap, (priority, next(self._counter), name))
+
+    def next(self):
+        if not self._heap:
+            return None
+        return heapq.heappop(self._heap)[2]
+
+    def __len__(self):
+        return len(self._heap)
+--- tests
+@cf.test("highest priority first, ties in order")
+def _():
+    s = cf.guard(cf.cls("TaskScheduler"))
+    for name, p in [("log", 3), ("avoid", 1), ("charge", 2), ("brake", 1)]:
+        cf.guard(s.add, name, p)
+    cf.equal(["avoid", "brake", "charge", "log"], [cf.guard(s.next) for _ in range(4)])
+
+@cf.test("empty scheduler")
+def _():
+    s = cf.guard(cf.cls("TaskScheduler"))
+    cf.equal(None, cf.guard(s.next), "next() on empty")
+    cf.guard(s.add, "x", 5)
+    cf.equal(1, len(s), "len after one add")
+--- hints
+- Push tuples `(priority, insertion_number, name)` with `heapq.heappush`.
+- `itertools.count()` gives an ever-increasing insertion number.
+- `heapq.heappop` returns the smallest tuple; return its name.
+--- why
+The heap always yields the smallest `(priority, order)` tuple in O(log n); the counter breaks ties by insertion order and ensures names are never compared.
+--- mistakes
+- Sorting the whole list on every add (O(n log n) each time).
+- Pushing `(priority, name)` — ties would compare names alphabetically instead of keeping insertion order.
+
+=== lesson py-35-03
+title: bisect and namedtuple
+type: code
+difficulty: 3
+minutes: 8
+skills: data-structures, searching
+--- objective
+Keep lists sorted with `bisect` and give tuples field names with `namedtuple`.
+--- explain
+`bisect` finds insertion points in a **sorted** list using binary search (O(log n)):
+
+```python
+import bisect
+grades = [60, 70, 80, 90]
+bisect.bisect_right(grades, 85)   # 3 — 85 would go after 80
+bisect.insort(grades, 75)         # insert keeping order
+```
+
+A classic use: mapping a score to a band. `namedtuple` creates lightweight immutable records:
+
+```python
+from collections import namedtuple
+Point = namedtuple("Point", "x y")
+p = Point(3, 4); p.x   # 3
+```
+--- task
+Write `classify(value, thresholds, labels)` using `bisect` — e.g. with thresholds `[0, 18.5, 25, 30]` and labels `["invalid", "under", "normal", "over", "obese"]`, `classify(22, ...)` → `"normal"` (values exactly on a threshold belong to the higher band).
+
+Also define `Reading = namedtuple("Reading", "sensor value unit")` and write `summarize(readings)` returning the `Reading` with the largest value.
+--- starter
+from collections import namedtuple
+
+
+def classify(value, thresholds, labels):
+    pass
+
+
+def summarize(readings):
+    pass
+--- solution
+import bisect
+from collections import namedtuple
+
+Reading = namedtuple("Reading", "sensor value unit")
+
+
+def classify(value, thresholds, labels):
+    return labels[bisect.bisect_right(thresholds, value)]
+
+
+def summarize(readings):
+    return max(readings, key=lambda r: r.value)
+--- tests
+T = [0, 18.5, 25, 30]
+L = ["invalid", "under", "normal", "over", "obese"]
+
+@cf.test("classify")
+def _():
+    for v, label in [(22, "normal"), (-1, "invalid"), (18.5, "normal"), (29.9, "over"), (40, "obese"), (10, "under")]:
+        cf.equal(label, cf.call("classify", v, T, L), f"classify({v})")
+
+@cf.test("namedtuple readings")
+def _():
+    R = cf.var("Reading")
+    rs = [R("a", 3.0, "V"), R("b", 7.5, "V"), R("c", 1.0, "V")]
+    best = cf.call("summarize", rs)
+    cf.equal("b", best.sensor, "sensor of the largest reading")
+--- hints
+- `bisect.bisect_right(thresholds, value)` returns how many thresholds are ≤ value.
+- That number is exactly the index into `labels`.
+- `max(readings, key=lambda r: r.value)` uses the named field.
+--- why
+`bisect_right` performs a binary search and returns the band index directly, replacing a chain of `if/elif` comparisons with one O(log n) lookup.
+--- mistakes
+- Using `bisect_left`, which puts values equal to a threshold in the lower band.
+- Forgetting that the thresholds must be sorted.

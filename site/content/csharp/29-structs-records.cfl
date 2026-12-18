@@ -1,0 +1,204 @@
+chapter: cs-29
+title: Structs and records
+level: intermediate
+summary: Lightweight value types with struct, immutable data types with records, value equality, with-expressions and deconstruction.
+
+=== lesson cs-29-01
+title: Structs are values
+type: code
+difficulty: 3
+minutes: 8
+skills: structs, value-types
+--- objective
+Define a struct and understand copy-on-assignment semantics.
+--- explain
+A **struct** is a **value type**: variables hold the data itself, and assignment **copies** it:
+
+```csharp
+var a = new Point2(1, 2);
+var b = a;          // a full copy
+b.X = 10;           // a is unchanged
+Console.WriteLine(a.X);   // 1
+
+struct Point2(double x, double y)
+{
+    public double X { get; set; } = x;
+    public double Y { get; set; } = y;
+}
+```
+
+Use structs for **small, simple values** (coordinates, colours, measurements). Classes are better for larger objects with identity and behaviour. Making structs `readonly` (all members immutable) avoids surprising copy bugs.
+--- task
+Write `readonly struct Vector2(double x, double y)` with read-only properties `X`, `Y`, a computed `Length`, methods `Vector2 Add(Vector2 other)` and `Vector2 Scale(double k)` that return **new** vectors, and `ToString()` → `"(x, y)"`. Then show that structs copy: print `new Vector2(3, 4).Add(new Vector2(1, 1)).Scale(2)` → `(8, 10)`.
+--- starter
+struct Vector2
+{
+}
+--- solution
+Console.WriteLine(new Vector2(3, 4).Add(new Vector2(1, 1)).Scale(2));
+
+readonly struct Vector2(double x, double y)
+{
+    public double X { get; } = x;
+    public double Y { get; } = y;
+    public double Length => Math.Sqrt(X * X + Y * Y);
+    public Vector2 Add(Vector2 other) => new Vector2(X + other.X, Y + other.Y);
+    public Vector2 Scale(double k) => new Vector2(X * k, Y * k);
+    public override string ToString() => $"({X}, {Y})";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints (8, 10)")]
+    public static void Output() => CF.Output("(8, 10)", CF.Run());
+
+    [Test("vector operations")]
+    public static void Ops()
+    {
+        var v = CF.New("Vector2", 3.0, 4.0);
+        CF.Near(5, CF.Get(v, "Length"), what: "Length");
+        CF.Equal("(6, 8)", CF.Invoke(v, "Scale", 2.0)!.ToString(), "Scale(2)");
+    }
+
+    [Test("is a readonly struct", Hidden = true)]
+    public static void Struct()
+    {
+        var t = CF.Type("Vector2");
+        CF.True(t.IsValueType, "Vector2 should be a struct.");
+        CF.True(t.GetCustomAttributes(false).Any(a => a.GetType().Name == "IsReadOnlyAttribute"), "Declare it as a readonly struct.");
+    }
+}
+--- hints
+- `readonly struct Vector2(double x, double y)` with `public double X { get; } = x;`.
+- `Add` and `Scale` return `new Vector2(...)` — readonly structs can't change themselves.
+- Override `ToString()` to format the coordinates.
+--- why
+A readonly struct can never be modified after creation, so operations return new values — exactly how built-in numbers behave, and safe to copy around freely.
+--- mistakes
+- Trying to mutate `X` in `Add` (not allowed in a readonly struct).
+- Using a class when you want value semantics.
+
+=== lesson cs-29-02
+title: Records
+type: code
+difficulty: 3
+minutes: 9
+skills: records, immutability
+--- objective
+Model immutable data with records: value equality, `with` expressions and deconstruction.
+--- explain
+A **record** is a type designed for **data**:
+
+```csharp
+public record Reading(string Sensor, double Value, string Unit);
+
+var r1 = new Reading("T1", 21.5, "C");
+var r2 = new Reading("T1", 21.5, "C");
+Console.WriteLine(r1 == r2);          // True  — value equality!
+Console.WriteLine(r1);                // Reading { Sensor = T1, Value = 21.5, Unit = C }
+var r3 = r1 with { Value = 22.0 };    // copy with one change
+var (sensor, value, unit) = r1;       // deconstruction
+```
+
+The positional syntax generates init-only properties, a constructor, `Equals`, `GetHashCode`, `ToString` and `Deconstruct`. `record struct` gives a value-type record. Records are ideal for messages, DTOs, events and results.
+--- task
+Declare `record Telemetry(string Drone, int Altitude, double Battery)`. Write `static Telemetry Climb(Telemetry t, int metres)` returning a copy with altitude increased and battery reduced by `metres * 0.05` (use `with`). Write `static List<Telemetry> Deduplicate(List<Telemetry> items)` removing exact duplicates while keeping order (records' value equality makes this easy).
+--- starter
+class Telemetry
+{
+}
+--- solution
+static Telemetry Climb(Telemetry t, int metres) => t with { Altitude = t.Altitude + metres, Battery = t.Battery - metres * 0.05 };
+
+static List<Telemetry> Deduplicate(List<Telemetry> items)
+{
+    var result = new List<Telemetry>();
+    foreach (var item in items)
+    {
+        if (!result.Contains(item)) result.Add(item);
+    }
+    return result;
+}
+
+record Telemetry(string Drone, int Altitude, double Battery);
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    [Test("value equality and ToString")]
+    public static void Equality()
+    {
+        var a = CF.New("Telemetry", "D1", 100, 80.0);
+        var b = CF.New("Telemetry", "D1", 100, 80.0);
+        CF.True(a.Equals(b), "Two records with the same values should be equal.");
+        CF.Equal("Telemetry { Drone = D1, Altitude = 100, Battery = 80 }", a.ToString(), "ToString()");
+    }
+
+    [Test("Climb uses with")]
+    public static void Climb()
+    {
+        var a = CF.New("Telemetry", "D1", 100, 80.0);
+        var c = CF.Call("Climb", a, 40);
+        CF.Equal(140, CF.Get(c!, "Altitude"), "Altitude after climbing 40 m");
+        CF.Near(78, CF.Get(c!, "Battery"), what: "Battery after climbing 40 m");
+        CF.Equal(100, CF.Get(a, "Altitude"), "original record unchanged");
+    }
+
+    [Test("Deduplicate", Hidden = true)]
+    public static void Dedup()
+    {
+        var listType = typeof(List<>).MakeGenericType(CF.Type("Telemetry"));
+        var list = (IList)Activator.CreateInstance(listType)!;
+        list.Add(CF.New("Telemetry", "A", 1, 1.0));
+        list.Add(CF.New("Telemetry", "B", 2, 2.0));
+        list.Add(CF.New("Telemetry", "A", 1, 1.0));
+        var result = (IList)CF.Call("Deduplicate", list)!;
+        CF.Equal(2, result.Count, "items after removing duplicates");
+    }
+}
+--- hints
+- `record Telemetry(string Drone, int Altitude, double Battery);` — one line.
+- `t with { Altitude = t.Altitude + metres, Battery = ... }` makes a modified copy.
+- `List.Contains` uses `Equals`, which records implement by value.
+--- why
+Records provide value equality and non-destructive mutation for free, so data transformations are concise and the originals can't be changed accidentally.
+--- mistakes
+- Trying to assign `t.Altitude = ...` (record properties are init-only).
+- Comparing class instances expecting value equality (classes compare references by default).
+
+=== lesson cs-29-03
+title: Chapter exam — structs and records
+type: exam
+minutes: 5
+skills: structs, records
+--- predict
+What does this print?
+```csharp
+var a = new P { X = 1 };
+var b = a;
+b.X = 5;
+Console.WriteLine(a.X);
+
+struct P { public int X; }
+```
+> Structs copy on assignment; a keeps its own X.
+--- predict
+What does this print?
+```csharp
+var r1 = new R("x", 1);
+var r2 = r1 with { N = 2 };
+Console.WriteLine($"{r1 == new R("x", 1)} {r2}");
+
+record R(string S, int N);
+```
+> Records compare by value; with creates a modified copy.
+--- question
+When is a struct a better choice than a class?
+[x] For small, immutable values like coordinates or measurements
+[ ] For large objects shared by many parts of the program
+[ ] Whenever inheritance is needed
+> Structs can't inherit from other structs/classes and copy on assignment.

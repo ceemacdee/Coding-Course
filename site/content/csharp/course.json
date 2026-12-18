@@ -1,0 +1,900 @@
+{
+ "id": "csharp",
+ "lang": "csharp",
+ "title": "C#",
+ "tagline": "From Console.WriteLine to LINQ, async, design patterns and simulations.",
+ "description": "A complete path from zero programming experience to advanced C# and .NET: types, OOP, generics, LINQ, delegates, async/await, SOLID, design patterns and engineering simulations \u2014 compiled by the real Roslyn compiler in your browser.",
+ "difficulty": "Beginner \u2192 Advanced",
+ "icon": "csharp",
+ "mainFile": "Program.cs",
+ "runtime": ".NET 10 on WebAssembly + Roslyn C# 14 compiler",
+ "tiers": [
+  {
+   "id": "beginner",
+   "title": "Foundations"
+  },
+  {
+   "id": "intermediate",
+   "title": "Intermediate"
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced"
+  }
+ ],
+ "chapters": [
+  {
+   "file": "01-intro.cfl",
+   "n": 1
+  },
+  {
+   "file": "02-structure.cfl",
+   "n": 2
+  },
+  {
+   "file": "03-console.cfl",
+   "n": 3
+  },
+  {
+   "file": "04-variables.cfl",
+   "n": 4
+  },
+  {
+   "file": "05-datatypes.cfl",
+   "n": 5
+  },
+  {
+   "file": "06-conversion.cfl",
+   "n": 6
+  },
+  {
+   "file": "07-arithmetic.cfl",
+   "n": 7
+  },
+  {
+   "file": "08-strings.cfl",
+   "n": 8
+  },
+  {
+   "file": "09-booleans.cfl",
+   "n": 9
+  },
+  {
+   "file": "10-conditionals.cfl",
+   "n": 10
+  },
+  {
+   "file": "11-switch.cfl",
+   "n": 11
+  },
+  {
+   "file": "12-input.cfl",
+   "n": 12
+  },
+  {
+   "file": "13-loops.cfl",
+   "n": 13
+  },
+  {
+   "file": "14-arrays.cfl",
+   "n": 14
+  },
+  {
+   "file": "15-methods.cfl",
+   "n": 15
+  },
+  {
+   "file": "16-parameters.cfl",
+   "n": 16
+  },
+  {
+   "file": "17-debugging.cfl",
+   "n": 17
+  },
+  {
+   "file": "18-exceptions.cfl",
+   "n": 18
+  },
+  {
+   "file": "19-classes.cfl",
+   "n": 19
+  },
+  {
+   "file": "20-constructors.cfl",
+   "n": 20
+  },
+  {
+   "file": "21-properties.cfl",
+   "n": 21
+  },
+  {
+   "file": "22-access.cfl",
+   "n": 22
+  },
+  {
+   "file": "23-static.cfl",
+   "n": 23
+  },
+  {
+   "file": "24-encapsulation.cfl",
+   "n": 24
+  },
+  {
+   "file": "25-inheritance.cfl",
+   "n": 25
+  },
+  {
+   "file": "26-polymorphism.cfl",
+   "n": 26
+  },
+  {
+   "file": "27-abstraction.cfl",
+   "n": 27
+  },
+  {
+   "file": "28-interfaces.cfl",
+   "n": 28
+  },
+  {
+   "file": "29-structs-records.cfl",
+   "n": 29
+  },
+  {
+   "file": "30-enums.cfl",
+   "n": 30
+  },
+  {
+   "file": "31-lists.cfl",
+   "n": 31
+  },
+  {
+   "file": "32-dictionaries.cfl",
+   "n": 32
+  },
+  {
+   "file": "33-collections.cfl",
+   "n": 33
+  },
+  {
+   "file": "34-generics.cfl",
+   "n": 34
+  },
+  {
+   "file": "35-nullable.cfl",
+   "n": 35
+  },
+  {
+   "file": "36-files.cfl",
+   "n": 36
+  },
+  {
+   "file": "37-json.cfl",
+   "n": 37
+  },
+  {
+   "file": "38-testing.cfl",
+   "n": 38
+  },
+  {
+   "file": "39-linq.cfl",
+   "n": 39
+  },
+  {
+   "file": "40-advanced-linq.cfl",
+   "n": 40
+  },
+  {
+   "file": "41-delegates.cfl",
+   "n": 41
+  },
+  {
+   "file": "42-events.cfl",
+   "n": 42
+  },
+  {
+   "file": "43-lambdas.cfl",
+   "n": 43
+  },
+  {
+   "file": "44-extension-methods.cfl",
+   "n": 44
+  },
+  {
+   "file": "45-pattern-matching.cfl",
+   "n": 45
+  },
+  {
+   "file": "46-async.cfl",
+   "n": 46
+  },
+  {
+   "file": "47-tasks.cfl",
+   "n": 47
+  },
+  {
+   "file": "48-multithreading.cfl",
+   "n": 48
+  },
+  {
+   "file": "49-memory.cfl",
+   "n": 49
+  },
+  {
+   "file": "50-garbage-collection.cfl",
+   "n": 50
+  },
+  {
+   "file": "51-value-reference.cfl",
+   "n": 51
+  },
+  {
+   "file": "52-data-structures.cfl",
+   "n": 52
+  },
+  {
+   "file": "53-algorithms.cfl",
+   "n": 53
+  },
+  {
+   "file": "54-big-o.cfl",
+   "n": 54
+  },
+  {
+   "file": "55-dependency-injection.cfl",
+   "n": 55
+  },
+  {
+   "file": "56-solid.cfl",
+   "n": 56
+  },
+  {
+   "file": "57-design-patterns.cfl",
+   "n": 57
+  },
+  {
+   "file": "58-architecture.cfl",
+   "n": 58
+  },
+  {
+   "file": "59-reflection.cfl",
+   "n": 59
+  },
+  {
+   "file": "60-performance.cfl",
+   "n": 60
+  },
+  {
+   "file": "61-databases.cfl",
+   "n": 61
+  },
+  {
+   "file": "62-api-development.cfl",
+   "n": 62
+  },
+  {
+   "file": "63-game-development.cfl",
+   "n": 63
+  },
+  {
+   "file": "64-engineering-simulation.cfl",
+   "n": 64
+  },
+  {
+   "file": "65-capstone.cfl",
+   "n": 65
+  }
+ ],
+ "plan": [
+  {
+   "n": 1,
+   "title": "Introduction to C# and .NET",
+   "level": "beginner"
+  },
+  {
+   "n": 2,
+   "title": "Program structure",
+   "level": "beginner"
+  },
+  {
+   "n": 3,
+   "title": "Console output",
+   "level": "beginner"
+  },
+  {
+   "n": 4,
+   "title": "Variables",
+   "level": "beginner"
+  },
+  {
+   "n": 5,
+   "title": "Data types",
+   "level": "beginner"
+  },
+  {
+   "n": 6,
+   "title": "Type conversion",
+   "level": "beginner"
+  },
+  {
+   "n": 7,
+   "title": "Arithmetic operators",
+   "level": "beginner"
+  },
+  {
+   "n": 8,
+   "title": "Strings and interpolation",
+   "level": "beginner"
+  },
+  {
+   "n": 9,
+   "title": "Boolean logic",
+   "level": "beginner"
+  },
+  {
+   "n": 10,
+   "title": "Conditional statements",
+   "level": "beginner"
+  },
+  {
+   "n": 11,
+   "title": "Switch statements",
+   "level": "beginner"
+  },
+  {
+   "n": 12,
+   "title": "User input",
+   "level": "beginner"
+  },
+  {
+   "n": 13,
+   "title": "Loops",
+   "level": "beginner"
+  },
+  {
+   "n": 14,
+   "title": "Arrays",
+   "level": "beginner"
+  },
+  {
+   "n": 15,
+   "title": "Methods",
+   "level": "beginner"
+  },
+  {
+   "n": 16,
+   "title": "Parameters and return values",
+   "level": "beginner"
+  },
+  {
+   "n": 17,
+   "title": "Debugging",
+   "level": "beginner"
+  },
+  {
+   "n": 18,
+   "title": "Exception handling",
+   "level": "beginner"
+  },
+  {
+   "n": 19,
+   "title": "Classes and objects",
+   "level": "intermediate"
+  },
+  {
+   "n": 20,
+   "title": "Constructors",
+   "level": "intermediate"
+  },
+  {
+   "n": 21,
+   "title": "Properties",
+   "level": "intermediate"
+  },
+  {
+   "n": 22,
+   "title": "Access modifiers",
+   "level": "intermediate"
+  },
+  {
+   "n": 23,
+   "title": "Static members",
+   "level": "intermediate"
+  },
+  {
+   "n": 24,
+   "title": "Encapsulation",
+   "level": "intermediate"
+  },
+  {
+   "n": 25,
+   "title": "Inheritance",
+   "level": "intermediate"
+  },
+  {
+   "n": 26,
+   "title": "Polymorphism",
+   "level": "intermediate"
+  },
+  {
+   "n": 27,
+   "title": "Abstraction",
+   "level": "intermediate"
+  },
+  {
+   "n": 28,
+   "title": "Interfaces",
+   "level": "intermediate"
+  },
+  {
+   "n": 29,
+   "title": "Structs and records",
+   "level": "intermediate"
+  },
+  {
+   "n": 30,
+   "title": "Enums",
+   "level": "intermediate"
+  },
+  {
+   "n": 31,
+   "title": "Lists",
+   "level": "intermediate"
+  },
+  {
+   "n": 32,
+   "title": "Dictionaries",
+   "level": "intermediate"
+  },
+  {
+   "n": 33,
+   "title": "Collections",
+   "level": "intermediate"
+  },
+  {
+   "n": 34,
+   "title": "Generics",
+   "level": "intermediate"
+  },
+  {
+   "n": 35,
+   "title": "Nullable types",
+   "level": "intermediate"
+  },
+  {
+   "n": 36,
+   "title": "File handling (virtual files)",
+   "level": "intermediate"
+  },
+  {
+   "n": 37,
+   "title": "JSON serialization",
+   "level": "intermediate"
+  },
+  {
+   "n": 38,
+   "title": "Unit testing",
+   "level": "intermediate"
+  },
+  {
+   "n": 39,
+   "title": "LINQ",
+   "level": "intermediate"
+  },
+  {
+   "n": 40,
+   "title": "Advanced LINQ",
+   "level": "advanced"
+  },
+  {
+   "n": 41,
+   "title": "Delegates",
+   "level": "advanced"
+  },
+  {
+   "n": 42,
+   "title": "Events",
+   "level": "advanced"
+  },
+  {
+   "n": 43,
+   "title": "Lambda expressions",
+   "level": "advanced"
+  },
+  {
+   "n": 44,
+   "title": "Extension methods",
+   "level": "advanced"
+  },
+  {
+   "n": 45,
+   "title": "Pattern matching",
+   "level": "advanced"
+  },
+  {
+   "n": 46,
+   "title": "Async and await",
+   "level": "advanced"
+  },
+  {
+   "n": 47,
+   "title": "Tasks",
+   "level": "advanced"
+  },
+  {
+   "n": 48,
+   "title": "Multithreading concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 49,
+   "title": "Memory management",
+   "level": "advanced"
+  },
+  {
+   "n": 50,
+   "title": "Garbage collection",
+   "level": "advanced"
+  },
+  {
+   "n": 51,
+   "title": "Value types and reference types",
+   "level": "advanced"
+  },
+  {
+   "n": 52,
+   "title": "Data structures",
+   "level": "advanced"
+  },
+  {
+   "n": 53,
+   "title": "Algorithms",
+   "level": "advanced"
+  },
+  {
+   "n": 54,
+   "title": "Big O notation",
+   "level": "advanced"
+  },
+  {
+   "n": 55,
+   "title": "Dependency injection",
+   "level": "advanced"
+  },
+  {
+   "n": 56,
+   "title": "SOLID principles",
+   "level": "advanced"
+  },
+  {
+   "n": 57,
+   "title": "Design patterns",
+   "level": "advanced"
+  },
+  {
+   "n": 58,
+   "title": "Software architecture",
+   "level": "advanced"
+  },
+  {
+   "n": 59,
+   "title": "Reflection",
+   "level": "advanced"
+  },
+  {
+   "n": 60,
+   "title": "Performance optimization",
+   "level": "advanced"
+  },
+  {
+   "n": 61,
+   "title": "Database fundamentals",
+   "level": "advanced"
+  },
+  {
+   "n": 62,
+   "title": "API development concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 63,
+   "title": "Game development fundamentals",
+   "level": "advanced"
+  },
+  {
+   "n": 64,
+   "title": "Engineering and hardware simulation",
+   "level": "advanced"
+  },
+  {
+   "n": 65,
+   "title": "Final capstone project",
+   "level": "advanced"
+  }
+ ],
+ "projects": [
+  {
+   "id": "cs-calculator",
+   "title": "Calculator",
+   "kind": "guided",
+   "tags": [
+    "input",
+    "switch"
+   ],
+   "description": "An interactive calculator with switch expressions, safe parsing and tidy formatting.",
+   "lessons": [
+    "cs-12-04",
+    "cs-12-05"
+   ]
+  },
+  {
+   "id": "cs-guessing",
+   "title": "Number guessing game",
+   "kind": "independent",
+   "tags": [
+    "loops",
+    "random"
+   ],
+   "description": "A seeded random game loop that validates guesses and counts attempts.",
+   "lessons": [
+    "cs-13-06"
+   ]
+  },
+  {
+   "id": "cs-quiz",
+   "title": "Quiz application",
+   "kind": "guided",
+   "tags": [
+    "arrays",
+    "input"
+   ],
+   "description": "A quiz driven by parallel arrays with forgiving answer matching and scoring.",
+   "lessons": [
+    "cs-14-05"
+   ]
+  },
+  {
+   "id": "cs-vending",
+   "title": "Virtual vending machine",
+   "kind": "independent",
+   "tags": [
+    "switch",
+    "engineering"
+   ],
+   "description": "Model a vending machine: product codes, prices, funds and change, all in exact integer cents.",
+   "lessons": [
+    "cs-11-03"
+   ]
+  },
+  {
+   "id": "cs-robot",
+   "title": "Robot controller simulation",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "methods"
+   ],
+   "description": "Grid robot heading and movement built from small, testable methods.",
+   "lessons": [
+    "cs-15-04"
+   ]
+  },
+  {
+   "id": "cs-fleet",
+   "title": "Drone fleet controller",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "boss"
+   ],
+   "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
+   "lessons": [
+    "cs-18-04"
+   ]
+  },
+  {
+   "id": "cs-electronics-basics",
+   "title": "Electronics basics",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "arithmetic",
+    "booleans"
+   ],
+   "description": "Ohm's law calculations and logic-gate truth tables in C#.",
+   "lessons": [
+    "cs-07-04",
+    "cs-09-03"
+   ]
+  },
+  {
+   "id": "cs-route-planner",
+   "title": "Warehouse robot route planner",
+   "kind": "guided",
+   "tags": [
+    "robotics",
+    "algorithms",
+    "graphs"
+   ],
+   "description": "Breadth-first search on a warehouse grid, then Dijkstra's algorithm for weighted delivery routes.",
+   "lessons": [
+    "cs-53-03",
+    "cs-53-04"
+   ]
+  },
+  {
+   "id": "cs-di-container",
+   "title": "Build a DI container",
+   "kind": "independent",
+   "tags": [
+    "architecture",
+    "reflection"
+   ],
+   "description": "Registrations, lifetimes and automatic constructor injection, built with reflection.",
+   "lessons": [
+    "cs-55-02"
+   ]
+  },
+  {
+   "id": "cs-robot-arm",
+   "title": "Robot arm teach pendant",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "design-patterns"
+   ],
+   "description": "Command objects with full undo/redo history for a robot arm.",
+   "lessons": [
+    "cs-57-03"
+   ]
+  },
+  {
+   "id": "cs-work-orders",
+   "title": "Maintenance work-order system",
+   "kind": "independent",
+   "tags": [
+    "architecture",
+    "engineering"
+   ],
+   "description": "Repository and service layers enforcing a work-order lifecycle.",
+   "lessons": [
+    "cs-58-02"
+   ]
+  },
+  {
+   "id": "cs-rover-shell",
+   "title": "Rover command shell",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "reflection"
+   ],
+   "description": "Attribute-driven command dispatch with typed argument conversion.",
+   "lessons": [
+    "cs-59-03"
+   ]
+  },
+  {
+   "id": "cs-mini-db",
+   "title": "In-memory database engine",
+   "kind": "guided",
+   "tags": [
+    "databases",
+    "data-structures"
+   ],
+   "description": "Hash and range indexes plus atomic transactions with rollback.",
+   "lessons": [
+    "cs-61-03",
+    "cs-61-04"
+   ]
+  },
+  {
+   "id": "cs-inventory-api",
+   "title": "Inventory REST API",
+   "kind": "guided",
+   "tags": [
+    "api",
+    "json"
+   ],
+   "description": "A middleware pipeline and a complete JSON REST API with validation.",
+   "lessons": [
+    "cs-62-02",
+    "cs-62-03"
+   ]
+  },
+  {
+   "id": "cs-physics",
+   "title": "2D physics sandbox",
+   "kind": "guided",
+   "tags": [
+    "games",
+    "physics"
+   ],
+   "description": "Fixed-timestep loop, bouncing projectiles and collision detection.",
+   "lessons": [
+    "cs-63-01",
+    "cs-63-02",
+    "cs-63-03"
+   ]
+  },
+  {
+   "id": "cs-arcade",
+   "title": "Grid arcade game engine",
+   "kind": "independent",
+   "tags": [
+    "games"
+   ],
+   "description": "Deterministic logic for a snake-style grid game with rendering to text.",
+   "lessons": [
+    "cs-63-04"
+   ]
+  },
+  {
+   "id": "cs-circuits",
+   "title": "Circuit design calculator",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "engineering"
+   ],
+   "description": "LED resistors and voltage dividers using real E12 component values.",
+   "lessons": [
+    "cs-64-01"
+   ]
+  },
+  {
+   "id": "cs-logic-sim",
+   "title": "Digital logic simulator",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "logic"
+   ],
+   "description": "Gates, half and full adders, and an n-bit ripple-carry adder.",
+   "lessons": [
+    "cs-64-02"
+   ]
+  },
+  {
+   "id": "cs-cruise",
+   "title": "PID cruise control",
+   "kind": "independent",
+   "tags": [
+    "engineering",
+    "control"
+   ],
+   "description": "A PID controller with anti-windup holding a vehicle's speed on a hill.",
+   "lessons": [
+    "cs-64-03"
+   ]
+  },
+  {
+   "id": "cs-imu",
+   "title": "IMU tilt estimation",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "sensors"
+   ],
+   "description": "Fuse gyroscope and accelerometer data with a complementary filter.",
+   "lessons": [
+    "cs-64-04"
+   ]
+  },
+  {
+   "id": "cs-smart-factory",
+   "title": "Smart factory monitor (capstone)",
+   "kind": "guided",
+   "tags": [
+    "engineering",
+    "async",
+    "capstone"
+   ],
+   "description": "Telemetry parsing, an event-driven rules engine and async polling with a shift report.",
+   "lessons": [
+    "cs-65-01",
+    "cs-65-02",
+    "cs-65-03"
+   ]
+  }
+ ]
+}

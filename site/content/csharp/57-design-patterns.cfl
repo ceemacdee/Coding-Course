@@ -1,0 +1,453 @@
+chapter: cs-57
+title: Design patterns
+level: advanced
+summary: Classic patterns in modern C# — Builder, Decorator, Command with undo/redo, and when to use Singleton and Factory.
+
+=== lesson cs-57-01
+title: Builder
+type: code
+difficulty: 3
+minutes: 11
+skills: design-patterns, classes
+--- objective
+Construct complex, validated objects step by step with a fluent builder.
+--- explain
+When an object has many optional settings, constructors with ten parameters become unreadable. A **builder** collects settings with chainable methods, then validates and creates the object in `Build()`:
+
+```csharp
+var config = new RobotBuilder()
+    .Named("Rover-7")
+    .WithWheels(6)
+    .AddSensor("lidar")
+    .AddSensor("camera")
+    .Build();          // validates and returns an immutable RobotConfig
+```
+
+Each method returns `this`, enabling the chain. The product can be immutable because all values are known when `Build()` runs. (`StringBuilder` and ASP.NET Core's `WebApplication.CreateBuilder` are builders.)
+--- task
+The immutable `RobotConfig` record is provided. Write `class RobotBuilder` with chainable methods `Named(string)`, `WithWheels(int)`, `AddSensor(string)` (duplicates ignored, case-insensitive), `WithMaxSpeed(double)` and `Build()`:
+
+- defaults: 4 wheels, max speed 1.0, no sensors
+- `Build()` throws `InvalidOperationException` with a message containing every problem, joined by `"; "`: `"name is required"`, `"wheels must be 2, 4 or 6"`, `"max speed must be between 0.1 and 5"`
+- the sensors list in the config must not change if the builder is used again afterwards
+--- starter
+class RobotBuilder
+{
+    public RobotConfig Build() => new RobotConfig("", 4, 1.0, new List<string>());
+}
+
+record RobotConfig(string Name, int Wheels, double MaxSpeed, IReadOnlyList<string> Sensors);
+--- solution
+class RobotBuilder
+{
+    private string? _name;
+    private int _wheels = 4;
+    private double _maxSpeed = 1.0;
+    private readonly List<string> _sensors = new();
+
+    public RobotBuilder Named(string name)
+    {
+        _name = name;
+        return this;
+    }
+
+    public RobotBuilder WithWheels(int wheels)
+    {
+        _wheels = wheels;
+        return this;
+    }
+
+    public RobotBuilder AddSensor(string sensor)
+    {
+        if (!_sensors.Contains(sensor, StringComparer.OrdinalIgnoreCase)) _sensors.Add(sensor);
+        return this;
+    }
+
+    public RobotBuilder WithMaxSpeed(double speed)
+    {
+        _maxSpeed = speed;
+        return this;
+    }
+
+    public RobotConfig Build()
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(_name)) errors.Add("name is required");
+        if (_wheels is not (2 or 4 or 6)) errors.Add("wheels must be 2, 4 or 6");
+        if (_maxSpeed < 0.1 || _maxSpeed > 5) errors.Add("max speed must be between 0.1 and 5");
+        if (errors.Count > 0) throw new InvalidOperationException(string.Join("; ", errors));
+        return new RobotConfig(_name!, _wheels, _maxSpeed, _sensors.ToList());
+    }
+}
+
+record RobotConfig(string Name, int Wheels, double MaxSpeed, IReadOnlyList<string> Sensors);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("fluent building")]
+    public static void Fluent()
+    {
+        var b = new RobotBuilder();
+        var config = b.Named("Rover-7").WithWheels(6).AddSensor("lidar").AddSensor("camera").AddSensor("LIDAR").WithMaxSpeed(2.5).Build();
+        CF.Equal("Rover-7", config.Name, "Name");
+        CF.Equal(6, config.Wheels, "Wheels");
+        CF.Equal(2.5, config.MaxSpeed, "MaxSpeed");
+        CF.Sequence(new[] { "lidar", "camera" }, config.Sensors, "Sensors (duplicate ignored)");
+        b.AddSensor("sonar");
+        CF.Equal(2, config.Sensors.Count, "the built config must not change when the builder is reused");
+    }
+
+    [Test("defaults")]
+    public static void Defaults()
+    {
+        var config = new RobotBuilder().Named("Mini").Build();
+        CF.Equal(4, config.Wheels, "default wheels");
+        CF.Equal(1.0, config.MaxSpeed, "default max speed");
+        CF.Equal(0, config.Sensors.Count, "default sensors");
+    }
+
+    [Test("validation reports every problem")]
+    public static void Validation()
+    {
+        try
+        {
+            new RobotBuilder().WithWheels(3).WithMaxSpeed(9).Build();
+            CF.True(false, "Build() should throw InvalidOperationException for an invalid configuration.");
+        }
+        catch (InvalidOperationException e)
+        {
+            CF.Equal("name is required; wheels must be 2, 4 or 6; max speed must be between 0.1 and 5", e.Message, "error message");
+        }
+    }
+}
+--- hints
+- Store settings in private fields with the defaults; each method sets a field and `return this;`.
+- Collect validation errors in a list and throw once with `string.Join("; ", errors)`.
+- Pass a **copy** of the sensor list (`_sensors.ToList()`) into the config.
+--- why
+The builder accepts settings in any order and validates the whole combination at once; copying the list makes the finished config truly immutable.
+--- mistakes
+- Returning `void` from the setter methods (no chaining).
+- Handing the builder's own list to the config, so later `AddSensor` calls change an already-built object.
+
+=== lesson cs-57-02
+title: Decorator
+type: code
+difficulty: 4
+minutes: 12
+skills: design-patterns, interfaces, composition
+--- objective
+Add behaviour to objects by wrapping them in decorators that share the same interface.
+--- explain
+A **decorator** implements an interface *and* holds another object of that interface, adding behaviour before or after delegating:
+
+```csharp
+class LoggingSensor(ISensor inner, List<string> log) : ISensor
+{
+    public double Read()
+    {
+        var v = inner.Read();
+        log.Add($"read {v}");
+        return v;
+    }
+}
+
+ISensor sensor = new SmoothingSensor(new OffsetSensor(new RawSensor(), -0.5), 3);
+```
+
+Decorators stack in any combination — no subclass explosion (`SmoothedOffsetLoggingSensor`…). .NET streams are decorators: `new GZipStream(new BufferedStream(fileStream), ...)`.
+--- task
+The `ISensor` interface is provided. Write decorators:
+
+- `OffsetSensor(ISensor inner, double offset)` — adds `offset` to each reading
+- `ScaleSensor(ISensor inner, double factor)` — multiplies each reading
+- `SmoothingSensor(ISensor inner, int window)` — returns the average of the last `window` readings (fewer at the start)
+- `ClampSensor(ISensor inner, double min, double max)`
+--- starter
+class OffsetSensor(ISensor inner, double offset) : ISensor
+{
+    public double Read() => inner.Read();
+}
+
+interface ISensor { double Read(); }
+--- solution
+class OffsetSensor(ISensor inner, double offset) : ISensor
+{
+    public double Read() => inner.Read() + offset;
+}
+
+class ScaleSensor(ISensor inner, double factor) : ISensor
+{
+    public double Read() => inner.Read() * factor;
+}
+
+class SmoothingSensor(ISensor inner, int window) : ISensor
+{
+    private readonly Queue<double> _recent = new();
+
+    public double Read()
+    {
+        _recent.Enqueue(inner.Read());
+        if (_recent.Count > window) _recent.Dequeue();
+        return _recent.Average();
+    }
+}
+
+class ClampSensor(ISensor inner, double min, double max) : ISensor
+{
+    public double Read() => Math.Clamp(inner.Read(), min, max);
+}
+
+interface ISensor { double Read(); }
+--- tests
+using CodeForge.Testing;
+
+class ScriptedSensor : ISensor
+{
+    private readonly Queue<double> _values;
+    public ScriptedSensor(params double[] values) => _values = new Queue<double>(values);
+    public double Read() => _values.Dequeue();
+}
+
+public static class LessonTests
+{
+    static ISensor Make(string type, params object[] args) => (ISensor)CF.New(type, args);
+    static double[] ReadAll(ISensor s, int n) => Enumerable.Range(0, n).Select(_ => Math.Round(s.Read(), 6)).ToArray();
+
+    [Test("single decorators")]
+    public static void Single()
+    {
+        CF.Sequence(new[] { 9.5, 19.5 }, ReadAll(Make("OffsetSensor", new ScriptedSensor(10, 20), -0.5), 2), "OffsetSensor");
+        CF.Sequence(new[] { 20.0, 40.0 }, ReadAll(Make("ScaleSensor", new ScriptedSensor(10, 20), 2.0), 2), "ScaleSensor");
+        CF.Sequence(new[] { 0.0, 5.0, 10.0 }, ReadAll(Make("ClampSensor", new ScriptedSensor(-3, 5, 99), 0.0, 10.0), 3), "ClampSensor");
+        CF.Sequence(new[] { 3.0, 4.5, 4.0, 5.0 }, ReadAll(Make("SmoothingSensor", new ScriptedSensor(3, 6, 3, 6), 3), 4), "SmoothingSensor(3)");
+    }
+
+    [Test("decorators stack")]
+    public static void Stack()
+    {
+        // ADC counts → volts (×0.01) → calibration offset → smoothing → clamp
+        var raw = new ScriptedSensor(100, 300, 500, 2000);
+        var s = Make("ClampSensor", Make("SmoothingSensor", Make("OffsetSensor", Make("ScaleSensor", raw, 0.01), 0.5), 2), 0.0, 5.0);
+        CF.Sequence(new[] { 1.5, 2.5, 4.5, 5.0 }, ReadAll(s, 4), "stacked pipeline");
+    }
+}
+--- hints
+- Each decorator implements `ISensor` and calls `inner.Read()`.
+- The smoothing decorator keeps a `Queue<double>` of recent readings and drops the oldest when it exceeds `window`.
+- `Math.Clamp(value, min, max)` for the clamp.
+--- why
+Every decorator is a tiny class with one job, and because they all are `ISensor`, they can wrap each other in any order to build processing chains at runtime.
+--- mistakes
+- Inheriting from a concrete sensor instead of wrapping an interface.
+- Reading the inner sensor more than once per `Read()` call.
+
+=== lesson cs-57-03
+title: Command with undo and redo
+type: code
+difficulty: 5
+minutes: 14
+skills: design-patterns, collections, interfaces
+--- objective
+Encapsulate actions as objects so they can be undone, redone and logged.
+--- explain
+The **Command** pattern turns a request into an object with `Execute()` and `Undo()`. A history of commands gives you undo/redo — essential in editors, CAD tools and robot teach pendants:
+
+```csharp
+interface ICommand { void Execute(); void Undo(); string Name { get; } }
+
+class History
+{
+    private readonly Stack<ICommand> _undo = new(), _redo = new();
+    public void Run(ICommand c) { c.Execute(); _undo.Push(c); _redo.Clear(); }
+    public void Undo() { var c = _undo.Pop(); c.Undo(); _redo.Push(c); }
+}
+```
+
+Running a new command clears the redo stack — the old "future" no longer exists.
+--- task
+`ICommand` and `class RobotArm` (with `X`, `Y`, `GripperClosed`) are provided. Write:
+
+- `class MoveCommand(RobotArm arm, int dx, int dy) : ICommand` — `Name` is `"move dx,dy"`
+- `class GripCommand(RobotArm arm, bool close) : ICommand` — remembers the previous gripper state so `Undo` restores it; `Name` is `"grip"` or `"release"`
+- `class CommandHistory` with `Run(ICommand)`, `bool Undo()`, `bool Redo()` (return `false` when there's nothing to undo/redo) and `IReadOnlyList<string> Log` recording `"do <name>"`, `"undo <name>"`, `"redo <name>"`
+--- starter
+class CommandHistory
+{
+    public void Run(ICommand command) => command.Execute();
+}
+
+interface ICommand
+{
+    string Name { get; }
+    void Execute();
+    void Undo();
+}
+
+class RobotArm
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public bool GripperClosed { get; set; }
+}
+--- solution
+class MoveCommand(RobotArm arm, int dx, int dy) : ICommand
+{
+    public string Name => $"move {dx},{dy}";
+    public void Execute() { arm.X += dx; arm.Y += dy; }
+    public void Undo() { arm.X -= dx; arm.Y -= dy; }
+}
+
+class GripCommand(RobotArm arm, bool close) : ICommand
+{
+    private bool _previous;
+    public string Name => close ? "grip" : "release";
+
+    public void Execute()
+    {
+        _previous = arm.GripperClosed;
+        arm.GripperClosed = close;
+    }
+
+    public void Undo() => arm.GripperClosed = _previous;
+}
+
+class CommandHistory
+{
+    private readonly Stack<ICommand> _undo = new();
+    private readonly Stack<ICommand> _redo = new();
+    private readonly List<string> _log = new();
+
+    public IReadOnlyList<string> Log => _log;
+
+    public void Run(ICommand command)
+    {
+        command.Execute();
+        _undo.Push(command);
+        _redo.Clear();
+        _log.Add($"do {command.Name}");
+    }
+
+    public bool Undo()
+    {
+        if (!_undo.TryPop(out var command)) return false;
+        command.Undo();
+        _redo.Push(command);
+        _log.Add($"undo {command.Name}");
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (!_redo.TryPop(out var command)) return false;
+        command.Execute();
+        _undo.Push(command);
+        _log.Add($"redo {command.Name}");
+        return true;
+    }
+}
+
+interface ICommand
+{
+    string Name { get; }
+    void Execute();
+    void Undo();
+}
+
+class RobotArm
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public bool GripperClosed { get; set; }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static ICommand Move(RobotArm arm, int dx, int dy) => (ICommand)CF.New("MoveCommand", arm, dx, dy);
+    static ICommand Grip(RobotArm arm, bool close) => (ICommand)CF.New("GripCommand", arm, close);
+
+    [Test("undo and redo")]
+    public static void UndoRedo()
+    {
+        var arm = new RobotArm();
+        var h = new CommandHistory();
+        h.Run(Move(arm, 5, 2));
+        h.Run(Grip(arm, true));
+        h.Run(Move(arm, -1, 3));
+        CF.Equal((4, 5, true), (arm.X, arm.Y, arm.GripperClosed), "after three commands");
+        CF.True(h.Undo() && h.Undo(), "Undo should return true while there is history.");
+        CF.Equal((5, 2, false), (arm.X, arm.Y, arm.GripperClosed), "after two undos");
+        CF.True(h.Redo(), "Redo should return true.");
+        CF.Equal((5, 2, true), (arm.X, arm.Y, arm.GripperClosed), "after redo");
+    }
+
+    [Test("new commands clear redo; log")]
+    public static void ClearRedo()
+    {
+        var arm = new RobotArm { GripperClosed = true };
+        var h = new CommandHistory();
+        h.Run(Grip(arm, true));
+        h.Undo();
+        CF.True(arm.GripperClosed, "undoing a grip restores the previous state (it was already closed)");
+        h.Run(Move(arm, 1, 1));
+        CF.False(h.Redo(), "Redo after running a new command should return false.");
+        h.Undo();
+        CF.False(h.Undo(), "Undo with empty history should return false.");
+        CF.Sequence(new[] { "do grip", "undo grip", "do move 1,1", "undo move 1,1" }, h.Log, "Log");
+    }
+}
+--- hints
+- `MoveCommand.Undo` applies the opposite movement.
+- `GripCommand` saves `arm.GripperClosed` in `Execute` before changing it.
+- `CommandHistory` keeps two stacks; `Run` clears the redo stack; `TryPop` makes the empty checks easy.
+--- why
+Each command knows how to reverse itself, so the history can move backwards and forwards through any mix of actions without knowing what they do.
+--- mistakes
+- `Undo` for grip setting the opposite state instead of the saved previous state.
+- Forgetting to clear the redo stack when a new command runs.
+
+=== lesson cs-57-04
+title: Singleton and Factory
+type: quiz
+minutes: 6
+skills: design-patterns
+--- explain
+**Singleton** ensures one instance of a class:
+
+```csharp
+public sealed class Config
+{
+    private static readonly Lazy<Config> _instance = new(() => new Config());
+    public static Config Instance => _instance.Value;
+    private Config() { }
+}
+```
+
+It's often overused: a singleton is global state, hides dependencies and makes tests hard. In modern .NET, register a service as a singleton in the DI container instead.
+
+**Factory** methods centralise object creation, choosing the concrete type:
+
+```csharp
+static ISensor Create(string kind) => kind switch
+{
+    "temp" => new TemperatureSensor(),
+    "lidar" => new LidarSensor(),
+    _ => throw new ArgumentException($"unknown sensor {kind}")
+};
+```
+--- question
+What is the main drawback of the classic Singleton pattern?
+[x] It's global state that hides dependencies and makes testing difficult
+[ ] It always creates two instances
+[ ] It cannot be used with classes
+> Prefer DI-managed singleton lifetimes.
+--- question
+Why does the example use `Lazy<Config>`?
+[x] To create the instance on first use, thread-safely
+[ ] To make the instance immutable
+[ ] To allow several instances
+> Lazy<T> handles thread-safe one-time initialization.

@@ -1,0 +1,304 @@
+chapter: cs-17
+title: Debugging
+level: beginner
+summary: Find bugs systematically — read compiler errors and stack traces, trace values, use Debug.Assert, and fix off-by-one and logic errors.
+
+=== lesson cs-17-01
+title: Compile-time vs runtime vs logic errors
+type: quiz
+minutes: 5
+skills: debugging, compiler-errors
+--- explain
+C# bugs come in three flavours:
+
+| Kind | When you find out | Example |
+|---|---|---|
+| **Compile-time** | before running — Roslyn refuses to build | `CS1002: ; expected` |
+| **Runtime** (exception) | while running — the program crashes | `IndexOutOfRangeException` |
+| **Logic** | never automatically — wrong answers | using `<=` instead of `<` |
+
+A runtime crash prints the exception type, message and **stack trace** — the chain of method calls that led to the failure, most recent first:
+
+```
+Unhandled exception. System.DivideByZeroException: Attempted to divide by zero.
+   at Program.Average() in Program.cs:line 9
+   at Main (top-level code) in Program.cs:line 3
+```
+
+Read the **first** frame for *where* it failed and the lines below for *how it got there*.
+
+A systematic process: reproduce → read the message → locate where values first go wrong → fix the smallest thing → re-test edge cases.
+--- question
+Which error kind does the C# compiler catch before the program runs?
+[x] `CS0029: Cannot implicitly convert type 'string' to 'int'`
+[ ] `IndexOutOfRangeException`
+[ ] A loop that runs one time too few
+> Type errors are found at compile time — one of C#'s big advantages.
+--- question
+In a stack trace, which line shows where the exception actually happened?
+[x] The first `at ...` line
+[ ] The last `at ...` line
+[ ] The line with `Main`
+> Frames are listed from the most recent call (where it failed) back to the entry point.
+--- predict
+What does this print?
+```csharp
+int total = 0;
+for (int i = 1; i < 5; i++)
+{
+    total += i;
+}
+Console.WriteLine(total);
+```
+> i takes 1, 2, 3, 4 (5 is excluded by `<`), so total is 10.
+
+=== lesson cs-17-02
+title: Off-by-one errors
+type: debug
+difficulty: 2
+minutes: 7
+skills: debugging, loops, arrays
+--- objective
+Fix loop bounds that are one too many or one too few.
+--- explain
+Off-by-one errors usually involve `<` vs `<=`, or `Length` vs `Length - 1`. Test the **first**, **last**, **empty** and **single-element** cases.
+--- task
+`MovingAverage(double[] values, int window)` should return the averages of every consecutive group of `window` values: for `{1, 2, 3, 4, 5}` and window 2 → `{1.5, 2.5, 3.5, 4.5}`. Return an empty array if the window is larger than the input. Fix the bugs.
+--- starter
+static double[] MovingAverage(double[] values, int window)
+{
+    double[] result = new double[values.Length - window];
+    for (int start = 0; start <= values.Length - window; start++)
+    {
+        double sum = 0;
+        for (int i = start; i < start + window; i++) sum += values[i];
+        result[start] = sum / window;
+    }
+    return result;
+}
+--- solution
+static double[] MovingAverage(double[] values, int window)
+{
+    if (window > values.Length) return new double[0];
+    double[] result = new double[values.Length - window + 1];
+    for (int start = 0; start <= values.Length - window; start++)
+    {
+        double sum = 0;
+        for (int i = start; i < start + window; i++) sum += values[i];
+        result[start] = sum / window;
+    }
+    return result;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("window of 2")]
+    public static void Two() => CF.Sequence(new[] { 1.5, 2.5, 3.5, 4.5 }, CF.Call<double[]>("MovingAverage", new[] { 1.0, 2, 3, 4, 5 }, 2));
+
+    [Test("window equals length")]
+    public static void Full() => CF.Sequence(new[] { 2.0 }, CF.Call<double[]>("MovingAverage", new[] { 1.0, 2, 3 }, 3));
+
+    [Test("window too big", Hidden = true)]
+    public static void TooBig() => CF.Sequence(new double[0], CF.Call<double[]>("MovingAverage", new[] { 1.0, 2 }, 3));
+}
+--- hints
+- Run it: the exception says an index is outside the array.
+- How many windows fit in 5 values with window 2? Count them — the result array is one too small.
+- Also handle `window > values.Length` before creating the array (a negative size throws).
+--- why
+There are `Length - window + 1` windows. The original array was one element short, so writing the last average overflowed it. The early return avoids creating an array with negative size.
+--- mistakes
+- Changing the loop to `<` instead of fixing the array size, which silently drops the last window.
+- Forgetting the too-large window case.
+
+=== lesson cs-17-03
+title: Trace the battery bug
+type: debug
+difficulty: 2
+minutes: 8
+skills: debugging, methods
+--- objective
+Use temporary output to trace values and find a logic error.
+--- explain
+When results are wrong but nothing crashes, print intermediate values:
+
+```csharp
+Console.WriteLine($"DEBUG leg={distance} uphill={uphill} battery={battery}");
+```
+
+Compare each line with what you expected; the first mismatch points to the bug. Remove the debug output afterwards.
+--- task
+`BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)` should subtract 2% per km (3% if uphill) for **each** leg, never going below 0. Fix it.
+
+```csharp
+BatteryAfterTrip(100, new[] { (10, false), (5, true) })   // 65
+```
+--- starter
+static int BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)
+{
+    int battery = start;
+    foreach (var leg in legs)
+    {
+        int cost = leg.Uphill ? 3 : 2;
+        battery = start - leg.Distance * cost;
+    }
+    return Math.Max(battery, 0);
+}
+--- solution
+static int BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)
+{
+    int battery = start;
+    foreach (var leg in legs)
+    {
+        int cost = leg.Uphill ? 3 : 2;
+        battery -= leg.Distance * cost;
+    }
+    return Math.Max(battery, 0);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("example trip")]
+    public static void Example() => CF.Equal(65, CF.Call<int>("BatteryAfterTrip", 100, new (int, bool)[] { (10, false), (5, true) }));
+
+    [Test("can't go below zero")]
+    public static void Floor() => CF.Equal(0, CF.Call<int>("BatteryAfterTrip", 30, new (int, bool)[] { (10, true), (10, false) }));
+
+    [Test("many legs", Hidden = true)]
+    public static void Many()
+    {
+        CF.Equal(76, CF.Call<int>("BatteryAfterTrip", 90, new (int, bool)[] { (1, false), (2, true), (3, false) }));
+        CF.Equal(50, CF.Call<int>("BatteryAfterTrip", 50, new (int, bool)[0]), "no legs");
+    }
+}
+--- hints
+- Add a debug line inside the loop and run the example — what is `battery` after each leg?
+- Each leg should reduce the *current* battery, not restart from `start`.
+- Use `battery -= leg.Distance * cost;`.
+--- why
+Recomputing from `start` each time meant only the last leg counted. Subtracting from the running total accumulates every leg's cost.
+--- mistakes
+- Clamping inside the loop (fine here, but it changes results if charging legs are added later).
+- Special-casing the example input.
+
+=== lesson cs-17-04
+title: Assertions
+type: code
+difficulty: 2
+minutes: 7
+skills: debugging, testing
+--- objective
+Check assumptions in code with `Debug.Assert` and explicit guards.
+--- explain
+`System.Diagnostics.Debug.Assert(condition, message)` checks an assumption **in debug builds** — it documents what must be true and fails loudly during development. (In release builds, asserts are removed entirely.)
+
+For conditions that must hold **in production too**, throw exceptions instead (`ArgumentException`, `InvalidOperationException`).
+
+Quick self-checks are also useful while developing:
+
+```csharp
+if (Percent(1, 4) != 25.0) throw new Exception("Percent is broken");
+```
+
+CodeForge compiles in **debug** mode, so asserts are active here.
+--- task
+Write `static double Percent(int part, int whole)` returning `part * 100.0 / whole` rounded to 1 decimal. Guard with exceptions (these must always run):
+
+- `whole <= 0` → `ArgumentOutOfRangeException`
+- `part < 0` or `part > whole` → `ArgumentOutOfRangeException`
+
+Below it, add a `Debug.Assert` self-test that `Percent(1, 4) == 25.0`, then print `Percent(2, 3)`:
+
+```
+66.7
+```
+--- starter
+using System.Diagnostics;
+
+static double Percent(int part, int whole) => part / whole * 100;
+--- solution
+using System.Diagnostics;
+
+Debug.Assert(Percent(1, 4) == 25.0, "Percent(1, 4) should be 25");
+Console.WriteLine(Percent(2, 3));
+
+static double Percent(int part, int whole)
+{
+    if (whole <= 0) throw new ArgumentOutOfRangeException(nameof(whole), "whole must be positive");
+    if (part < 0 || part > whole) throw new ArgumentOutOfRangeException(nameof(part), "part must be between 0 and whole");
+    return Math.Round(part * 100.0 / whole, 1);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 66.7")]
+    public static void Output() => CF.Output("66.7", CF.Run());
+
+    [Test("computes percentages")]
+    public static void Values()
+    {
+        CF.Near(25, CF.Call("Percent", 1, 4), what: "Percent(1, 4)");
+        CF.Near(100, CF.Call("Percent", 7, 7), what: "Percent(7, 7)");
+    }
+
+    [Test("guards invalid input")]
+    public static void Guards()
+    {
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("Percent", 1, 0), "Percent(1, 0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("Percent", 5, 4), "Percent(5, 4)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("Percent", -1, 4), "Percent(-1, 4)");
+    }
+
+    [Test("uses Debug.Assert")]
+    public static void Assert() => CF.SourceContains("Debug.Assert", "Add a Debug.Assert self-test.");
+}
+--- hints
+- The starter's `part / whole` is integer division — use `100.0` to force floating-point maths.
+- Throw `ArgumentOutOfRangeException` for the invalid cases before computing.
+- `Debug.Assert(Percent(1, 4) == 25.0, "...")` goes in the top-level statements.
+--- why
+Multiplying by `100.0` makes the arithmetic `double`, fixing the integer-division bug. Exceptions guard against invalid input in every build, while the assert documents and checks expected behaviour during development.
+--- mistakes
+- Using `Debug.Assert` for input validation — it disappears in release builds.
+- Rounding before multiplying.
+
+=== lesson cs-17-05
+title: Chapter exam — debugging
+type: exam
+minutes: 5
+skills: debugging
+--- question
+A program crashes with `NullReferenceException`. What does that mean?
+[x] Code used a member of a variable that was `null`
+[ ] A number was divided by zero
+[ ] A method name was misspelt
+> Something you expected to reference an object didn't — check where it was (or wasn't) assigned.
+--- predict
+What does this print?
+```csharp
+int[] data = { 4, 8, 15 };
+int sum = 0;
+for (int i = 1; i < data.Length; i++) sum += data[i];
+Console.WriteLine(sum);
+```
+> The loop starts at index 1, skipping the first element: 8 + 15 = 23. (A classic off-by-one bug!)
+--- question
+Why are logic errors the hardest to find?
+[ ] They always crash the program
+[x] Nothing reports them — the program runs but produces wrong results
+[ ] The compiler hides them
+> Tests with known expected results are your main defence.
+--- predict
+What does this print?
+```csharp
+int x = 7;
+int y = 2;
+Console.WriteLine(x / y * y == x);
+```
+> Integer division: 7 / 2 = 3, 3 * 2 = 6, which isn't 7.

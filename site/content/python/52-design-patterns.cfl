@@ -1,0 +1,268 @@
+chapter: py-52
+title: Design patterns
+level: advanced
+summary: Reusable solutions to recurring design problems — Strategy, Observer, Factory, State and Adapter — in idiomatic Python.
+
+=== lesson py-52-01
+title: Strategy
+type: code
+difficulty: 3
+minutes: 9
+skills: design-patterns, functions
+--- objective
+Swap algorithms at runtime by passing strategy objects or functions.
+--- explain
+The **Strategy** pattern makes an algorithm interchangeable: the context delegates to a strategy instead of hard-coding one. In Python, a strategy is often just a **function**:
+
+```python
+def cheapest(options): return min(options, key=lambda o: o["cost"])
+def fastest(options):  return min(options, key=lambda o: o["minutes"])
+
+class RoutePlanner:
+    def __init__(self, strategy):
+        self.strategy = strategy
+    def choose(self, options):
+        return self.strategy(options)
+```
+
+New strategies don't require changing `RoutePlanner` — it's open for extension, closed for modification.
+--- task
+Write strategies `fifo(jobs)`, `shortest_first(jobs)` and `priority(jobs)` returning the job **names** in processing order (jobs are dicts with `name`, `minutes`, `priority` where a lower number is more urgent; ties keep input order). Write `class Scheduler(strategy)` with `order(jobs)` and `set_strategy(strategy)`.
+--- starter
+class Scheduler:
+    def __init__(self, mode):
+        self.mode = mode
+
+    def order(self, jobs):
+        if self.mode == "fifo":
+            return [j["name"] for j in jobs]
+        elif self.mode == "shortest":
+            return [j["name"] for j in sorted(jobs, key=lambda j: j["minutes"])]
+--- solution
+def fifo(jobs):
+    return [j["name"] for j in jobs]
+
+
+def shortest_first(jobs):
+    return [j["name"] for j in sorted(jobs, key=lambda j: j["minutes"])]
+
+
+def priority(jobs):
+    return [j["name"] for j in sorted(jobs, key=lambda j: j["priority"])]
+
+
+class Scheduler:
+    def __init__(self, strategy):
+        self.strategy = strategy
+
+    def set_strategy(self, strategy):
+        self.strategy = strategy
+
+    def order(self, jobs):
+        return self.strategy(jobs)
+--- tests
+JOBS = [{"name": "weld", "minutes": 30, "priority": 2}, {"name": "scan", "minutes": 5, "priority": 1},
+        {"name": "paint", "minutes": 20, "priority": 2}, {"name": "pack", "minutes": 5, "priority": 3}]
+
+@cf.test("strategies")
+def _():
+    cf.equal(["weld", "scan", "paint", "pack"], cf.call("fifo", JOBS), "fifo")
+    cf.equal(["scan", "pack", "paint", "weld"], cf.call("shortest_first", JOBS), "shortest_first")
+    cf.equal(["scan", "weld", "paint", "pack"], cf.call("priority", JOBS), "priority")
+
+@cf.test("scheduler delegates and can switch")
+def _():
+    s = cf.guard(cf.cls("Scheduler"), cf.fn("fifo"))
+    cf.equal("weld", cf.guard(s.order, JOBS)[0])
+    cf.guard(s.set_strategy, lambda jobs: sorted(j["name"] for j in jobs))
+    cf.equal(["pack", "paint", "scan", "weld"], cf.guard(s.order, JOBS), "custom strategy")
+--- hints
+- Each strategy is a function taking jobs and returning names.
+- Python's `sorted` is stable, so ties keep input order automatically.
+- `Scheduler.order` just calls `self.strategy(jobs)`.
+--- why
+The scheduler no longer contains an `if/elif` per mode; any callable with the right signature — including ones written later — can be plugged in.
+--- mistakes
+- Keeping string modes and `if` chains (every new strategy edits the scheduler).
+- Sorting in place and changing the caller's list.
+
+=== lesson py-52-02
+title: Observer
+type: code
+difficulty: 3
+minutes: 10
+skills: design-patterns, classes
+--- objective
+Notify many listeners of events without coupling them to the publisher.
+--- explain
+The **Observer** pattern (publish/subscribe) lets objects react to events without the publisher knowing who they are:
+
+```python
+class EventBus:
+    def __init__(self):
+        self._subscribers = {}
+    def subscribe(self, event, callback):
+        self._subscribers.setdefault(event, []).append(callback)
+    def publish(self, event, data):
+        for cb in self._subscribers.get(event, []):
+            cb(data)
+```
+
+GUIs, games and IoT systems use it constantly: a door sensor publishes "opened"; the alarm, the logger and the lights each subscribe.
+--- task
+Write `class EventBus` with `subscribe(event, callback)` returning an **unsubscribe function**, and `publish(event, data)` calling subscribers in subscription order and returning how many were notified. A subscriber that raises an exception must not stop the others (count only successful calls).
+--- starter
+class EventBus:
+    def __init__(self):
+        self.subs = []
+
+    def subscribe(self, event, callback):
+        self.subs.append(callback)
+
+    def publish(self, event, data):
+        for cb in self.subs:
+            cb(data)
+--- solution
+class EventBus:
+    def __init__(self):
+        self._subscribers = {}
+
+    def subscribe(self, event, callback):
+        self._subscribers.setdefault(event, []).append(callback)
+
+        def unsubscribe():
+            callbacks = self._subscribers.get(event, [])
+            if callback in callbacks:
+                callbacks.remove(callback)
+
+        return unsubscribe
+
+    def publish(self, event, data):
+        notified = 0
+        for cb in list(self._subscribers.get(event, [])):
+            try:
+                cb(data)
+                notified += 1
+            except Exception:
+                pass
+        return notified
+--- tests
+@cf.test("publish to subscribers of an event")
+def _():
+    bus = cf.guard(cf.cls("EventBus"))
+    log = []
+    cf.guard(bus.subscribe, "door", lambda d: log.append(("alarm", d)))
+    cf.guard(bus.subscribe, "door", lambda d: log.append(("lights", d)))
+    cf.guard(bus.subscribe, "temp", lambda d: log.append(("hvac", d)))
+    cf.equal(2, cf.guard(bus.publish, "door", "open"))
+    cf.equal([("alarm", "open"), ("lights", "open")], log)
+    cf.equal(0, cf.guard(bus.publish, "unknown", 1), "event without subscribers")
+
+@cf.test("unsubscribe and failing subscribers")
+def _():
+    bus = cf.guard(cf.cls("EventBus"))
+    log = []
+    def bad(d):
+        raise RuntimeError("broken listener")
+    cf.guard(bus.subscribe, "e", bad)
+    unsub = cf.guard(bus.subscribe, "e", log.append)
+    cf.equal(1, cf.guard(bus.publish, "e", 1), "one failing, one working")
+    cf.guard(unsub)
+    cf.guard(bus.publish, "e", 2)
+    cf.equal([1], log, "after unsubscribing")
+--- hints
+- Store a dict mapping event names to lists of callbacks.
+- `subscribe` returns an inner function that removes that callback (a closure).
+- Wrap each callback call in `try/except Exception` and count successes.
+--- why
+Publishers only know event names; subscribers come and go independently. Returning an unsubscribe closure is a clean, common API, and isolating failures keeps one buggy listener from breaking the rest.
+--- mistakes
+- Ignoring the event name (everyone gets everything).
+- Modifying the subscriber list while iterating over it (iterate over a copy).
+
+=== lesson py-52-03
+title: State machine
+type: code
+difficulty: 4
+minutes: 11
+skills: design-patterns, dictionaries
+--- objective
+Model behaviour that depends on state with an explicit state machine.
+--- explain
+Many devices behave differently depending on their **state**: a traffic light, a vending machine, a robot's motion controller. A **finite state machine** lists the states and the allowed **transitions** between them:
+
+```python
+TRANSITIONS = {
+    ("idle", "start"): "running",
+    ("running", "pause"): "paused",
+    ("paused", "resume"): "running",
+}
+```
+
+Invalid events are rejected instead of silently doing something odd. The **State** pattern implements each state as an object; a transition table is the lightweight Python version.
+--- task
+Write `class Elevator` with states `"idle"`, `"moving"`, `"doors_open"`, `"maintenance"` and events `call`, `arrive`, `close`, `fault`, `repair`:
+
+- idle + call → moving; moving + arrive → doors_open; doors_open + close → idle
+- **any** state except maintenance + fault → maintenance; maintenance + repair → idle
+
+`handle(event)` returns the new state or raises `ValueError(f"invalid event {event} in state {state}")`. Keep a `history` list of states (starting with `"idle"`).
+--- starter
+class Elevator:
+    def __init__(self):
+        self.state = "idle"
+
+    def handle(self, event):
+        if event == "call":
+            self.state = "moving"
+        return self.state
+--- solution
+class Elevator:
+    TRANSITIONS = {
+        ("idle", "call"): "moving",
+        ("moving", "arrive"): "doors_open",
+        ("doors_open", "close"): "idle",
+        ("maintenance", "repair"): "idle",
+    }
+
+    def __init__(self):
+        self.state = "idle"
+        self.history = ["idle"]
+
+    def handle(self, event):
+        if event == "fault" and self.state != "maintenance":
+            new = "maintenance"
+        else:
+            new = self.TRANSITIONS.get((self.state, event))
+            if new is None:
+                raise ValueError(f"invalid event {event} in state {self.state}")
+        self.state = new
+        self.history.append(new)
+        return new
+--- tests
+@cf.test("normal journey")
+def _():
+    e = cf.guard(cf.cls("Elevator"))
+    for ev in ["call", "arrive", "close"]:
+        cf.guard(e.handle, ev)
+    cf.equal(["idle", "moving", "doors_open", "idle"], e.history)
+
+@cf.test("faults and invalid events")
+def _():
+    e = cf.guard(cf.cls("Elevator"))
+    cf.guard(e.handle, "call")
+    cf.equal("maintenance", cf.guard(e.handle, "fault"))
+    cf.raises(ValueError, e.handle, "call", what="call during maintenance")
+    cf.raises(ValueError, e.handle, "fault", what="fault during maintenance")
+    cf.equal("idle", cf.guard(e.handle, "repair"))
+    cf.raises(ValueError, e.handle, "arrive", what="arrive while idle")
+    cf.equal(["idle", "moving", "maintenance", "idle"], e.history, "invalid events don't change history")
+--- hints
+- Put the normal transitions in a dict keyed by `(state, event)`.
+- Handle `fault` separately since it applies to several states.
+- Raise before changing the state for invalid events.
+--- why
+The transition table makes every legal move explicit and reviewable; anything not listed is rejected, which is exactly what safety-critical controllers need.
+--- mistakes
+- Silently ignoring invalid events.
+- Updating `history` before validating.
