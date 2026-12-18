@@ -1,0 +1,233 @@
+chapter: py-50
+title: Memory management
+level: advanced
+summary: How Python manages memory — names and objects, reference counting, the cyclic garbage collector, weak references, and measuring memory with sys.getsizeof.
+
+=== lesson py-50-01
+title: Names, objects and references
+type: quiz
+minutes: 6
+skills: memory
+--- explain
+In Python, **variables are names bound to objects**. Assignment never copies; it binds another name to the same object:
+
+```python
+a = [1, 2]
+b = a
+b.append(3)        # a is [1, 2, 3] too
+a is b             # True — same object (identity)
+```
+
+`is` compares **identity**, `==` compares **values**. `id(x)` returns an integer identifying the object.
+
+CPython frees memory using **reference counting**: each object counts how many references point to it; when the count reaches zero, it's freed immediately. A separate **cyclic garbage collector** (`gc`) finds groups of objects that only reference each other.
+--- predict
+What does this print?
+```python
+a = [1, 2]
+b = a
+c = [1, 2]
+print(a == c, a is c, a is b)
+```
+> c has the same value but is a different object.
+--- predict
+What does this print?
+```python
+def append_to(item, bucket=[]):
+    bucket.append(item)
+    return bucket
+
+print(append_to(1), append_to(2))
+```
+> The default list is created once, when the function is defined, and shared between calls — a classic memory/aliasing bug.
+--- question
+When does CPython free an object that isn't part of a reference cycle?
+[x] As soon as its reference count drops to zero
+[ ] Only when the program ends
+[ ] Every 60 seconds
+> Reference counting reclaims memory immediately and predictably.
+
+=== lesson py-50-02
+title: Measuring memory
+type: code
+difficulty: 3
+minutes: 9
+skills: memory, generators, performance
+--- objective
+Compare memory use of lists, generators and `__slots__` objects with `sys.getsizeof`.
+--- explain
+`sys.getsizeof(obj)` returns the size in bytes of the object itself (not things it refers to). Useful comparisons:
+
+```python
+import sys
+sys.getsizeof([0] * 1000)          # ~8 KB — a list stores 1000 references
+sys.getsizeof(x for x in range(1000))   # ~200 bytes — a generator stores only its state
+```
+
+For millions of small objects, `__slots__` avoids a per-instance `__dict__`, cutting memory substantially.
+--- task
+Write `memory_report(n)` returning a dict with:
+
+- `"list"` — `sys.getsizeof` of a list of `n` squares
+- `"generator"` — `sys.getsizeof` of a generator expression of `n` squares
+- `"dict_object"` and `"slots_object"` — the size of one instance of `PointDict` and `PointSlots` **including** its `__dict__` if it has one (`getsizeof(obj) + getsizeof(obj.__dict__)` when present)
+
+Define `PointDict(x, y)` (normal class) and `PointSlots(x, y)` (with `__slots__`).
+--- starter
+import sys
+
+
+class PointDict:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+class PointSlots:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def memory_report(n):
+    return {}
+--- solution
+import sys
+
+
+class PointDict:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+class PointSlots:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def size_with_dict(obj):
+    size = sys.getsizeof(obj)
+    if hasattr(obj, "__dict__"):
+        size += sys.getsizeof(obj.__dict__)
+    return size
+
+
+def memory_report(n):
+    return {
+        "list": sys.getsizeof([i * i for i in range(n)]),
+        "generator": sys.getsizeof(i * i for i in range(n)),
+        "dict_object": size_with_dict(PointDict(1, 2)),
+        "slots_object": size_with_dict(PointSlots(1, 2)),
+    }
+--- tests
+@cf.test("generators are tiny")
+def _():
+    r = cf.call("memory_report", 100000)
+    cf.true(r["list"] > 100 * r["generator"], f"A list of 100,000 items ({r['list']} bytes) should be far bigger than a generator ({r['generator']} bytes).")
+    cf.true(r["generator"] == cf.call("memory_report", 10)["generator"], "A generator's size shouldn't depend on n.")
+
+@cf.test("slots save memory")
+def _():
+    r = cf.call("memory_report", 10)
+    cf.true(r["slots_object"] < r["dict_object"], f"__slots__ objects ({r['slots_object']} B) should be smaller than dict-based ones ({r['dict_object']} B).")
+    cf.true(not hasattr(cf.cls("PointSlots")(1, 2), "__dict__"), "PointSlots should define __slots__.")
+--- hints
+- `sys.getsizeof([i * i for i in range(n)])` vs `sys.getsizeof(i * i for i in range(n))`.
+- Add `__slots__ = ("x", "y")` to `PointSlots`.
+- For the objects, add the size of `obj.__dict__` when the object has one.
+--- why
+A list stores a reference for every element, so its size grows with n; a generator stores only its current state. `__slots__` replaces the per-instance dictionary with fixed storage.
+--- mistakes
+- Comparing only `getsizeof(obj)`, which ignores the separate `__dict__`.
+- Expecting `getsizeof` to include objects referenced by a container (it doesn't).
+
+=== lesson py-50-03
+title: Cycles and weak references
+type: code
+difficulty: 4
+minutes: 10
+skills: memory, classes
+--- objective
+Avoid reference cycles in parent/child structures with `weakref`.
+--- explain
+A tree where children point back to their parent creates **cycles** (parent → child → parent). Reference counting alone can't free them; the cyclic GC eventually does, but it's slower and less predictable.
+
+A **weak reference** points to an object **without** keeping it alive:
+
+```python
+import weakref
+self._parent = weakref.ref(parent)   # call self._parent() to get the object (or None if it's gone)
+```
+
+Caches use `weakref.WeakValueDictionary` so cached objects disappear when nothing else uses them.
+--- task
+Write `class Node(name, parent=None)` where children are stored in a normal list but the parent link is a **weak reference**. Provide a `parent` property returning the parent node (or `None`), `add_child(name)` returning the new child, and `path()` returning names from the root, e.g. `"root/sensors/temp"`.
+--- starter
+class Node:
+    def __init__(self, name, parent=None):
+        self.name = name
+        self.parent = parent
+        self.children = []
+--- solution
+import weakref
+
+
+class Node:
+    def __init__(self, name, parent=None):
+        self.name = name
+        self._parent = weakref.ref(parent) if parent is not None else None
+        self.children = []
+
+    @property
+    def parent(self):
+        return self._parent() if self._parent is not None else None
+
+    def add_child(self, name):
+        child = Node(name, self)
+        self.children.append(child)
+        return child
+
+    def path(self):
+        parts = []
+        node = self
+        while node is not None:
+            parts.append(node.name)
+            node = node.parent
+        return "/".join(reversed(parts))
+--- tests
+import gc, weakref
+
+@cf.test("tree navigation")
+def _():
+    N = cf.cls("Node")
+    root = cf.guard(N, "root")
+    temp = cf.guard(cf.guard(root.add_child, "sensors").add_child, "temp")
+    cf.equal("root/sensors/temp", cf.guard(temp.path))
+    cf.true(temp.parent.parent is root, "parent links should lead back to the root")
+
+@cf.test("children don't keep parents alive")
+def _():
+    N = cf.cls("Node")
+    root = cf.guard(N, "root")
+    child = cf.guard(root.add_child, "a")
+    probe = weakref.ref(root)
+    gc.disable()
+    try:
+        del root
+        cf.true(probe() is None, "The root should be freed immediately once only its child refers to it — store the parent as a weakref.")
+    finally:
+        gc.enable()
+    cf.equal(None, child.parent, "child.parent after the parent is gone")
+--- hints
+- Store `weakref.ref(parent)` in `self._parent` (or `None` for the root).
+- The `parent` property calls the weak reference: `self._parent()`.
+- `path()` walks up through `parent` and joins the names in reverse.
+--- why
+Because the child's link is weak, the parent's reference count drops to zero as soon as the last strong reference (`root`) goes, and it's freed immediately — no cycle for the GC to clean up.
+--- mistakes
+- Storing the parent directly, creating a cycle that keeps the whole tree alive until the GC runs.
+- Forgetting that a weakref must be **called** to get the object.

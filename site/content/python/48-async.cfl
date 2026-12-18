@@ -1,0 +1,252 @@
+chapter: py-48
+title: Asynchronous programming
+level: advanced
+summary: async/await, coroutines and the event loop — running tasks concurrently with gather, timeouts, queues and producer/consumer pipelines.
+
+=== lesson py-48-01
+title: Coroutines and await
+type: code
+difficulty: 3
+minutes: 9
+skills: async
+--- objective
+Write coroutines and run several concurrently with `asyncio.gather`.
+--- explain
+Many programs spend most of their time **waiting** — for a network reply, a sensor, a disk. `asyncio` lets one thread juggle many waits:
+
+```python
+import asyncio
+
+async def fetch(name, delay):       # a coroutine function
+    await asyncio.sleep(delay)      # pause here; let other coroutines run
+    return f"{name} done"
+
+async def main():
+    results = await asyncio.gather(fetch("A", 0.2), fetch("B", 0.1))
+    print(results)                  # ['A done', 'B done'] after ~0.2 s, not 0.3 s
+
+asyncio.run(main())
+```
+
+- `async def` creates a **coroutine function**; calling it returns a coroutine object (nothing runs yet).
+- `await` suspends the current coroutine until the awaited thing finishes.
+- `asyncio.gather` runs coroutines **concurrently** and returns results in argument order.
+- `asyncio.run` starts the **event loop**.
+
+(In CodeForge, `asyncio` runs on the standard library's own event loop inside the browser — real coroutines, real scheduling.)
+--- task
+Write `async def read_sensor(name, delay, value)` that waits `delay` seconds then returns `(name, value)`, and `async def read_all(specs)` that reads every `(name, delay, value)` spec **concurrently** and returns a dict `name → value`. Also write a normal function `collect(specs)` that runs `read_all` with `asyncio.run` and returns its result.
+--- starter
+import asyncio
+
+
+def read_sensor(name, delay, value):
+    import time
+    time.sleep(delay)
+    return name, value
+
+
+def read_all(specs):
+    return {name: read_sensor(name, d, v)[1] for name, d, v in specs}
+
+
+def collect(specs):
+    return read_all(specs)
+--- solution
+import asyncio
+
+
+async def read_sensor(name, delay, value):
+    await asyncio.sleep(delay)
+    return name, value
+
+
+async def read_all(specs):
+    results = await asyncio.gather(*(read_sensor(n, d, v) for n, d, v in specs))
+    return dict(results)
+
+
+def collect(specs):
+    return asyncio.run(read_all(specs))
+--- tests
+import asyncio, inspect, time
+
+@cf.test("reads all sensors")
+def _():
+    specs = [("temp", 0.05, 21.5), ("gps", 0.02, (1, 2)), ("batt", 0.01, 88)]
+    cf.equal({"temp": 21.5, "gps": (1, 2), "batt": 88}, cf.call("collect", specs))
+
+@cf.test("runs concurrently")
+def _():
+    cf.true(inspect.iscoroutinefunction(cf.fn("read_sensor")), "read_sensor should be declared with async def.")
+    specs = [(f"s{i}", 0.2, i) for i in range(5)]
+    start = time.perf_counter()
+    cf.call("collect", specs)
+    elapsed = time.perf_counter() - start
+    cf.true(elapsed < 0.6, f"Five 0.2 s reads took {elapsed:.2f}s — run them concurrently with asyncio.gather.")
+--- hints
+- Use `async def` and `await asyncio.sleep(delay)`.
+- `await asyncio.gather(*coroutines)` runs them together; unpack a generator of coroutines with `*`.
+- `collect` is `return asyncio.run(read_all(specs))`.
+--- why
+While one coroutine is suspended in `asyncio.sleep`, the event loop runs the others, so five 0.2-second waits overlap and finish in about 0.2 seconds total.
+--- mistakes
+- Using `time.sleep` inside a coroutine — it blocks the whole event loop.
+- Awaiting each read in a loop one by one, which runs them sequentially.
+
+=== lesson py-48-02
+title: Timeouts and cancellation
+type: code
+difficulty: 4
+minutes: 10
+skills: async, exceptions
+--- objective
+Protect against slow operations with `asyncio.wait_for` and handle `TimeoutError`.
+--- explain
+A robust client never waits forever:
+
+```python
+try:
+    reply = await asyncio.wait_for(slow_call(), timeout=0.5)
+except TimeoutError:          # asyncio.TimeoutError in Python < 3.11
+    reply = None
+```
+
+When the timeout expires, the inner coroutine is **cancelled** (it receives `CancelledError` at its current `await`). `asyncio.gather(..., return_exceptions=True)` collects exceptions as results instead of failing the whole group.
+--- task
+Write `async def query(name, delay)` returning `f"{name}: ok"` after `delay` seconds, and `async def poll_all(devices, timeout)` taking `(name, delay)` pairs and returning a list of `f"{name}: ok"` or `f"{name}: timeout"` **in input order**, querying all devices concurrently, each with its own timeout.
+--- starter
+import asyncio
+
+
+async def query(name, delay):
+    await asyncio.sleep(delay)
+    return f"{name}: ok"
+
+
+async def poll_all(devices, timeout):
+    results = []
+    for name, delay in devices:
+        results.append(await query(name, delay))
+    return results
+--- solution
+import asyncio
+
+
+async def query(name, delay):
+    await asyncio.sleep(delay)
+    return f"{name}: ok"
+
+
+async def poll_one(name, delay, timeout):
+    try:
+        return await asyncio.wait_for(query(name, delay), timeout)
+    except TimeoutError:
+        return f"{name}: timeout"
+
+
+async def poll_all(devices, timeout):
+    return list(await asyncio.gather(*(poll_one(n, d, timeout) for n, d in devices)))
+--- tests
+import asyncio, time
+
+@cf.test("timeouts reported in order")
+def _():
+    devices = [("cam", 0.05), ("lidar", 1.0), ("gps", 0.02)]
+    result = asyncio.run(cf.call("poll_all", devices, 0.2))
+    cf.equal(["cam: ok", "lidar: timeout", "gps: ok"], result)
+
+@cf.test("doesn't wait for slow devices")
+def _():
+    start = time.perf_counter()
+    asyncio.run(cf.call("poll_all", [("a", 2.0), ("b", 2.0)], 0.1))
+    cf.true(time.perf_counter() - start < 0.8, "Slow devices should be cut off by the timeout, concurrently.")
+--- hints
+- Write a helper coroutine that wraps one query in `asyncio.wait_for(..., timeout)` and catches `TimeoutError`.
+- Run all helpers with `asyncio.gather` — results keep the input order.
+- Convert the gathered tuple to a list.
+--- why
+Each device gets its own timeout wrapper, and `gather` runs them concurrently, so the total time is bounded by the timeout rather than the slowest device.
+--- mistakes
+- Awaiting in a loop (sequential — slow devices block the rest).
+- One global timeout around `gather`, which loses the results that did arrive.
+
+=== lesson py-48-03
+title: Producer and consumer queues
+type: code
+difficulty: 4
+minutes: 11
+skills: async, queues
+--- objective
+Coordinate concurrent tasks with `asyncio.Queue`.
+--- explain
+An `asyncio.Queue` connects **producers** (which `await queue.put(item)`) and **consumers** (which `await queue.get()`). Several consumers can share the work — a classic pattern for processing sensor data or jobs:
+
+```python
+async def worker(name, queue, results):
+    while True:
+        item = await queue.get()
+        if item is None:            # sentinel: no more work
+            break
+        results.append((name, item * 2))
+```
+
+Start workers as tasks with `asyncio.create_task`, feed the queue, then send one `None` per worker and wait for them.
+--- task
+Write `async def process(items, workers)` that starts `workers` consumer tasks sharing one queue; each item is processed by awaiting `asyncio.sleep(0.01)` and producing `item ** 2`. Return the **sorted** list of results. With 4 workers and 20 items it should take well under 0.2 s.
+--- starter
+import asyncio
+
+
+async def process(items, workers):
+    results = []
+    for item in items:
+        await asyncio.sleep(0.01)
+        results.append(item ** 2)
+    return sorted(results)
+--- solution
+import asyncio
+
+
+async def worker(queue, results):
+    while True:
+        item = await queue.get()
+        if item is None:
+            break
+        await asyncio.sleep(0.01)
+        results.append(item ** 2)
+
+
+async def process(items, workers):
+    queue = asyncio.Queue()
+    results = []
+    tasks = [asyncio.create_task(worker(queue, results)) for _ in range(workers)]
+    for item in items:
+        await queue.put(item)
+    for _ in range(workers):
+        await queue.put(None)
+    await asyncio.gather(*tasks)
+    return sorted(results)
+--- tests
+import asyncio, time
+
+@cf.test("processes every item")
+def _():
+    cf.equal([0, 1, 4, 9, 16], asyncio.run(cf.call("process", [3, 1, 4, 0, 2], 2)))
+
+@cf.test("workers run concurrently")
+def _():
+    start = time.perf_counter()
+    result = asyncio.run(cf.call("process", list(range(40)), 8))
+    elapsed = time.perf_counter() - start
+    cf.equal([i * i for i in range(40)], result)
+    cf.true(elapsed < 0.3, f"40 items with 8 workers took {elapsed:.2f}s — use several concurrent workers sharing a queue.")
+--- hints
+- Create `asyncio.Queue()` and start workers with `asyncio.create_task(worker(...))`.
+- Each worker loops: `item = await queue.get()`, stop on the `None` sentinel.
+- After putting all items, put one `None` per worker, then `await asyncio.gather(*tasks)`.
+--- why
+Several workers each pull the next item as soon as they're free, so their waits overlap. Sentinels tell each worker when to stop, and `gather` waits until all have finished.
+--- mistakes
+- Sending only one `None` for several workers — the rest wait forever.
+- Forgetting to await the worker tasks before returning.

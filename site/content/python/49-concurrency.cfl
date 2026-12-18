@@ -1,0 +1,207 @@
+chapter: py-49
+title: Concurrency concepts
+level: advanced
+summary: Threads, processes and async compared; the GIL; race conditions and locks; and how to choose — with browser-safe simulations of real concurrency problems.
+
+=== lesson py-49-01
+title: Threads, processes and async
+type: quiz
+minutes: 7
+skills: concurrency
+--- explain
+Three ways to do several things "at once":
+
+| Approach | Good for | Notes |
+|---|---|---|
+| **asyncio** | many I/O waits (network, sockets) | one thread, cooperative switching at `await` |
+| **threads** (`threading`, `ThreadPoolExecutor`) | I/O-bound work, existing blocking libraries | in CPython the **GIL** lets only one thread run Python bytecode at a time |
+| **processes** (`multiprocessing`, `ProcessPoolExecutor`) | CPU-bound work (number crunching) | separate interpreters → true parallelism on multiple cores |
+
+**The GIL** (Global Interpreter Lock) means pure-Python CPU work doesn't speed up with threads, but threads still help when they spend time waiting on I/O. (Python 3.13+ offers an experimental free-threaded build without the GIL.)
+
+**In CodeForge:** your Python runs in a single WebAssembly worker without OS threads, so `threading`/`multiprocessing` can't start real threads here. The lessons in this chapter simulate the *concepts* — interleavings, races and locks — deterministically, and `asyncio` works for real.
+--- question
+Which approach gives true parallel speed-up for CPU-heavy pure-Python code in standard CPython?
+[ ] threading
+[x] multiprocessing (separate processes)
+[ ] asyncio
+> Separate processes each have their own interpreter and GIL.
+--- question
+A program downloads 100 web pages. Which approaches help most?
+[x] asyncio or threads — the time is spent waiting on the network
+[ ] Only multiprocessing
+[ ] None — downloads can't be concurrent
+> I/O-bound work benefits from overlapping waits.
+--- question
+What does the GIL do?
+[x] Allows only one thread at a time to execute Python bytecode in a CPython process
+[ ] Prevents programs from using more than one file
+[ ] Makes asyncio faster
+> It simplifies memory management but limits CPU parallelism with threads.
+
+=== lesson py-49-02
+title: Race conditions
+type: code
+difficulty: 4
+minutes: 11
+skills: concurrency, debugging
+--- objective
+Understand how interleaved read-modify-write steps lose updates, and fix it with a lock.
+--- explain
+`counter += 1` looks atomic but is really three steps: **read** the value, **add** one, **write** it back. If two threads interleave those steps, one update can be lost:
+
+```
+Thread A: read 5        Thread B: read 5
+Thread A: write 6       Thread B: write 6     ← one increment lost!
+```
+
+That's a **race condition**. A **lock** (mutex) makes a section exclusive: only one thread can hold it, so read-modify-write happens as a unit.
+
+This lesson simulates threads deterministically: each "thread" is a generator that yields between steps, and a scheduler runs them in a given interleaving — so you can see the race every time.
+--- task
+The simulator runs `worker` generators using a schedule like `"ABAB..."` (which thread takes the next step). `unsafe_worker` performs read → add → write in separate steps and loses updates. Write `safe_worker(state, n)` that uses `state["lock"]` (a simple `SimLock` provided) so the final counter is always correct: acquire the lock (yield while it's held by someone else), do the read-modify-write, release.
+--- starter
+class SimLock:
+    def __init__(self):
+        self.owner = None
+
+    def try_acquire(self, who):
+        if self.owner is None:
+            self.owner = who
+            return True
+        return False
+
+    def release(self):
+        self.owner = None
+
+
+def unsafe_worker(state, n, me):
+    for _ in range(n):
+        value = state["counter"]          # read
+        yield
+        value += 1                         # modify
+        yield
+        state["counter"] = value           # write
+        yield
+
+
+def safe_worker(state, n, me):
+    yield from unsafe_worker(state, n, me)
+
+
+def run(worker, schedule, n):
+    state = {"counter": 0, "lock": SimLock()}
+    threads = {name: worker(state, n, name) for name in set(schedule)}
+    alive = set(threads)
+    i = 0
+    while alive:
+        name = schedule[i % len(schedule)]
+        i += 1
+        if name not in alive:
+            continue
+        try:
+            next(threads[name])
+        except StopIteration:
+            alive.discard(name)
+    return state["counter"]
+--- solution
+class SimLock:
+    def __init__(self):
+        self.owner = None
+
+    def try_acquire(self, who):
+        if self.owner is None:
+            self.owner = who
+            return True
+        return False
+
+    def release(self):
+        self.owner = None
+
+
+def unsafe_worker(state, n, me):
+    for _ in range(n):
+        value = state["counter"]          # read
+        yield
+        value += 1                         # modify
+        yield
+        state["counter"] = value           # write
+        yield
+
+
+def safe_worker(state, n, me):
+    lock = state["lock"]
+    for _ in range(n):
+        while not lock.try_acquire(me):
+            yield                          # wait for the other thread
+        value = state["counter"]
+        yield
+        value += 1
+        yield
+        state["counter"] = value
+        lock.release()
+        yield
+
+
+def run(worker, schedule, n):
+    state = {"counter": 0, "lock": SimLock()}
+    threads = {name: worker(state, n, name) for name in set(schedule)}
+    alive = set(threads)
+    i = 0
+    while alive:
+        name = schedule[i % len(schedule)]
+        i += 1
+        if name not in alive:
+            continue
+        try:
+            next(threads[name])
+        except StopIteration:
+            alive.discard(name)
+    return state["counter"]
+--- tests
+@cf.test("the unsafe version loses updates")
+def _():
+    cf.true(cf.call("run", cf.fn("unsafe_worker"), "AB", 50) < 100, "unsafe_worker should demonstrate lost updates")
+
+@cf.test("the safe version is always correct")
+def _():
+    for schedule in ["AB", "AAB", "ABBA", "ABC", "ACBBCA"]:
+        threads = len(set(schedule))
+        cf.equal(50 * threads, cf.call("run", cf.fn("safe_worker"), schedule, 50), f"schedule {schedule}")
+--- hints
+- Before reading, loop `while not lock.try_acquire(me): yield` — yielding lets other threads run while you wait.
+- Keep the `yield`s between read, modify and write (that's what makes the race possible without a lock).
+- Release the lock after writing.
+--- why
+While one worker holds the lock, others can only spin and yield, so no other worker can read the counter between its read and write. Every increment is applied exactly once regardless of the interleaving.
+--- mistakes
+- Releasing the lock before the write.
+- Waiting without yielding, which would freeze the simulation (in real code: busy-waiting wastes CPU — real locks block efficiently).
+
+=== lesson py-49-03
+title: Deadlock
+type: quiz
+minutes: 6
+skills: concurrency
+--- explain
+Locks introduce a new danger: **deadlock**. Thread A holds lock 1 and waits for lock 2; thread B holds lock 2 and waits for lock 1. Neither can continue — forever.
+
+Prevention strategies:
+
+- **Lock ordering** — always acquire multiple locks in the same global order.
+- **Timeouts** — `lock.acquire(timeout=1.0)` and back off.
+- **Fewer shared locks** — share less mutable state; pass messages through queues instead.
+
+Other hazards: **starvation** (a thread never gets the lock) and **priority inversion** (a famous cause of resets on NASA's Mars Pathfinder lander in 1997).
+--- question
+Two threads each need locks X and Y. Which rule prevents deadlock?
+[x] Both always acquire X before Y
+[ ] Each thread acquires whichever lock is free first
+[ ] Use more locks
+> A consistent global order makes a circular wait impossible.
+--- question
+Which design reduces the need for locks?
+[x] Communicating through thread-safe queues instead of sharing mutable data
+[ ] Using global variables
+[ ] Making every function longer
+> "Share memory by communicating" — each item is owned by one worker at a time.

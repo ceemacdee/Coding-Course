@@ -210,6 +210,26 @@
   {
    "file": "47-dataclasses.cfl",
    "n": 47
+  },
+  {
+   "file": "48-async.cfl",
+   "n": 48
+  },
+  {
+   "file": "49-concurrency.cfl",
+   "n": 49
+  },
+  {
+   "file": "50-memory.cfl",
+   "n": 50
+  },
+  {
+   "file": "51-architecture.cfl",
+   "n": 51
+  },
+  {
+   "file": "52-design-patterns.cfl",
+   "n": 52
   }
  ],
  "plan": [
