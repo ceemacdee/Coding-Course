@@ -86,6 +86,14 @@
   {
    "file": "16-parameters.cfl",
    "n": 16
+  },
+  {
+   "file": "17-debugging.cfl",
+   "n": 17
+  },
+  {
+   "file": "18-exceptions.cfl",
+   "n": 18
   }
  ],
  "plan": [
@@ -413,6 +421,87 @@
    "n": 65,
    "title": "Final capstone project",
    "level": "advanced"
+  }
+ ],
+ "projects": [
+  {
+   "id": "cs-calculator",
+   "title": "Calculator",
+   "kind": "guided",
+   "tags": [
+    "input",
+    "switch"
+   ],
+   "description": "An interactive calculator with switch expressions, safe parsing and tidy formatting.",
+   "lessons": [
+    "cs-12-04",
+    "cs-12-05"
+   ]
+  },
+  {
+   "id": "cs-guessing",
+   "title": "Number guessing game",
+   "kind": "independent",
+   "tags": [
+    "loops",
+    "random"
+   ],
+   "description": "A seeded random game loop that validates guesses and counts attempts.",
+   "lessons": [
+    "cs-13-06"
+   ]
+  },
+  {
+   "id": "cs-quiz",
+   "title": "Quiz application",
+   "kind": "guided",
+   "tags": [
+    "arrays",
+    "input"
+   ],
+   "description": "A quiz driven by parallel arrays with forgiving answer matching and scoring.",
+   "lessons": [
+    "cs-14-05"
+   ]
+  },
+  {
+   "id": "cs-vending",
+   "title": "Virtual vending machine",
+   "kind": "independent",
+   "tags": [
+    "switch",
+    "engineering"
+   ],
+   "description": "Model a vending machine: product codes, prices, funds and change, all in exact integer cents.",
+   "lessons": [
+    "cs-11-03"
+   ]
+  },
+  {
+   "id": "cs-robot",
+   "title": "Robot controller simulation",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "methods"
+   ],
+   "description": "Grid robot heading and movement built from small, testable methods.",
+   "lessons": [
+    "cs-15-04"
+   ]
+  },
+  {
+   "id": "cs-fleet",
+   "title": "Drone fleet controller",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "boss"
+   ],
+   "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
+   "lessons": [
+    "cs-18-04"
+   ]
   }
  ]
 }
