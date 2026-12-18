@@ -145,6 +145,8 @@ function showShortcuts() {
 // ───────────────────────── boot ─────────────────────────
 
 async function boot() {
+  // Register first: the one-time cross-origin-isolation reload on a first visit then happens as early as possible.
+  registerServiceWorker();
   await S.load();
   applySettings();
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => { if (S.state.settings.theme === 'system') applySettings(); });
@@ -175,7 +177,6 @@ async function boot() {
   });
   window.CodeForge = { showShortcuts, navigate, state: () => S.state };
   await route();
-  registerServiceWorker();
 }
 
 function registerServiceWorker() {

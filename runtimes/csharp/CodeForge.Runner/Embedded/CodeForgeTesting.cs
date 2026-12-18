@@ -1,4 +1,4 @@
-// CodeForge testing helpers. Compiled together with the learner's code when they press SUBMIT.
+// CodeForge testing helpers (CF). Built once as the CodeForge.Testing assembly; every lesson's tests compile against it.
 #nullable enable
 using System.Collections;
 using System.Globalization;

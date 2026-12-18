@@ -2,6 +2,7 @@ import { h, clear, debounce } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
 import * as S from '../store/state.js';
 import { CodeWorkspace } from '../ui/workspace.js';
+import { getRuntime } from '../runtime/manager.js';
 import { promptDialog, confirmDialog, toast } from '../ui/overlays.js';
 import { setCrumbs } from '../app.js';
 import { analyzeResult } from '../assistant/guide.js';
@@ -78,6 +79,8 @@ export async function render(root) {
     ws.el.append(h('div.action-bar', h('span.faint', { style: { fontSize: '.82rem' } }, p.lang === 'python' ? 'Python 3.14 (Pyodide) · standard library available' : 'C# 14 · .NET 10 · full base class library'), h('span.spacer'), stopBtn, runBtn));
     host.append(ws.el);
     drawList();
+    // Start this project's runtime in the background so the first Run doesn't wait for it.
+    setTimeout(() => getRuntime(p.lang).ensure().catch(() => {}), 400);
     async function run() {
       const r = await ws.run();
       if (!r) return;
