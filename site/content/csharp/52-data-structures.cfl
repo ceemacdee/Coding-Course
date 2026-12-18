@@ -1,0 +1,447 @@
+chapter: cs-52
+title: Data structures
+level: advanced
+summary: Choose and build data structures — Stack, Queue and PriorityQueue in practice, then implement a generic linked list and a binary search tree yourself.
+
+=== lesson cs-52-01
+title: Stack, Queue and PriorityQueue
+type: code
+difficulty: 3
+minutes: 11
+skills: data-structures, collections
+--- objective
+Solve problems with the right built-in structure: LIFO, FIFO and priority order.
+--- explain
+- `Stack<T>` — last in, first out: `Push`, `Pop`, `Peek`. Undo history, expression evaluation, backtracking.
+- `Queue<T>` — first in, first out: `Enqueue`, `Dequeue`. Task queues, breadth-first search.
+- `PriorityQueue<TElement, TPriority>` — always dequeues the **smallest** priority first: `Enqueue(item, priority)`, `Dequeue()`, `TryDequeue(out item, out priority)`. Schedulers, Dijkstra's algorithm.
+
+**Reverse Polish notation** (RPN) writes operators after operands: `3 4 + 2 *` means `(3 + 4) * 2`. A stack evaluates it: push numbers; on an operator, pop two, apply, push the result.
+--- task
+Write:
+
+- `static int EvaluateRpn(string expression)` supporting `+ - * /` (integer division) separated by spaces; throw `InvalidOperationException` for malformed input (not enough operands, or not exactly one value left)
+- `static List<string> Schedule(List<(string Job, int Priority)> jobs)` returning job names in priority order (lower number first; equal priorities keep their original order) using a `PriorityQueue`
+--- starter
+static int EvaluateRpn(string expression) => 0;
+
+static List<string> Schedule(List<(string Job, int Priority)> jobs) => jobs.Select(j => j.Job).ToList();
+--- solution
+static int EvaluateRpn(string expression)
+{
+    var stack = new Stack<int>();
+    foreach (var token in expression.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+    {
+        if (int.TryParse(token, out var number))
+        {
+            stack.Push(number);
+            continue;
+        }
+        if (stack.Count < 2) throw new InvalidOperationException("not enough operands");
+        int b = stack.Pop(), a = stack.Pop();
+        stack.Push(token switch
+        {
+            "+" => a + b,
+            "-" => a - b,
+            "*" => a * b,
+            "/" => a / b,
+            _ => throw new InvalidOperationException($"unknown token {token}")
+        });
+    }
+    if (stack.Count != 1) throw new InvalidOperationException("malformed expression");
+    return stack.Pop();
+}
+
+static List<string> Schedule(List<(string Job, int Priority)> jobs)
+{
+    var queue = new PriorityQueue<string, (int Priority, int Order)>();
+    for (int i = 0; i < jobs.Count; i++) queue.Enqueue(jobs[i].Job, (jobs[i].Priority, i));
+    var result = new List<string>();
+    while (queue.TryDequeue(out var job, out _)) result.Add(job);
+    return result;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("evaluates RPN")]
+    public static void Rpn()
+    {
+        CF.Equal(14, CF.Call("EvaluateRpn", "3 4 + 2 *"), "3 4 + 2 *");
+        CF.Equal(2, CF.Call("EvaluateRpn", "20 4 - 8 /"), "20 4 - 8 /");
+        CF.Equal(42, CF.Call("EvaluateRpn", "42"), "42");
+        CF.Throws<InvalidOperationException>(() => CF.Call("EvaluateRpn", "1 +"), "1 +");
+        CF.Throws<InvalidOperationException>(() => CF.Call("EvaluateRpn", "1 2"), "1 2");
+    }
+
+    [Test("schedules by priority, stable")]
+    public static void Sched()
+    {
+        var jobs = new List<(string, int)> { ("backup", 3), ("alarm", 1), ("report", 2), ("email", 3), ("fire", 1) };
+        CF.Sequence(new[] { "alarm", "fire", "report", "backup", "email" }, CF.Call<List<string>>("Schedule", jobs));
+        CF.SourceContains("PriorityQueue", "Use a PriorityQueue.");
+    }
+}
+--- hints
+- Pop **b** first, then **a**, so `a - b` and `a / b` use the right order.
+- After the loop, exactly one value must remain on the stack.
+- `PriorityQueue` isn't stable on its own: use a tuple priority `(priority, originalIndex)`.
+--- why
+The stack naturally holds pending operands until an operator consumes them; the priority queue always yields the most urgent job, and the index tie-breaker preserves arrival order.
+--- mistakes
+- Popping operands in the wrong order for `-` and `/`.
+- Assuming `PriorityQueue` keeps insertion order for equal priorities (it doesn't).
+
+=== lesson cs-52-02
+title: A generic linked list
+type: code
+difficulty: 4
+minutes: 13
+skills: data-structures, generics, iterators
+--- objective
+Implement a singly linked list with nodes, and make it enumerable.
+--- explain
+A **linked list** stores items in nodes that point to the next node:
+
+```
+head → [7 | •] → [3 | •] → [9 | null]
+```
+
+- Insert or remove at the front: **O(1)** — just relink.
+- Find an item or access by index: **O(n)** — walk the chain.
+
+Implementing `IEnumerable<T>` with `yield return` makes your list work with `foreach` and LINQ:
+
+```csharp
+public IEnumerator<T> GetEnumerator()
+{
+    for (var node = _head; node != null; node = node.Next)
+        yield return node.Value;
+}
+IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+```
+--- task
+Write `class SinglyLinkedList<T> : IEnumerable<T>` with a private nested `Node` class and:
+
+- `AddFirst(T value)`, `AddLast(T value)` — both **O(1)** (keep a tail reference)
+- `bool Remove(T value)` — removes the first occurrence (use `EqualityComparer<T>.Default`)
+- `void Reverse()` — reverses the list in place by relinking nodes
+- `int Count`
+- enumeration in order
+--- starter
+using System.Collections;
+
+class SinglyLinkedList<T> : IEnumerable<T>
+{
+    private readonly List<T> _items = new();
+
+    public int Count => _items.Count;
+    public void AddFirst(T value) => _items.Insert(0, value);
+    public void AddLast(T value) => _items.Add(value);
+
+    public IEnumerator<T> GetEnumerator() => _items.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+--- solution
+using System.Collections;
+
+class SinglyLinkedList<T> : IEnumerable<T>
+{
+    private sealed class Node
+    {
+        public T Value;
+        public Node? Next;
+        public Node(T value) => Value = value;
+    }
+
+    private Node? _head;
+    private Node? _tail;
+
+    public int Count { get; private set; }
+
+    public void AddFirst(T value)
+    {
+        var node = new Node(value) { Next = _head };
+        _head = node;
+        _tail ??= node;
+        Count++;
+    }
+
+    public void AddLast(T value)
+    {
+        var node = new Node(value);
+        if (_tail == null) _head = _tail = node;
+        else
+        {
+            _tail.Next = node;
+            _tail = node;
+        }
+        Count++;
+    }
+
+    public bool Remove(T value)
+    {
+        var comparer = EqualityComparer<T>.Default;
+        Node? previous = null;
+        for (var node = _head; node != null; previous = node, node = node.Next)
+        {
+            if (!comparer.Equals(node.Value, value)) continue;
+            if (previous == null) _head = node.Next;
+            else previous.Next = node.Next;
+            if (node == _tail) _tail = previous;
+            Count--;
+            return true;
+        }
+        return false;
+    }
+
+    public void Reverse()
+    {
+        Node? previous = null;
+        var current = _head;
+        _tail = _head;
+        while (current != null)
+        {
+            var next = current.Next;
+            current.Next = previous;
+            previous = current;
+            current = next;
+        }
+        _head = previous;
+    }
+
+    public IEnumerator<T> GetEnumerator()
+    {
+        for (var node = _head; node != null; node = node.Next)
+            yield return node.Value;
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object NewList() => Activator.CreateInstance(CF.Type("SinglyLinkedList`1").MakeGenericType(typeof(int)))!;
+    static int[] Items(object list) => ((IEnumerable<int>)list).ToArray();
+
+    [Test("add and enumerate")]
+    public static void Add()
+    {
+        var l = NewList();
+        CF.Invoke(l, "AddLast", 2); CF.Invoke(l, "AddFirst", 1); CF.Invoke(l, "AddLast", 3);
+        CF.Sequence(new[] { 1, 2, 3 }, Items(l));
+        CF.Equal(3, CF.Get(l, "Count"), "Count");
+    }
+
+    [Test("remove")]
+    public static void Remove()
+    {
+        var l = NewList();
+        foreach (var v in new[] { 5, 6, 7, 6 }) CF.Invoke(l, "AddLast", v);
+        CF.Equal(true, CF.Invoke(l, "Remove", 6), "removing 6");
+        CF.Equal(true, CF.Invoke(l, "Remove", 6), "removing the second 6 (the tail)");
+        CF.Equal(false, CF.Invoke(l, "Remove", 42), "removing a missing value");
+        CF.Invoke(l, "AddLast", 8);
+        CF.Sequence(new[] { 5, 7, 8 }, Items(l), "after removals and AddLast (the tail must be updated)");
+        CF.Invoke(l, "Remove", 5);
+        CF.Sequence(new[] { 7, 8 }, Items(l), "after removing the head");
+    }
+
+    [Test("reverse")]
+    public static void Reverse()
+    {
+        var l = NewList();
+        foreach (var v in new[] { 1, 2, 3, 4 }) CF.Invoke(l, "AddLast", v);
+        CF.Invoke(l, "Reverse");
+        CF.Sequence(new[] { 4, 3, 2, 1 }, Items(l), "after Reverse");
+        CF.Invoke(l, "AddLast", 0);
+        CF.Sequence(new[] { 4, 3, 2, 1, 0 }, Items(l), "AddLast after Reverse");
+    }
+
+    [Test("real linked nodes", Hidden = true)]
+    public static void Nodes() => CF.True(!System.Text.RegularExpressions.Regex.IsMatch(CF.Code, @"(?<!Linked)List<"),
+        "Implement the list with your own nodes, not a List<T>.");
+}
+--- hints
+- A node holds `Value` and `Next`; the list keeps `_head`, `_tail` and `Count`.
+- When removing, track the previous node; update `_head` if removing the first node and `_tail` if removing the last.
+- Reverse with three pointers: `previous`, `current`, `next` — and the old head becomes the new tail.
+--- why
+Keeping a tail pointer makes both ends O(1), careful pointer updates keep head and tail consistent after removals, and `yield return` exposes the nodes as a normal `IEnumerable<T>`.
+--- mistakes
+- Forgetting to update `_tail` when the last node is removed or the list is reversed.
+- Losing the rest of the list during `Reverse` by overwriting `Next` before saving it.
+
+=== lesson cs-52-03
+title: Binary search tree
+type: code
+difficulty: 5
+minutes: 14
+skills: data-structures, recursion, generics
+--- objective
+Implement a binary search tree with insertion, lookup, ordered traversal and height.
+--- explain
+A **binary search tree** (BST) keeps, for every node, smaller values in the left subtree and larger ones in the right:
+
+```
+        8
+      /   \
+     3     10
+    / \      \
+   1   6      14
+```
+
+Search, insert and delete take **O(height)** — O(log n) when balanced, O(n) in the worst case (inserting sorted data makes a "linked list"). An **in-order** traversal (left, node, right) yields values sorted. .NET's `SortedSet<T>` and `SortedDictionary<K, V>` use self-balancing red-black trees.
+--- task
+Write `class BinarySearchTree<T> where T : IComparable<T>` with:
+
+- `bool Insert(T value)` — `false` (and no change) if the value already exists
+- `bool Contains(T value)`
+- `IEnumerable<T> InOrder()` — values in ascending order
+- `int Height()` — number of nodes on the longest root-to-leaf path (empty tree: 0)
+- `T Min()` — throws `InvalidOperationException` when empty
+- `int Count`
+--- starter
+class BinarySearchTree<T> where T : IComparable<T>
+{
+    public int Count { get; private set; }
+
+    public bool Insert(T value) => false;
+    public bool Contains(T value) => false;
+    public IEnumerable<T> InOrder() => Enumerable.Empty<T>();
+    public int Height() => 0;
+    public T Min() => throw new InvalidOperationException();
+}
+--- solution
+class BinarySearchTree<T> where T : IComparable<T>
+{
+    private sealed class Node
+    {
+        public T Value;
+        public Node? Left, Right;
+        public Node(T value) => Value = value;
+    }
+
+    private Node? _root;
+
+    public int Count { get; private set; }
+
+    public bool Insert(T value)
+    {
+        if (_root == null)
+        {
+            _root = new Node(value);
+            Count++;
+            return true;
+        }
+        var node = _root;
+        while (true)
+        {
+            int cmp = value.CompareTo(node.Value);
+            if (cmp == 0) return false;
+            if (cmp < 0)
+            {
+                if (node.Left == null) { node.Left = new Node(value); break; }
+                node = node.Left;
+            }
+            else
+            {
+                if (node.Right == null) { node.Right = new Node(value); break; }
+                node = node.Right;
+            }
+        }
+        Count++;
+        return true;
+    }
+
+    public bool Contains(T value)
+    {
+        var node = _root;
+        while (node != null)
+        {
+            int cmp = value.CompareTo(node.Value);
+            if (cmp == 0) return true;
+            node = cmp < 0 ? node.Left : node.Right;
+        }
+        return false;
+    }
+
+    public IEnumerable<T> InOrder()
+    {
+        var result = new List<T>();
+        Walk(_root, result);
+        return result;
+    }
+
+    private static void Walk(Node? node, List<T> into)
+    {
+        if (node == null) return;
+        Walk(node.Left, into);
+        into.Add(node.Value);
+        Walk(node.Right, into);
+    }
+
+    public int Height() => HeightOf(_root);
+
+    private static int HeightOf(Node? node) => node == null ? 0 : 1 + Math.Max(HeightOf(node.Left), HeightOf(node.Right));
+
+    public T Min()
+    {
+        var node = _root ?? throw new InvalidOperationException("tree is empty");
+        while (node.Left != null) node = node.Left;
+        return node.Value;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object Tree() => Activator.CreateInstance(CF.Type("BinarySearchTree`1").MakeGenericType(typeof(int)))!;
+
+    [Test("insert, contains, in-order")]
+    public static void Basic()
+    {
+        var t = Tree();
+        foreach (var v in new[] { 8, 3, 10, 1, 6, 14, 4, 7, 13 }) CF.Invoke(t, "Insert", v);
+        CF.Equal(false, CF.Invoke(t, "Insert", 6), "inserting a duplicate");
+        CF.Equal(9, CF.Get(t, "Count"), "Count");
+        CF.Sequence(new[] { 1, 3, 4, 6, 7, 8, 10, 13, 14 }, (IEnumerable<int>)CF.Invoke(t, "InOrder")!, "InOrder()");
+        CF.Equal(true, CF.Invoke(t, "Contains", 13), "Contains(13)");
+        CF.Equal(false, CF.Invoke(t, "Contains", 5), "Contains(5)");
+    }
+
+    [Test("height and min")]
+    public static void Shape()
+    {
+        var t = Tree();
+        CF.Equal(0, CF.Invoke(t, "Height"), "height of an empty tree");
+        CF.Throws<InvalidOperationException>(() => CF.Invoke(t, "Min"), "Min of an empty tree");
+        foreach (var v in new[] { 8, 3, 10, 1, 6, 14, 4, 7, 13 }) CF.Invoke(t, "Insert", v);
+        CF.Equal(4, CF.Invoke(t, "Height"), "height of the example tree");
+        CF.Equal(1, CF.Invoke(t, "Min"), "Min()");
+        var sorted = Tree();
+        foreach (var v in Enumerable.Range(1, 6)) CF.Invoke(sorted, "Insert", v);
+        CF.Equal(6, CF.Invoke(sorted, "Height"), "height after inserting sorted data (degenerate tree)");
+    }
+
+    [Test("works with strings", Hidden = true)]
+    public static void Strings()
+    {
+        var t = Activator.CreateInstance(CF.Type("BinarySearchTree`1").MakeGenericType(typeof(string)))!;
+        foreach (var v in new[] { "m", "c", "x", "a" }) CF.Invoke(t, "Insert", v);
+        CF.Sequence(new[] { "a", "c", "m", "x" }, (IEnumerable<string>)CF.Invoke(t, "InOrder")!);
+    }
+}
+--- hints
+- Compare with `value.CompareTo(node.Value)`: negative → go left, positive → go right, zero → already present.
+- In-order traversal is naturally recursive: left subtree, node, right subtree.
+- Height of a node = 1 + the larger height of its two children; an empty subtree has height 0.
+--- why
+Each comparison discards one whole subtree, so lookups follow a single path from the root; the in-order walk visits values in sorted order because of the BST ordering rule.
+--- mistakes
+- Using `<`/`>` on a generic `T` (not allowed) instead of `CompareTo`.
+- Counting duplicates or inserting them in a subtree.

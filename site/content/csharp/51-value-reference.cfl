@@ -1,0 +1,293 @@
+chapter: cs-51
+title: Value types and reference types
+level: advanced
+summary: Copy semantics versus reference semantics, designing immutable value types with readonly structs and operators, equality, and passing large structs efficiently with in and ref.
+
+=== lesson cs-51-01
+title: Copies versus references
+type: quiz
+minutes: 6
+skills: types, memory
+--- explain
+Assignment means different things:
+
+- **Value types** (`struct`, `record struct`, `int`, `double`, `DateTime`, tuples): assignment **copies the data**. Changing the copy doesn't affect the original.
+- **Reference types** (`class`, `record`, arrays, `string`): assignment **copies the reference**. Both variables point at the same object.
+
+```csharp
+var p1 = new PointStruct { X = 1 };
+var p2 = p1;  p2.X = 99;      // p1.X is still 1
+
+var c1 = new PointClass { X = 1 };
+var c2 = c1;  c2.X = 99;      // c1.X is now 99
+```
+
+The same applies to method parameters: a struct argument is copied; a class argument shares the object (but reassigning the parameter doesn't affect the caller unless it's `ref`).
+
+`string` is a reference type but **immutable**, so it behaves like a value.
+--- predict
+What does this print?
+```csharp
+var s1 = new S { X = 1 };
+var s2 = s1;
+s2.X = 2;
+var c1 = new C { X = 1 };
+var c2 = c1;
+c2.X = 2;
+Console.WriteLine($"{s1.X} {c1.X}");
+
+struct S { public int X; }
+class C { public int X; }
+```
+> The struct was copied; the class reference was shared.
+--- predict
+What does this print?
+```csharp
+var points = new List<P> { new P { X = 1 } };
+var first = points[0];
+first.X = 5;
+Console.WriteLine(points[0].X);
+
+struct P { public int X; }
+```
+> The list indexer returns a copy of the struct; changing the copy doesn't change the list. (Mutable structs are a common source of such bugs.)
+--- question
+Which type is the better choice for a small, immutable 2D coordinate used in millions of calculations?
+[x] readonly struct
+[ ] class with public setters
+[ ] object[]
+> Small immutable values avoid heap allocations and aliasing surprises.
+
+=== lesson cs-51-02
+title: Designing a value type
+type: code
+difficulty: 4
+minutes: 12
+skills: structs, operators, equality
+--- objective
+Create an immutable `readonly struct` with operators, equality and formatting.
+--- explain
+Good value types are small, immutable and behave like numbers:
+
+```csharp
+public readonly struct Vector2 : IEquatable<Vector2>
+{
+    public double X { get; }
+    public double Y { get; }
+    public Vector2(double x, double y) { X = x; Y = y; }
+
+    public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.X + b.X, a.Y + b.Y);
+    public static Vector2 operator *(Vector2 v, double k) => new(v.X * k, v.Y * k);
+
+    public bool Equals(Vector2 other) => X == other.X && Y == other.Y;
+    public override bool Equals(object? obj) => obj is Vector2 v && Equals(v);
+    public override int GetHashCode() => HashCode.Combine(X, Y);
+    public static bool operator ==(Vector2 a, Vector2 b) => a.Equals(b);
+    public static bool operator !=(Vector2 a, Vector2 b) => !a.Equals(b);
+}
+```
+
+`readonly struct` guarantees no member can modify the fields, which also lets the compiler avoid defensive copies. (A `readonly record struct` generates the equality members for you.)
+--- task
+Write `readonly struct Vector2 : IEquatable<Vector2>` with `X`, `Y`, a constructor, `Length` (magnitude), `Normalized()` (unit vector; `(0, 0)` stays `(0, 0)`), `Dot(Vector2 other)`, operators `+`, `-` (binary), `*` (vector × double and double × vector), `==`, `!=`, proper `Equals`/`GetHashCode`, and `ToString()` → `"(X, Y)"` with up to 2 decimals (`{X:0.##}`).
+--- starter
+struct Vector2
+{
+    public double X;
+    public double Y;
+}
+--- solution
+readonly struct Vector2 : IEquatable<Vector2>
+{
+    public double X { get; }
+    public double Y { get; }
+
+    public Vector2(double x, double y)
+    {
+        X = x;
+        Y = y;
+    }
+
+    public double Length => Math.Sqrt(X * X + Y * Y);
+
+    public Vector2 Normalized() => Length == 0 ? this : new Vector2(X / Length, Y / Length);
+
+    public double Dot(Vector2 other) => X * other.X + Y * other.Y;
+
+    public static Vector2 operator +(Vector2 a, Vector2 b) => new(a.X + b.X, a.Y + b.Y);
+    public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.X - b.X, a.Y - b.Y);
+    public static Vector2 operator *(Vector2 v, double k) => new(v.X * k, v.Y * k);
+    public static Vector2 operator *(double k, Vector2 v) => v * k;
+
+    public bool Equals(Vector2 other) => X == other.X && Y == other.Y;
+    public override bool Equals(object? obj) => obj is Vector2 v && Equals(v);
+    public override int GetHashCode() => HashCode.Combine(X, Y);
+    public static bool operator ==(Vector2 a, Vector2 b) => a.Equals(b);
+    public static bool operator !=(Vector2 a, Vector2 b) => !a.Equals(b);
+
+    public override string ToString() => $"({X:0.##}, {Y:0.##})";
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+public static class LessonTests
+{
+    static Type T => CF.Type("Vector2");
+    static object V(double x, double y) => CF.New("Vector2", x, y);
+    static object Op(string name, object a, object b) =>
+        T.GetMethods(BindingFlags.Public | BindingFlags.Static).First(m => m.Name == name && m.GetParameters()[0].ParameterType == a.GetType() && m.GetParameters()[1].ParameterType == b.GetType())
+         .Invoke(null, new[] { a, b })!;
+
+    [Test("arithmetic")]
+    public static void Arithmetic()
+    {
+        CF.Equal("(4, 6)", Op("op_Addition", V(1, 2), V(3, 4)).ToString(), "(1,2) + (3,4)");
+        CF.Equal("(-2, -2)", Op("op_Subtraction", V(1, 2), V(3, 4)).ToString(), "(1,2) - (3,4)");
+        CF.Equal("(3, 7.5)", Op("op_Multiply", V(1, 2.5), 3.0).ToString(), "(1,2.5) * 3");
+        CF.Equal("(2, 5)", Op("op_Multiply", 2.0, V(1, 2.5)).ToString(), "2 * (1,2.5)");
+    }
+
+    [Test("length, dot and normalize")]
+    public static void Geometry()
+    {
+        CF.Near(5.0, CF.Get(V(3, 4), "Length"), 1e-9, "Length of (3,4)");
+        CF.Near(11.0, CF.Invoke(V(1, 2), "Dot", V(3, 4)), 1e-9, "(1,2)·(3,4)");
+        CF.Equal("(0.6, 0.8)", CF.Invoke(V(3, 4), "Normalized")!.ToString(), "(3,4) normalized");
+        CF.Equal("(0, 0)", CF.Invoke(V(0, 0), "Normalized")!.ToString(), "(0,0) normalized");
+    }
+
+    [Test("value equality")]
+    public static void Equality()
+    {
+        CF.True(V(1, 2).Equals(V(1, 2)), "Equal vectors should be Equal.");
+        CF.True((bool)Op("op_Equality", V(1, 2), V(1, 2)), "== should compare values.");
+        CF.True((bool)Op("op_Inequality", V(1, 2), V(2, 1)), "!= for different vectors.");
+        CF.Equal(V(1, 2).GetHashCode(), V(1, 2).GetHashCode(), "hash codes of equal vectors");
+        CF.True(typeof(IEquatable<>).MakeGenericType(T).IsAssignableFrom(T), "Implement IEquatable<Vector2>.");
+    }
+
+    [Test("immutable value type", Hidden = true)]
+    public static void Readonly()
+    {
+        CF.True(T.IsValueType, "Vector2 should be a struct.");
+        CF.True(T.GetCustomAttributes().Any(a => a.GetType().Name == "IsReadOnlyAttribute"), "Declare it as a readonly struct.");
+    }
+}
+--- hints
+- Start with `readonly struct Vector2 : IEquatable<Vector2>` and get-only properties set in the constructor.
+- Operators are `public static Vector2 operator +(Vector2 a, Vector2 b) => new(...)`.
+- If you define `==` you must also define `!=`, `Equals(object)` and `GetHashCode()`.
+- `{X:0.##}` formats up to two decimals without trailing zeros.
+--- why
+Immutability means every operation returns a new vector, so copies can never surprise you; value equality and operators make the type behave like a built-in number.
+--- mistakes
+- Public mutable fields in a struct (the copy-then-modify bug from the previous lesson).
+- Defining `==` without `GetHashCode`, breaking dictionaries and hash sets.
+
+=== lesson cs-51-03
+title: in, ref and record structs
+type: code
+difficulty: 4
+minutes: 10
+skills: structs, parameters, records
+--- objective
+Use `readonly record struct` for concise value types and `ref` to modify a caller's struct.
+--- explain
+A **record struct** generates constructor, properties, value equality, `ToString` and `with` support:
+
+```csharp
+readonly record struct Money(long Cents, string Currency);
+var price = new Money(1250, "EUR");
+var discounted = price with { Cents = 1000 };     // non-destructive copy
+```
+
+Parameter modifiers for structs:
+
+- `in` — pass by read-only reference (avoids copying a large struct, cannot modify)
+- `ref` — pass by reference, the method can modify the caller's variable
+- `out` — the method must assign it
+--- task
+Write `readonly record struct Money(long Cents, string Currency)` with:
+
+- `operator +` that throws `InvalidOperationException` if currencies differ
+- `Money Allocate(int parts, int index)` — split into `parts` shares that differ by at most one cent, larger shares first (1000 cents in 3 parts → 334, 333, 333); `index` selects which share
+- `ToString()` → `"12.50 EUR"` (cents formatted with exactly 2 decimals, invariant culture)
+
+Write `static void AddInPlace(ref Money total, in Money amount)` that adds `amount` to the caller's `total`.
+--- starter
+static void AddInPlace(Money total, Money amount) { }
+
+record struct Money(long Cents, string Currency);
+--- solution
+using System.Globalization;
+
+static void AddInPlace(ref Money total, in Money amount) => total = total + amount;
+
+readonly record struct Money(long Cents, string Currency)
+{
+    public static Money operator +(Money a, Money b)
+    {
+        if (a.Currency != b.Currency) throw new InvalidOperationException("currency mismatch");
+        return new Money(a.Cents + b.Cents, a.Currency);
+    }
+
+    public Money Allocate(int parts, int index)
+    {
+        long share = Cents / parts;
+        long remainder = Cents % parts;
+        return this with { Cents = share + (index < remainder ? 1 : 0) };
+    }
+
+    public override string ToString() => (Cents / 100m).ToString("0.00", CultureInfo.InvariantCulture) + " " + Currency;
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+public static class LessonTests
+{
+    static object M(long c, string cur) => CF.New("Money", c, cur);
+    static object Add(object a, object b) => CF.Type("Money").GetMethod("op_Addition")!.Invoke(null, new[] { a, b })!;
+
+    [Test("formatting and addition")]
+    public static void Basics()
+    {
+        CF.Equal("12.50 EUR", M(1250, "EUR").ToString());
+        CF.Equal("0.05 USD", M(5, "USD").ToString());
+        CF.Equal("20.00 EUR", Add(M(1250, "EUR"), M(750, "EUR")).ToString(), "12.50 + 7.50");
+        CF.Throws<InvalidOperationException>(() => Add(M(1, "EUR"), M(1, "USD")), "adding EUR and USD");
+        CF.True(M(5, "EUR").Equals(M(5, "EUR")), "record structs compare by value");
+    }
+
+    [Test("fair allocation")]
+    public static void Allocate()
+    {
+        var m = M(1000, "EUR");
+        var shares = Enumerable.Range(0, 3).Select(i => CF.Invoke(m, "Allocate", 3, i)!.ToString()).ToArray();
+        CF.Sequence(new[] { "3.34 EUR", "3.33 EUR", "3.33 EUR" }, shares, "1000 cents in 3 parts");
+        CF.Equal("0.01 EUR", CF.Invoke(M(4, "EUR"), "Allocate", 3, 1)!.ToString(), "4 cents, share 1");
+    }
+
+    [Test("ref parameter")]
+    public static void RefParam()
+    {
+        var f = CF.Function("AddInPlace");
+        var ps = f.GetParameters();
+        CF.True(ps[0].ParameterType.IsByRef && !ps[0].IsIn, "The first parameter should be ref Money.");
+        CF.True(ps[1].IsIn, "The second parameter should be in Money.");
+        var args = new object?[] { M(100, "EUR"), M(25, "EUR") };
+        f.Invoke(null, args);
+        CF.Equal("1.25 EUR", args[0]!.ToString(), "total after AddInPlace");
+    }
+}
+--- hints
+- Inside the record struct body you can add operators and methods like in any struct.
+- `Cents / parts` is the base share; the first `Cents % parts` shares get one extra cent.
+- `(Cents / 100m).ToString("0.00", CultureInfo.InvariantCulture)` formats the amount.
+- `AddInPlace(ref Money total, in Money amount) => total = total + amount;`
+--- why
+Working in whole cents keeps money exact, distributing the remainder guarantees the shares always add up to the original total, and `ref` lets a method update the caller's struct without returning it.
+--- mistakes
+- Using `double` for money (rounding errors).
+- Rounding each share independently, so the parts no longer sum to the total.

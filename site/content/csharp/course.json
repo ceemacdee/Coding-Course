@@ -218,6 +218,26 @@
   {
    "file": "49-memory.cfl",
    "n": 49
+  },
+  {
+   "file": "50-garbage-collection.cfl",
+   "n": 50
+  },
+  {
+   "file": "51-value-reference.cfl",
+   "n": 51
+  },
+  {
+   "file": "52-data-structures.cfl",
+   "n": 52
+  },
+  {
+   "file": "53-algorithms.cfl",
+   "n": 53
+  },
+  {
+   "file": "54-big-o.cfl",
+   "n": 54
   }
  ],
  "plan": [
