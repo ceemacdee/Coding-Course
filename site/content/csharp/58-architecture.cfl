@@ -1,0 +1,336 @@
+chapter: cs-58
+title: Software architecture
+level: advanced
+summary: Organising larger applications — layered and clean architecture, the repository and service layers, and explicit error handling with a Result type.
+
+=== lesson cs-58-01
+title: Architectural styles
+type: quiz
+minutes: 7
+skills: architecture
+--- explain
+Architecture is about **where code lives and which way dependencies point**.
+
+- **Layered**: Presentation (UI/API) → Application (use cases) → Domain (business rules) → Infrastructure (database, files, hardware).
+- **Clean / Hexagonal (ports and adapters)**: the **domain** is the centre and depends on nothing. Infrastructure implements interfaces (ports) defined by the inner layers, so the database or UI can be swapped without touching business rules.
+- **MVC / MVVM**: separate UI views from models and the logic that connects them.
+- **Monolith vs microservices**: one deployable application vs many small services communicating over the network. Microservices add operational complexity; most systems should start as a well-structured monolith.
+
+In a typical .NET solution these become projects: `Domain`, `Application`, `Infrastructure`, `Api`, with project references pointing inwards.
+--- question
+In clean architecture, which layer should have no dependencies on the others?
+[x] The domain (business rules)
+[ ] The database layer
+[ ] The web API
+> Everything else depends on the domain, not the reverse.
+--- question
+Where should the interface `IOrderRepository` be defined in clean architecture?
+[x] In the inner (domain/application) layer; the infrastructure layer implements it
+[ ] In the infrastructure layer next to the SQL code
+[ ] In the UI project
+> Inner layers define the ports; outer layers provide adapters.
+--- question
+A small team is starting a new product. What's usually the wiser starting architecture?
+[x] A well-structured modular monolith
+[ ] Thirty microservices
+[ ] No structure at all
+> Split into services later, when there's a real need.
+
+=== lesson cs-58-02
+title: Repository and service layer
+type: code
+difficulty: 4
+minutes: 14
+skills: architecture, generics, interfaces
+--- objective
+Separate business rules (service) from data storage (repository) behind interfaces.
+--- explain
+A **repository** hides how entities are stored:
+
+```csharp
+interface IRepository<T> where T : IEntity
+{
+    T? Get(int id);
+    IReadOnlyList<T> All();
+    void Save(T entity);         // add or replace
+    bool Delete(int id);
+}
+```
+
+An **application service** implements use cases with business rules, using the repository through its interface. Tests use an in-memory repository; production uses a database — the service doesn't change.
+--- task
+`IEntity`, `IRepository<T>` and the `WorkOrder` record are provided. Write:
+
+1. `class InMemoryRepository<T> : IRepository<T> where T : IEntity` (store in a dictionary by `Id`; `All()` ordered by `Id`)
+2. `class WorkOrderService(IRepository<WorkOrder> repo)` with:
+   - `WorkOrder Open(string machine, string problem)` — next id = highest existing id + 1 (1 when empty), status `"open"`; throw `ArgumentException` if machine or problem is blank
+   - `WorkOrder Assign(int id, string technician)` — only open orders can be assigned → status `"assigned"`, technician set
+   - `WorkOrder Close(int id)` — only assigned orders can be closed → status `"closed"`
+   - invalid transitions throw `InvalidOperationException`; unknown ids throw `KeyNotFoundException`
+   - `IReadOnlyList<WorkOrder> Backlog()` — orders not closed, ordered by id
+--- starter
+class WorkOrderService
+{
+    private readonly List<WorkOrder> _orders = new();
+
+    public WorkOrder Open(string machine, string problem)
+    {
+        var order = new WorkOrder(_orders.Count + 1, machine, problem, "open", null);
+        _orders.Add(order);
+        return order;
+    }
+}
+
+interface IEntity { int Id { get; } }
+
+interface IRepository<T> where T : IEntity
+{
+    T? Get(int id);
+    IReadOnlyList<T> All();
+    void Save(T entity);
+    bool Delete(int id);
+}
+
+record WorkOrder(int Id, string Machine, string Problem, string Status, string? Technician) : IEntity;
+--- solution
+class InMemoryRepository<T> : IRepository<T> where T : IEntity
+{
+    private readonly Dictionary<int, T> _items = new();
+
+    public T? Get(int id) => _items.TryGetValue(id, out var item) ? item : default;
+    public IReadOnlyList<T> All() => _items.Values.OrderBy(e => e.Id).ToList();
+    public void Save(T entity) => _items[entity.Id] = entity;
+    public bool Delete(int id) => _items.Remove(id);
+}
+
+class WorkOrderService(IRepository<WorkOrder> repo)
+{
+    public WorkOrder Open(string machine, string problem)
+    {
+        if (string.IsNullOrWhiteSpace(machine)) throw new ArgumentException("machine is required", nameof(machine));
+        if (string.IsNullOrWhiteSpace(problem)) throw new ArgumentException("problem is required", nameof(problem));
+        var all = repo.All();
+        int id = all.Count == 0 ? 1 : all.Max(o => o.Id) + 1;
+        var order = new WorkOrder(id, machine, problem, "open", null);
+        repo.Save(order);
+        return order;
+    }
+
+    public WorkOrder Assign(int id, string technician)
+    {
+        var order = Find(id);
+        if (order.Status != "open") throw new InvalidOperationException($"order {id} is {order.Status}");
+        var updated = order with { Status = "assigned", Technician = technician };
+        repo.Save(updated);
+        return updated;
+    }
+
+    public WorkOrder Close(int id)
+    {
+        var order = Find(id);
+        if (order.Status != "assigned") throw new InvalidOperationException($"order {id} is {order.Status}");
+        var updated = order with { Status = "closed" };
+        repo.Save(updated);
+        return updated;
+    }
+
+    public IReadOnlyList<WorkOrder> Backlog() => repo.All().Where(o => o.Status != "closed").ToList();
+
+    private WorkOrder Find(int id) => repo.Get(id) ?? throw new KeyNotFoundException($"no work order {id}");
+}
+
+interface IEntity { int Id { get; } }
+
+interface IRepository<T> where T : IEntity
+{
+    T? Get(int id);
+    IReadOnlyList<T> All();
+    void Save(T entity);
+    bool Delete(int id);
+}
+
+record WorkOrder(int Id, string Machine, string Problem, string Status, string? Technician) : IEntity;
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static IRepository<WorkOrder> Repo() => (IRepository<WorkOrder>)Activator.CreateInstance(CF.Type("InMemoryRepository`1").MakeGenericType(typeof(WorkOrder)))!;
+
+    [Test("repository")]
+    public static void Repository()
+    {
+        var r = Repo();
+        r.Save(new WorkOrder(2, "press", "leak", "open", null));
+        r.Save(new WorkOrder(1, "lathe", "noise", "open", null));
+        r.Save(new WorkOrder(2, "press", "leak", "closed", null));
+        CF.Sequence(new[] { 1, 2 }, r.All().Select(o => o.Id), "All() ordered by id");
+        CF.Equal("closed", r.Get(2)!.Status, "Save replaces an existing id");
+        CF.Equal(null, r.Get(9), "Get of a missing id");
+        CF.True(r.Delete(1) && !r.Delete(1), "Delete returns true once, then false");
+    }
+
+    [Test("work order lifecycle")]
+    public static void Lifecycle()
+    {
+        var repo = Repo();
+        var svc = new WorkOrderService(repo);
+        var a = svc.Open("lathe", "vibration");
+        var b = svc.Open("press", "oil leak");
+        CF.Equal((1, 2), (a.Id, b.Id), "ids");
+        svc.Assign(1, "Sam");
+        var closed = svc.Close(1);
+        CF.Equal("closed", closed.Status, "closed status");
+        CF.Equal("Sam", repo.Get(1)!.Technician, "the change is saved in the repository");
+        CF.Sequence(new[] { 2 }, svc.Backlog().Select(o => o.Id), "backlog");
+        CF.Equal(3, svc.Open("drill", "blunt bit").Id, "next id");
+    }
+
+    [Test("business rules")]
+    public static void Rules()
+    {
+        var svc = new WorkOrderService(Repo());
+        CF.Throws<ArgumentException>(() => svc.Open(" ", "x"), "blank machine");
+        svc.Open("lathe", "noise");
+        CF.Throws<InvalidOperationException>(() => svc.Close(1), "closing an open order");
+        svc.Assign(1, "Ana");
+        CF.Throws<InvalidOperationException>(() => svc.Assign(1, "Ben"), "assigning twice");
+        CF.Throws<KeyNotFoundException>(() => svc.Assign(42, "Ana"), "unknown id");
+    }
+}
+--- hints
+- The repository is a thin wrapper around `Dictionary<int, T>`.
+- The service receives `IRepository<WorkOrder>` in its (primary) constructor and never touches a dictionary itself.
+- Records are immutable: create the updated order with `order with { Status = "assigned", Technician = technician }` and save it.
+--- why
+Storage details live entirely in the repository and rules entirely in the service, so a database-backed repository could replace the in-memory one without changing a single business rule.
+--- mistakes
+- Putting status rules in the repository (it should only store and retrieve).
+- Computing ids from `Count`, which breaks after deletions.
+
+=== lesson cs-58-03
+title: Result types for expected failures
+type: code
+difficulty: 4
+minutes: 12
+skills: architecture, generics, error-handling
+--- objective
+Represent expected failures explicitly with a `Result<T>` instead of exceptions.
+--- explain
+Exceptions are for **unexpected** problems. Expected outcomes — invalid input, "not found", "insufficient funds" — are part of normal flow, and many architectures model them with a **result type**:
+
+```csharp
+Result<int> ParsePort(string s) =>
+    int.TryParse(s, out var p) && p is > 0 and < 65536 ? Result<int>.Ok(p) : Result<int>.Fail("invalid port");
+
+var r = ParsePort(text).Map(p => p + 1);   // transform only if successful
+```
+
+`Map` transforms a successful value; `Bind` chains another operation that may fail. Failures flow through untouched — no `try/catch` pyramid.
+--- task
+Write `class Result<T>` with `bool IsSuccess`, `T Value` (throws `InvalidOperationException` when accessed on a failure), `string Error` (`""` on success), static `Ok(T)` and `Fail(string)`, and:
+
+- `Result<TOut> Map<TOut>(Func<T, TOut> f)`
+- `Result<TOut> Bind<TOut>(Func<T, Result<TOut>> f)`
+- `T ValueOr(T fallback)`
+
+Then write `static Result<double> ParseVoltage(string text)` (`"invalid number"` if not a double with invariant culture; `"out of range"` unless 0–48) and `static Result<string> Classify(string text)` that parses then binds to a classification: below 3.3 → `"low"`, below 12 → `"logic"`, otherwise `"power"`.
+--- starter
+class Result<T>
+{
+    public bool IsSuccess { get; }
+    public T Value { get; }
+    public string Error { get; }
+
+    private Result(bool ok, T value, string error)
+    {
+        IsSuccess = ok;
+        Value = value;
+        Error = error;
+    }
+
+    public static Result<T> Ok(T value) => new(true, value, "");
+    public static Result<T> Fail(string error) => new(false, default!, error);
+}
+
+static Result<double> ParseVoltage(string text) => Result<double>.Ok(double.Parse(text));
+static Result<string> Classify(string text) => Result<string>.Fail("todo");
+--- solution
+using System.Globalization;
+
+static Result<double> ParseVoltage(string text)
+{
+    if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        return Result<double>.Fail("invalid number");
+    return v is >= 0 and <= 48 ? Result<double>.Ok(v) : Result<double>.Fail("out of range");
+}
+
+static Result<string> Classify(string text) =>
+    ParseVoltage(text).Bind(v => Result<string>.Ok(v < 3.3 ? "low" : v < 12 ? "logic" : "power"));
+
+class Result<T>
+{
+    private readonly T _value;
+
+    public bool IsSuccess { get; }
+    public string Error { get; }
+
+    public T Value => IsSuccess ? _value : throw new InvalidOperationException($"no value: {Error}");
+
+    private Result(bool ok, T value, string error)
+    {
+        IsSuccess = ok;
+        _value = value;
+        Error = error;
+    }
+
+    public static Result<T> Ok(T value) => new(true, value, "");
+    public static Result<T> Fail(string error) => new(false, default!, error);
+
+    public Result<TOut> Map<TOut>(Func<T, TOut> f) =>
+        IsSuccess ? Result<TOut>.Ok(f(_value)) : Result<TOut>.Fail(Error);
+
+    public Result<TOut> Bind<TOut>(Func<T, Result<TOut>> f) =>
+        IsSuccess ? f(_value) : Result<TOut>.Fail(Error);
+
+    public T ValueOr(T fallback) => IsSuccess ? _value : fallback;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("Result basics")]
+    public static void Basics()
+    {
+        var ok = Result<int>.Ok(5);
+        var bad = Result<int>.Fail("boom");
+        CF.Equal(10, ok.Map(x => x * 2).Value, "Map on success");
+        CF.Equal("boom", bad.Map(x => x * 2).Error, "Map on failure keeps the error");
+        CF.Equal("7", ok.Bind(x => Result<string>.Ok((x + 2).ToString())).Value, "Bind on success");
+        CF.Equal("nope", ok.Bind(x => Result<string>.Fail("nope")).Error, "Bind to a failure");
+        CF.Equal(-1, bad.ValueOr(-1), "ValueOr on failure");
+        CF.Throws<InvalidOperationException>(() => _ = bad.Value, "reading Value of a failure");
+    }
+
+    [Test("parse and classify")]
+    public static void Classify()
+    {
+        CF.Equal("logic", CF.Call<Result<string>>("Classify", "5.0").Value, "5.0 V");
+        CF.Equal("low", CF.Call<Result<string>>("Classify", "1.8").Value, "1.8 V");
+        CF.Equal("power", CF.Call<Result<string>>("Classify", "24").Value, "24 V");
+        CF.Equal("invalid number", CF.Call<Result<string>>("Classify", "five").Error, "five");
+        CF.Equal("out of range", CF.Call<Result<string>>("Classify", "230").Error, "230 V");
+        CF.SourceContains(".Bind(", "Build Classify by binding onto ParseVoltage.");
+    }
+}
+--- hints
+- Keep the value in a private field; the `Value` property throws when `!IsSuccess`.
+- `Map`: success → `Result<TOut>.Ok(f(_value))`; failure → `Result<TOut>.Fail(Error)`.
+- `Bind` is the same, except `f` already returns a `Result<TOut>`.
+- `Classify` = `ParseVoltage(text).Bind(v => Result<string>.Ok(...))`.
+--- why
+Failures carry their message through `Map` and `Bind` automatically, so the happy path reads top to bottom and every caller must consciously handle the failure case.
+--- mistakes
+- Calling `f` even when the result is a failure.
+- Using exceptions for validation and a Result elsewhere — mixing styles inside one layer confuses callers.

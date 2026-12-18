@@ -238,6 +238,26 @@
   {
    "file": "54-big-o.cfl",
    "n": 54
+  },
+  {
+   "file": "55-dependency-injection.cfl",
+   "n": 55
+  },
+  {
+   "file": "56-solid.cfl",
+   "n": 56
+  },
+  {
+   "file": "57-design-patterns.cfl",
+   "n": 57
+  },
+  {
+   "file": "58-architecture.cfl",
+   "n": 58
+  },
+  {
+   "file": "59-reflection.cfl",
+   "n": 59
   }
  ],
  "plan": [
