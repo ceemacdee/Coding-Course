@@ -1,0 +1,463 @@
+chapter: py-09
+title: User input
+level: beginner
+summary: Read what the user types with input(), convert text into numbers, validate it, and build your first interactive program — a calculator.
+
+=== lesson py-09-01
+title: Asking the user
+type: code
+difficulty: 1
+minutes: 5
+skills: user-input, strings
+--- objective
+Read a line of text from the user with `input()`.
+--- explain
+`input(prompt)` displays a **prompt**, waits for the user to type a line and press Enter, and returns what they typed as a **string**:
+
+```python
+name = input("What's your name? ")
+print("Hello,", name)
+```
+
+When you press **Run**, type your answer straight into the console and press Enter.
+
+Notice the space at the end of the prompt: without it, the user's typing would be squashed against the question mark.
+
+In the automated tests, the "user" is simulated: the tests feed lines of input to your program and check what it prints — **including the prompts**.
+--- task
+Ask for a call sign with the prompt `Call sign: ` and then print `Welcome aboard, <call sign>!`
+
+If the user types `Falcon`, the console shows:
+
+```
+Call sign: Falcon
+Welcome aboard, Falcon!
+```
+
+(In the test output, the typed text isn't echoed, so the expected output is `Call sign: Welcome aboard, Falcon!`.)
+--- starter
+# Ask for the call sign, then greet the pilot.
+--- solution
+call_sign = input("Call sign: ")
+print(f"Welcome aboard, {call_sign}!")
+--- tests
+@cf.test("greets Falcon")
+def _():
+    cf.output("Call sign: Welcome aboard, Falcon!", cf.run(stdin="Falcon\n"))
+
+@cf.test("greets any name", hidden=True)
+def _():
+    cf.output("Call sign: Welcome aboard, Nova 7!", cf.run(stdin="Nova 7\n"))
+
+@cf.test("uses input()")
+def _():
+    cf.require(cf.calls("input"), "Read the call sign with input(\"Call sign: \").")
+--- hints
+- `input("Call sign: ")` shows the prompt and returns the typed text.
+- Store the result in a variable.
+- Print it with an f-string: `f"Welcome aboard, {call_sign}!"`.
+--- why
+`input` pauses the program until a line is entered, then hands that text back. Storing it lets you use it in the greeting.
+--- mistakes
+- Forgetting the space at the end of the prompt.
+- Calling `input()` twice — each call waits for a *new* line.
+
+=== lesson py-09-02
+title: Converting input to numbers
+type: code
+difficulty: 2
+minutes: 6
+skills: user-input, type-conversion
+--- objective
+Convert typed text to numbers with `int()` and `float()`.
+--- explain
+`input()` **always** returns a string — even if the user types digits. `"5" + "3"` is `"53"`, not `8`!
+
+Convert the text before doing maths:
+
+```python
+age = int(input("Age: "))        # whole numbers
+height = float(input("Height in m: "))  # decimals
+```
+
+`int("42")` → `42`, `float("1.75")` → `1.75`. If the text isn't a valid number (`int("hello")`), Python raises a `ValueError` — you'll learn to handle that later in this chapter and in Error Handling.
+--- task
+Ask for the number of solar panels (`Panels: `) and the watts each produces (`Watts per panel: `). Print the total power:
+
+```
+Panels: Watts per panel: Total: 1200 W
+```
+
+(for inputs `4` and `300`). Panels are whole numbers, but watts may be decimal — so for inputs `3` and `250.5` print `Total: 751.5 W`.
+--- starter
+panels = input("Panels: ")
+watts = input("Watts per panel: ")
+print("Total:", panels * watts, "W")
+--- solution
+panels = int(input("Panels: "))
+watts = float(input("Watts per panel: "))
+total = panels * watts
+if total == int(total):
+    total = int(total)
+print("Total:", total, "W")
+--- tests
+@cf.test("4 panels × 300 W")
+def _():
+    cf.output("Panels: Watts per panel: Total: 1200 W", cf.run(stdin="4\n300\n"))
+
+@cf.test("3 panels × 250.5 W")
+def _():
+    cf.output("Panels: Watts per panel: Total: 751.5 W", cf.run(stdin="3\n250.5\n"))
+
+@cf.test("1 panel × 75 W", hidden=True)
+def _():
+    cf.output("Panels: Watts per panel: Total: 75 W", cf.run(stdin="1\n75\n"))
+--- hints
+- Wrap each `input(...)` with `int(...)` or `float(...)`.
+- Watts can be decimal, so use `float` for them.
+- A float result like `1200.0` should print as `1200`: if `total == int(total)`, convert it with `int(total)`.
+--- why
+Converting at the moment of input means every later line works with real numbers. Because `float` × `int` gives a float, the extra check turns whole results like `1200.0` back into `1200` for tidy output.
+--- mistakes
+- Multiplying two strings → `TypeError: can't multiply sequence by non-int of type 'str'`.
+- Using `int()` for the watts, which fails on `250.5` with a `ValueError`.
+
+=== lesson py-09-03
+title: Checking input before converting
+type: code
+difficulty: 2
+minutes: 7
+skills: user-input, conditionals, strings
+--- objective
+Validate input with string methods before converting it.
+--- explain
+Users make typos. Before calling `int()`, you can check the text:
+
+- `text.isdigit()` — True if every character is a digit (and there's at least one). `"42".isdigit()` → True, `"4x".isdigit()` → False, `"-3".isdigit()` → False.
+- `text.strip()` — remove accidental spaces first.
+
+```python
+raw = input("Count: ").strip()
+if raw.isdigit():
+    count = int(raw)
+    print("You entered", count)
+else:
+    print("Please enter a whole number")
+```
+
+This pattern — **check, then convert** — prevents crashes. (Error Handling will show another approach with `try`/`except`.)
+--- task
+Ask `Floor (1-50): `. If the (stripped) answer is all digits **and** between 1 and 50, print `Going to floor N`. Otherwise print `Invalid floor`.
+
+Examples (prompt included):
+
+```
+Floor (1-50): Going to floor 12
+Floor (1-50): Invalid floor
+```
+--- starter
+floor = input("Floor (1-50): ")
+--- solution
+raw = input("Floor (1-50): ").strip()
+if raw.isdigit() and 1 <= int(raw) <= 50:
+    print(f"Going to floor {int(raw)}")
+else:
+    print("Invalid floor")
+--- tests
+@cf.test("12 → Going to floor 12")
+def _():
+    cf.output("Floor (1-50): Going to floor 12", cf.run(stdin="12\n"))
+
+@cf.test("text is rejected")
+def _():
+    cf.output("Floor (1-50): Invalid floor", cf.run(stdin="twelve\n"))
+
+@cf.test("out of range is rejected")
+def _():
+    for bad in ("0", "51", "-4"):
+        cf.output("Floor (1-50): Invalid floor", cf.run(stdin=bad + "\n"), f"With input {bad!r}")
+
+@cf.test("spaces are tolerated", hidden=True)
+def _():
+    cf.output("Floor (1-50): Going to floor 7", cf.run(stdin="  7 \n"))
+    cf.output("Floor (1-50): Going to floor 50", cf.run(stdin="50\n"))
+--- hints
+- Strip first: `raw = input("Floor (1-50): ").strip()`.
+- `and` short-circuits: in `raw.isdigit() and 1 <= int(raw) <= 50`, `int()` only runs if the text is digits.
+- Print `Invalid floor` in the `else` branch.
+--- why
+`isdigit()` guarantees `int(raw)` won't crash. Thanks to short-circuiting, the range check only runs on text already known to be numeric.
+--- mistakes
+- Calling `int(raw)` before checking — `"twelve"` crashes with `ValueError`.
+- Forgetting `.strip()`, so `" 7 "` fails `isdigit()`.
+
+=== lesson py-09-04
+title: Calculator — step 1: two numbers
+type: project
+difficulty: 2
+minutes: 8
+skills: user-input, arithmetic
+project: py-calculator
+--- objective
+Start a guided project: read two numbers and print their sum.
+--- explain
+Time to build something! Over the next three steps you'll create an **interactive calculator**. Each step builds on your previous code — it's carried over automatically.
+
+Step 1 is the foundation: read two numbers as floats and print their sum.
+--- task
+Prompt for `First number: ` and `Second number: `, convert both to floats, and print the sum like this:
+
+```
+First number: Second number: 7.5 + 2.0 = 9.5
+```
+
+(for inputs `7.5` and `2`). Use an f-string.
+--- starter
+# Interactive calculator — step 1
+--- solution
+a = float(input("First number: "))
+b = float(input("Second number: "))
+print(f"{a} + {b} = {a + b}")
+--- tests
+@cf.test("adds 7.5 and 2")
+def _():
+    cf.output("First number: Second number: 7.5 + 2.0 = 9.5", cf.run(stdin="7.5\n2\n"))
+
+@cf.test("adds negative numbers", hidden=True)
+def _():
+    cf.output("First number: Second number: -3.0 + 1.5 = -1.5", cf.run(stdin="-3\n1.5\n"))
+--- hints
+- `float(input("First number: "))` reads and converts in one line.
+- Do the same for the second number.
+- `print(f"{a} + {b} = {a + b}")`
+--- why
+Converting to `float` lets users type whole numbers or decimals. Printing the operands as floats (e.g. `2.0`) shows exactly what the program understood.
+--- mistakes
+- Forgetting to convert, so `+` joins the strings (`7.52`).
+- Using `int`, which fails for `7.5`.
+
+=== lesson py-09-05
+title: Calculator — step 2: choose an operator
+type: project
+difficulty: 2
+minutes: 10
+skills: user-input, conditionals
+project: py-calculator
+continues: py-09-04
+--- objective
+Let the user pick an operation and handle division by zero.
+--- explain
+Your code from step 1 is in the editor. Now the calculator should ask **which operation** to perform, using `if`/`elif` to choose.
+
+Division by zero is undefined — and in Python it crashes with `ZeroDivisionError`. Check for it *before* dividing.
+--- task
+Between the two numbers, ask `Operator (+ - * /): `. Then print the result in the same style as step 1:
+
+```
+First number: Operator (+ - * /): Second number: 6.0 * 7.0 = 42.0
+```
+
+Rules:
+- If the second number is 0 and the operator is `/`, print `Error: division by zero`.
+- For any other operator symbol, print `Error: unknown operator`.
+--- starter
+a = float(input("First number: "))
+b = float(input("Second number: "))
+print(f"{a} + {b} = {a + b}")
+--- solution
+a = float(input("First number: "))
+op = input("Operator (+ - * /): ").strip()
+b = float(input("Second number: "))
+if op == "+":
+    print(f"{a} + {b} = {a + b}")
+elif op == "-":
+    print(f"{a} - {b} = {a - b}")
+elif op == "*":
+    print(f"{a} * {b} = {a * b}")
+elif op == "/":
+    if b == 0:
+        print("Error: division by zero")
+    else:
+        print(f"{a} / {b} = {a / b}")
+else:
+    print("Error: unknown operator")
+--- tests
+P = "First number: Operator (+ - * /): Second number: "
+
+@cf.test("multiplication")
+def _():
+    cf.output(P + "6.0 * 7.0 = 42.0", cf.run(stdin="6\n*\n7\n"))
+
+@cf.test("all four operators")
+def _():
+    cf.output(P + "6.0 + 2.0 = 8.0", cf.run(stdin="6\n+\n2\n"), "6 + 2")
+    cf.output(P + "6.0 - 2.0 = 4.0", cf.run(stdin="6\n-\n2\n"), "6 - 2")
+    cf.output(P + "6.0 / 2.0 = 3.0", cf.run(stdin="6\n/\n2\n"), "6 / 2")
+
+@cf.test("division by zero is handled")
+def _():
+    cf.output(P + "Error: division by zero", cf.run(stdin="5\n/\n0\n"))
+
+@cf.test("unknown operator", hidden=True)
+def _():
+    cf.output(P + "Error: unknown operator", cf.run(stdin="5\n%\n2\n"))
+--- hints
+- Read the operator between the two numbers: `op = input("Operator (+ - * /): ")`.
+- Use `if op == "+": ... elif op == "-": ...` with a final `else` for unknown symbols.
+- Inside the `/` branch, check `if b == 0:` before dividing.
+--- why
+The `if`/`elif` chain maps each symbol to its calculation, and the `else` catches anything unexpected. The nested zero check prevents a crash by testing *before* the division happens.
+--- mistakes
+- Asking for the operator after the second number (the prompts would be in the wrong order).
+- Dividing first and checking for zero afterwards — the crash happens on the division itself.
+
+=== lesson py-09-06
+title: Calculator — step 3: tidy results
+type: project
+difficulty: 3
+minutes: 10
+skills: user-input, formatting, conditionals
+project: py-calculator
+continues: py-09-05
+--- objective
+Polish the calculator's output and validate numeric input.
+--- explain
+Final step. Real users type messy input, and `6.0 * 7.0 = 42.0` looks clumsy. Let's fix both:
+
+- If either number can't be understood, print a friendly error instead of crashing.
+- Show whole numbers without `.0`, and round long decimals to **4 places**.
+
+A neat way to check whether text is a valid number *including decimals and minus signs* is to remove one `-` from the start and one `.` and then test `isdigit()`:
+
+```python
+cleaned = text.strip().removeprefix("-").replace(".", "", 1)
+ok = cleaned.isdigit()
+```
+
+You'll also want a variable that means "no result (yet)". Use `None`, and test for it with `is` — the standard way to check for `None`:
+
+```python
+result = None
+...
+if result is not None:
+    print(result)
+```
+--- task
+Update your calculator so that:
+
+1. If the first or second number isn't numeric, it prints `Error: not a number` (after all three prompts).
+2. Results are shown with `{:g}`-style formatting: whole numbers without `.0`, others rounded to at most 4 decimal places. Use `round(result, 4)` and then format with `:g`, e.g. `f"{round(x, 4):g}"`. Apply the same formatting to the two operands.
+
+Examples:
+
+```
+First number: Operator (+ - * /): Second number: 6 * 7 = 42
+First number: Operator (+ - * /): Second number: 10 / 3 = 3.3333
+First number: Operator (+ - * /): Second number: Error: not a number
+```
+--- starter
+a = float(input("First number: "))
+op = input("Operator (+ - * /): ").strip()
+b = float(input("Second number: "))
+if op == "+":
+    print(f"{a} + {b} = {a + b}")
+elif op == "-":
+    print(f"{a} - {b} = {a - b}")
+elif op == "*":
+    print(f"{a} * {b} = {a * b}")
+elif op == "/":
+    if b == 0:
+        print("Error: division by zero")
+    else:
+        print(f"{a} / {b} = {a / b}")
+else:
+    print("Error: unknown operator")
+--- solution
+raw_a = input("First number: ").strip()
+op = input("Operator (+ - * /): ").strip()
+raw_b = input("Second number: ").strip()
+ok_a = raw_a.removeprefix("-").replace(".", "", 1).isdigit()
+ok_b = raw_b.removeprefix("-").replace(".", "", 1).isdigit()
+if not (ok_a and ok_b):
+    print("Error: not a number")
+else:
+    a = float(raw_a)
+    b = float(raw_b)
+    result = None
+    if op == "+":
+        result = a + b
+    elif op == "-":
+        result = a - b
+    elif op == "*":
+        result = a * b
+    elif op == "/":
+        if b == 0:
+            print("Error: division by zero")
+        else:
+            result = a / b
+    else:
+        print("Error: unknown operator")
+    if result is not None:
+        print(f"{round(a, 4):g} {op} {round(b, 4):g} = {round(result, 4):g}")
+--- tests
+P = "First number: Operator (+ - * /): Second number: "
+
+@cf.test("whole results have no .0")
+def _():
+    cf.output(P + "6 * 7 = 42", cf.run(stdin="6\n*\n7\n"))
+
+@cf.test("long decimals rounded to 4 places")
+def _():
+    cf.output(P + "10 / 3 = 3.3333", cf.run(stdin="10\n/\n3\n"))
+
+@cf.test("non-numbers are rejected")
+def _():
+    cf.output(P + "Error: not a number", cf.run(stdin="six\n*\n7\n"), "first number 'six'")
+    cf.output(P + "Error: not a number", cf.run(stdin="6\n*\n7x\n"), "second number '7x'")
+
+@cf.test("still handles errors and decimals", hidden=True)
+def _():
+    cf.output(P + "Error: division by zero", cf.run(stdin="1\n/\n0\n"))
+    cf.output(P + "Error: unknown operator", cf.run(stdin="1\n^\n2\n"))
+    cf.output(P + "-2.5 + 0.25 = -2.25", cf.run(stdin="-2.5\n+\n0.25\n"))
+--- hints
+- Read all three inputs as text first, *then* validate the two numbers.
+- `raw.removeprefix("-").replace(".", "", 1).isdigit()` is True for `-2.5` and `10` but False for `six`.
+- Compute a `result` variable in each branch, then print once with `f"{round(a, 4):g} {op} {round(b, 4):g} = {round(result, 4):g}"`.
+--- why
+Reading everything as text and validating before converting means bad input can never crash the program. Computing a single `result` and printing it once keeps the formatting consistent for all operators. The `:g` format drops trailing zeros, so `42.0` displays as `42`.
+--- mistakes
+- Converting with `float()` before validating — `float("six")` crashes.
+- Repeating the formatting code in every branch; it's easy to make them inconsistent.
+
+=== lesson py-09-07
+title: Chapter exam — user input
+type: exam
+minutes: 5
+skills: user-input, type-conversion
+--- question
+What type does `input()` return?
+[ ] int
+[ ] Whatever type the user typed
+[x] str — always
+> Even `42` comes back as the string `"42"`; you must convert it yourself.
+--- predict
+What does this print?
+```python
+a = "5"
+b = "3"
+print(a + b, int(a) + int(b))
+```
+> Adding strings joins them; converting first gives real addition.
+--- question
+Which call raises a `ValueError`?
+[ ] `float("2.5")`
+[x] `int("2.5")`
+[ ] `int("25")`
+> `int()` only accepts whole-number text. Use `float()` for decimals (and `int(float(...))` if you really need to truncate).
+--- predict
+What does this print?
+```python
+print("42".isdigit(), "-42".isdigit(), " 42".strip().isdigit())
+```
+> `isdigit()` rejects the minus sign; stripping spaces first makes the last one valid.

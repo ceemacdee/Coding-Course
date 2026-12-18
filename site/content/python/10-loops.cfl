@@ -1,0 +1,637 @@
+chapter: py-10
+title: Loops
+level: beginner
+summary: Repeat work with while and for loops, count with range(), control loops with break and continue, and build classic patterns like accumulators and nested loops.
+
+=== lesson py-10-01
+title: while loops
+type: code
+difficulty: 2
+minutes: 6
+skills: loops
+--- objective
+Repeat a block while a condition stays true.
+--- explain
+A `while` loop repeats its block **as long as** its condition is true:
+
+```python
+countdown = 3
+while countdown > 0:
+    print(countdown)
+    countdown -= 1
+print("Ignition!")
+```
+
+Each pass through the block is an **iteration**. Before every iteration Python re-checks the condition; once it's false, the loop ends and the program continues after it.
+
+**Danger:** if nothing inside the loop ever makes the condition false, the loop runs forever — an **infinite loop**. In CodeForge, press **Stop** (or wait for the time limit) to end it.
+--- task
+Print the powers of 2 that are **less than 1000**, one per line, starting at 1:
+
+```
+1
+2
+4
+...
+512
+```
+
+Use a `while` loop and a variable that doubles each iteration.
+--- starter
+power = 1
+--- solution
+power = 1
+while power < 1000:
+    print(power)
+    power *= 2
+--- tests
+import ast
+
+@cf.test("prints powers of 2 below 1000")
+def _():
+    cf.output("\n".join(str(2 ** i) for i in range(10)), cf.run())
+
+@cf.test("uses a while loop")
+def _():
+    cf.require(cf.uses(ast.While), "Use a while loop.")
+--- hints
+- Loop `while power < 1000:`.
+- Inside the loop, print the current value, then double it.
+- `power *= 2` doubles the variable — without it, the loop never ends.
+--- why
+The loop prints `power` and then doubles it. After 512 is printed, `power` becomes 1024, the condition `1024 < 1000` is false, and the loop stops.
+--- mistakes
+- Doubling before printing, which skips 1 and prints 1024.
+- Forgetting to update `power`, creating an infinite loop.
+
+=== lesson py-10-02
+title: for loops and range()
+type: code
+difficulty: 1
+minutes: 6
+skills: loops
+--- objective
+Repeat a fixed number of times with `for` and `range()`.
+--- explain
+When you know how many times to repeat, a `for` loop with `range()` is clearer than `while`:
+
+```python
+for i in range(5):
+    print(i)        # 0 1 2 3 4
+```
+
+`range` produces a sequence of numbers:
+
+| Call | Numbers |
+|---|---|
+| `range(5)` | 0, 1, 2, 3, 4 |
+| `range(2, 6)` | 2, 3, 4, 5 |
+| `range(10, 0, -3)` | 10, 7, 4, 1 |
+
+Like slicing, the **end is excluded**. The loop variable (`i` here) takes each value in turn.
+--- task
+Print a 7-times table from `7 x 1 = 7` to `7 x 10 = 70`, one line each, using a `for` loop over `range`.
+--- starter
+# Print the 7 times table
+--- solution
+for i in range(1, 11):
+    print(f"7 x {i} = {7 * i}")
+--- tests
+import ast
+
+@cf.test("prints the 7 times table")
+def _():
+    cf.output("\n".join(f"7 x {i} = {7 * i}" for i in range(1, 11)), cf.run())
+
+@cf.test("uses a for loop with range")
+def _():
+    cf.require(cf.uses(ast.For) and cf.calls("range"), "Use for ... in range(...).")
+--- hints
+- You want the numbers 1 to 10, so use `range(1, 11)`.
+- Inside the loop, multiply 7 by the loop variable.
+- `print(f"7 x {i} = {7 * i}")`
+--- why
+`range(1, 11)` yields 1 through 10 (11 is excluded). Each iteration formats one line using the current value of `i`.
+--- mistakes
+- `range(10)` starts at 0, giving `7 x 0 = 0` and missing 10.
+- `range(1, 10)` stops at 9.
+
+=== lesson py-10-03
+title: Looping over text
+type: code
+difficulty: 2
+minutes: 6
+skills: loops, strings
+--- objective
+Iterate directly over the characters of a string.
+--- explain
+A `for` loop can walk through **any sequence**, not just numbers. Looping over a string gives you one character at a time:
+
+```python
+for ch in "CPU":
+    print(ch)
+```
+
+prints `C`, `P`, `U` on separate lines. No indexes needed!
+
+Combine this with `if` to count or filter characters. Remember `in` also tests membership: `ch in "aeiou"` is True if `ch` is a vowel.
+--- task
+Count the vowels (a, e, i, o, u — upper or lower case) in `message` and print:
+
+```
+Vowels: 8
+```
+
+for `message = "Ground control to Major Tom"`.
+--- starter
+message = "Ground control to Major Tom"
+--- solution
+message = "Ground control to Major Tom"
+vowels = 0
+for ch in message:
+    if ch.lower() in "aeiou":
+        vowels += 1
+print("Vowels:", vowels)
+--- tests
+@cf.test("counts vowels in the example")
+def _():
+    cf.output("Vowels: 8", cf.run())
+
+@cf.test("works for other messages", hidden=True)
+def _():
+    cf.output("Vowels: 5", cf.run_with(message="AEIOU"), "message='AEIOU'")
+    cf.output("Vowels: 0", cf.run_with(message="rhythm"), "message='rhythm'")
+    cf.output("Vowels: 6", cf.run_with(message="Python Engineering"), "message='Python Engineering'")
+
+@cf.test("uses a for loop")
+def _():
+    import ast
+    cf.require(cf.uses(ast.For), "Loop over the characters with a for loop.")
+--- hints
+- Start a counter at 0 before the loop.
+- Use `ch.lower() in "aeiou"` so capital vowels count too.
+- Add 1 to the counter inside the `if`, then print after the loop ends.
+--- why
+The loop visits every character once. Lower-casing each character means `"O"` and `"o"` are both recognised; the counter accumulates matches.
+--- mistakes
+- Printing inside the loop, which prints a running total on every iteration.
+- Resetting the counter inside the loop.
+
+=== lesson py-10-04
+title: break and continue
+type: code
+difficulty: 2
+minutes: 7
+skills: loops
+--- objective
+Exit a loop early with `break` and skip an iteration with `continue`.
+--- explain
+Two keywords change a loop's flow:
+
+- `break` — **stop the loop immediately** and continue after it.
+- `continue` — **skip the rest of this iteration** and move on to the next one.
+
+```python
+for n in range(1, 10):
+    if n % 2 == 0:
+        continue      # skip even numbers
+    if n > 7:
+        break         # stop completely
+    print(n)          # 1 3 5 7
+```
+
+A common pattern is `while True:` with a `break` when some condition is met — useful when you don't know in advance how many iterations you'll need.
+--- task
+A sensor log is a string of readings separated by commas. Walk through the readings in order and:
+
+- **skip** any reading that is `"ERR"` (use `continue`)
+- **stop** as soon as you hit a reading above `100` (use `break`) and print `ALERT at <value>`
+- print every other reading as `ok <value>`
+
+For `log = "42,57,ERR,88,103,60"` the output is:
+
+```
+ok 42
+ok 57
+ok 88
+ALERT at 103
+```
+--- starter
+log = "42,57,ERR,88,103,60"
+for item in log.split(","):
+    print(item)
+--- solution
+log = "42,57,ERR,88,103,60"
+for item in log.split(","):
+    if item == "ERR":
+        continue
+    value = int(item)
+    if value > 100:
+        print(f"ALERT at {value}")
+        break
+    print(f"ok {value}")
+--- tests
+@cf.test("handles the example log")
+def _():
+    cf.output("ok 42\nok 57\nok 88\nALERT at 103", cf.run())
+
+@cf.test("no alert when all readings are safe", hidden=True)
+def _():
+    cf.output("ok 1\nok 100", cf.run_with(log="1,ERR,100"))
+
+@cf.test("alert on the first reading", hidden=True)
+def _():
+    cf.output("ALERT at 500", cf.run_with(log="500,2,3"))
+
+@cf.test("uses break and continue")
+def _():
+    import ast
+    cf.require(cf.uses(ast.Break) and cf.uses(ast.Continue), "Use both break and continue.")
+--- hints
+- Check for `"ERR"` first and `continue` before converting with `int()`.
+- Convert the reading, then `if value > 100:` print the alert and `break`.
+- The `ok` print goes last in the loop body.
+--- why
+`continue` skips the conversion for error markers (which would crash `int()`), and `break` ends the loop the moment a dangerous reading appears — later readings are never examined.
+--- mistakes
+- Converting before checking for `"ERR"` → `ValueError`.
+- Printing `ok` before checking the alert, so `ok 103` appears too.
+
+=== lesson py-10-05
+title: Accumulators
+type: code
+difficulty: 2
+minutes: 7
+skills: loops, arithmetic
+--- objective
+Use the accumulator pattern to compute totals, maximums and averages.
+--- explain
+An **accumulator** is a variable that builds up a result across iterations:
+
+```python
+total = 0                 # 1. initialise before the loop
+for n in range(1, 5):
+    total += n            # 2. update inside the loop
+print(total)              # 3. use after the loop → 10
+```
+
+The same pattern finds a **maximum** (start with the first value or a very small number and replace it when you see something bigger) or **counts** matching items.
+--- task
+`readings` is a comma-separated string of temperatures. Compute and print the count, total, maximum and average (rounded to 1 decimal):
+
+```
+count=5 total=107.5 max=26.0 avg=21.5
+```
+
+for `readings = "19.5,22.0,26.0,18.0,22.0"`. Use a loop (not `sum()` or `max()`).
+--- starter
+readings = "19.5,22.0,26.0,18.0,22.0"
+--- solution
+readings = "19.5,22.0,26.0,18.0,22.0"
+count = 0
+total = 0.0
+highest = None
+for part in readings.split(","):
+    value = float(part)
+    count += 1
+    total += value
+    if highest is None or value > highest:
+        highest = value
+print(f"count={count} total={total} max={highest} avg={round(total / count, 1)}")
+--- tests
+@cf.test("summarises the example")
+def _():
+    cf.output("count=5 total=107.5 max=26.0 avg=21.5", cf.run())
+
+@cf.test("works with negative temperatures", hidden=True)
+def _():
+    cf.output("count=3 total=-6.0 max=-1.0 avg=-2.0", cf.run_with(readings="-1.0,-2.0,-3.0"))
+
+@cf.test("doesn't use sum() or max()")
+def _():
+    cf.require(not cf.calls("sum") and not cf.calls("max"), "Compute the values with an accumulator loop instead of sum()/max().")
+--- hints
+- Initialise `count = 0`, `total = 0.0` and `highest = None` before the loop.
+- Inside the loop convert each part with `float()`, then update all three.
+- Replace `highest` when it is `None` or the new value is bigger.
+--- why
+Each accumulator starts in a neutral state and is updated once per reading. Starting `highest` at `None` (rather than 0) is important: with all-negative readings, 0 would wrongly stay the maximum.
+--- mistakes
+- Starting the maximum at `0`, which fails for negative data (the hidden test checks this).
+- Computing the average inside the loop.
+
+=== lesson py-10-06
+title: Nested loops
+type: code
+difficulty: 3
+minutes: 8
+skills: loops
+--- objective
+Use a loop inside a loop to produce grids and patterns.
+--- explain
+A loop body can contain another loop. The **inner** loop runs completely for **each** iteration of the outer loop:
+
+```python
+for row in range(3):
+    for col in range(4):
+        print("#", end="")
+    print()       # new line after each row
+```
+
+prints a 3 × 4 block of `#`. Nested loops are how programs walk grids — game boards, images, spreadsheets and sensor arrays.
+--- task
+Print a right-angled triangle of height `height` using `*`. For `height = 4`:
+
+```
+*
+**
+***
+****
+```
+
+Then print a line of `-` the same width as the base, so the full output is the triangle followed by `----`. Use nested loops for the triangle.
+--- starter
+height = 4
+--- solution
+height = 4
+for row in range(1, height + 1):
+    for col in range(row):
+        print("*", end="")
+    print()
+print("-" * height)
+--- tests
+def tri(n):
+    return "\n".join("*" * i for i in range(1, n + 1)) + "\n" + "-" * n
+
+@cf.test("height 4")
+def _():
+    cf.output(tri(4), cf.run())
+
+@cf.test("other heights", hidden=True)
+def _():
+    for n in (1, 6):
+        cf.output(tri(n), cf.run_with(height=n), f"With height={n}")
+
+@cf.test("uses nested loops")
+def _():
+    import ast
+    nested = any(isinstance(n, (ast.For, ast.While)) and any(isinstance(m, (ast.For, ast.While)) for m in ast.walk(n) if m is not n) for n in ast.walk(cf.tree()))
+    cf.require(nested, "Use a loop inside a loop for the triangle.")
+--- hints
+- The outer loop counts rows from 1 to `height`.
+- The inner loop prints `row` stars with `end=""` so they stay on one line.
+- After the inner loop, call `print()` to end the row.
+--- why
+For row *r*, the inner loop runs *r* times, so each row has one more star than the one before. `print()` after the inner loop moves to the next line.
+--- mistakes
+- Forgetting `end=""`, which prints every star on its own line.
+- Indenting the final `print()` inside the inner loop.
+
+=== lesson py-10-07
+title: Guessing game — step 1: one guess
+type: project
+difficulty: 2
+minutes: 8
+skills: loops, user-input, conditionals
+project: py-guessing
+--- objective
+Start the number-guessing game: compare a guess with a secret number.
+--- explain
+Next guided project: a **number guessing game**. The program picks a secret number; the player guesses until they get it, receiving "too high"/"too low" clues.
+
+Randomness comes from the `random` module: `random.randint(1, 100)` returns a random whole number from 1 to 100 inclusive. (The tests control the random generator so they can check your game reliably — your code doesn't need to do anything special.)
+--- task
+Pick a `secret` with `random.randint(1, 100)`, ask once with `Guess: `, and print exactly one of `Too low`, `Too high` or `Correct!`.
+--- starter
+import random
+
+secret = random.randint(1, 100)
+--- solution
+import random
+
+secret = random.randint(1, 100)
+guess = int(input("Guess: "))
+if guess < secret:
+    print("Too low")
+elif guess > secret:
+    print("Too high")
+else:
+    print("Correct!")
+--- tests
+import random
+
+def secret_for(seed):
+    random.seed(seed)
+    return random.randint(1, 100)
+
+@cf.test("low, high and correct guesses")
+def _():
+    s = secret_for(7)
+    for guess, msg in [(s - 1, "Too low"), (s + 1, "Too high"), (s, "Correct!")]:
+        random.seed(7)
+        cf.output("Guess: " + msg, cf.run(stdin=f"{guess}\n"), f"Guess {guess} (secret {s})")
+
+@cf.test("uses random.randint", hidden=True)
+def _():
+    cf.require(cf.calls("randint"), "Choose the secret with random.randint(1, 100).")
+--- hints
+- Read the guess with `int(input("Guess: "))`.
+- Compare it with `secret` using `if`/`elif`/`else`.
+- Print exactly one of the three messages.
+--- why
+The three-way `if`/`elif`/`else` covers every possible comparison between the guess and the secret.
+--- mistakes
+- Comparing the string from `input()` with an int (`"50" < 42` raises `TypeError`).
+- Calling `random.randint` again when checking — the secret must be chosen once.
+
+=== lesson py-10-08
+title: Guessing game — step 2: keep guessing
+type: project
+difficulty: 3
+minutes: 10
+skills: loops, user-input, conditionals
+project: py-guessing
+continues: py-10-07
+--- objective
+Wrap the game in a loop, count attempts, and finish with a score.
+--- explain
+Now turn the single guess into a full game with a `while` loop. A common pattern is `while True:` with a `break` once the player wins. Count the attempts with an accumulator.
+--- task
+Keep asking `Guess: ` until the player is correct. After each wrong guess print `Too low` or `Too high`. When they win, print `Correct! You took N guesses.` (use `guess` for exactly 1).
+
+Example (secret 42; guesses 50, 30, 42):
+
+```
+Guess: Too high
+Guess: Too low
+Guess: Correct! You took 3 guesses.
+```
+--- starter
+import random
+
+secret = random.randint(1, 100)
+guess = int(input("Guess: "))
+if guess < secret:
+    print("Too low")
+elif guess > secret:
+    print("Too high")
+else:
+    print("Correct!")
+--- solution
+import random
+
+secret = random.randint(1, 100)
+attempts = 0
+while True:
+    guess = int(input("Guess: "))
+    attempts += 1
+    if guess < secret:
+        print("Too low")
+    elif guess > secret:
+        print("Too high")
+    else:
+        word = "guess" if attempts == 1 else "guesses"
+        print(f"Correct! You took {attempts} {word}.")
+        break
+--- tests
+import random
+
+def secret_for(seed):
+    random.seed(seed)
+    return random.randint(1, 100)
+
+@cf.test("three guesses")
+def _():
+    s = secret_for(3)
+    random.seed(3)
+    out = cf.run(stdin=f"{s + 10}\n{s - 5}\n{s}\n")
+    cf.output("Guess: Too high\nGuess: Too low\nGuess: Correct! You took 3 guesses.", out)
+
+@cf.test("first-try win says 'guess'")
+def _():
+    s = secret_for(11)
+    random.seed(11)
+    cf.output("Guess: Correct! You took 1 guess.", cf.run(stdin=f"{s}\n"))
+
+@cf.test("long game", hidden=True)
+def _():
+    s = secret_for(5)
+    random.seed(5)
+    guesses = [1, 100, s]
+    if s in (1, 100):
+        guesses = [s]
+    lines = []
+    for g in guesses:
+        lines.append("Guess: " + ("Too low" if g < s else "Too high" if g > s else f"Correct! You took {len(guesses)} {'guess' if len(guesses) == 1 else 'guesses'}."))
+    cf.output("\n".join(lines), cf.run(stdin="".join(f"{g}\n" for g in guesses)))
+--- hints
+- Put the input and the comparison inside `while True:`.
+- Add 1 to an `attempts` counter for each guess.
+- In the winning branch, print the message and `break`.
+--- why
+`while True` keeps the game going until the `break` in the winning branch. The counter increases once per guess, so it equals the number of guesses when the player wins.
+--- mistakes
+- Forgetting `break` — the game keeps asking after a correct guess (the tests run out of input).
+- Initialising `attempts` inside the loop, so it's always 1.
+
+=== lesson py-10-09
+title: Boss — signal analyser
+type: boss
+difficulty: 3
+minutes: 15
+skills: loops, conditionals, strings, arithmetic
+--- objective
+Combine loops, conditions, string processing and formatting in one program.
+--- explain
+**Boss challenge!** Bosses combine several chapters' worth of skills, with less guidance. Read the specification carefully, test with your own inputs using **Run**, then submit.
+--- task
+A radio receiver produces a line of comma-separated signal strengths (integers from 0 to 9). Write a program that reads that line with `input("Signal: ")` and prints:
+
+1. A bar chart: one line per reading, `index: ` followed by that many `#` characters (index starts at 0).
+2. `Peak: <value> at <index>` — the strongest reading (the **first** one if there's a tie).
+3. `Bursts: <n>` — the number of **bursts**, where a burst is a run of one or more consecutive readings of **5 or more**.
+
+Example — input `2,6,7,1,5,0,9`:
+
+```
+Signal: 0: ##
+1: ######
+2: #######
+3: #
+4: #####
+5:
+6: #########
+Peak: 9 at 6
+Bursts: 3
+```
+--- starter
+line = input("Signal: ")
+--- solution
+line = input("Signal: ")
+values = line.split(",")
+peak = -1
+peak_index = -1
+bursts = 0
+in_burst = False
+index = 0
+for part in values:
+    v = int(part)
+    print(f"{index}: " + "#" * v)
+    if v > peak:
+        peak = v
+        peak_index = index
+    if v >= 5:
+        if not in_burst:
+            bursts += 1
+        in_burst = True
+    else:
+        in_burst = False
+    index += 1
+print(f"Peak: {peak} at {peak_index}")
+print(f"Bursts: {bursts}")
+--- tests
+def expected(vals):
+    lines = []
+    peak, pi, bursts, inb = -1, -1, 0, False
+    for i, v in enumerate(vals):
+        lines.append(f"{i}: " + "#" * v)
+        if v > peak:
+            peak, pi = v, i
+        if v >= 5:
+            if not inb:
+                bursts += 1
+            inb = True
+        else:
+            inb = False
+    lines[0] = "Signal: " + lines[0]
+    return "\n".join(lines + [f"Peak: {peak} at {pi}", f"Bursts: {bursts}"])
+
+@cf.test("example signal")
+def _():
+    cf.output(expected([2, 6, 7, 1, 5, 0, 9]), cf.run(stdin="2,6,7,1,5,0,9\n"))
+
+@cf.test("ties use the first peak")
+def _():
+    cf.output(expected([3, 8, 8, 2]), cf.run(stdin="3,8,8,2\n"))
+
+@cf.test("no bursts", hidden=True)
+def _():
+    cf.output(expected([0, 1, 4, 4]), cf.run(stdin="0,1,4,4\n"))
+
+@cf.test("one long burst", hidden=True)
+def _():
+    cf.output(expected([5, 9, 6, 5]), cf.run(stdin="5,9,6,5\n"))
+
+@cf.test("single reading", hidden=True)
+def _():
+    cf.output(expected([7]), cf.run(stdin="7\n"))
+--- hints
+- Split the line on commas and loop over the parts, keeping your own `index` counter.
+- Track the peak with "replace when strictly greater" — that keeps the first of equal values.
+- For bursts, keep a boolean `in_burst`: count a new burst only when a strong reading arrives while `in_burst` is False.
+--- why
+One pass over the readings does everything: print the bar, update the peak, and track burst state. The `in_burst` flag remembers whether the previous reading was strong, so a run of strong readings counts once.
+--- mistakes
+- Using `>=` for the peak, which reports the *last* of tied peaks.
+- Counting every strong reading as a burst instead of every run.
+- Forgetting that a reading of 0 prints `5: ` with nothing after it (the tests ignore trailing spaces).

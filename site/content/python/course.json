@@ -54,6 +54,14 @@
   {
    "file": "08-conditionals.cfl",
    "n": 8
+  },
+  {
+   "file": "09-input.cfl",
+   "n": 9
+  },
+  {
+   "file": "10-loops.cfl",
+   "n": 10
   }
  ],
  "plan": [
