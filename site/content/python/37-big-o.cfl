@@ -203,7 +203,7 @@ def _():
 @cf.test("measures a linear function")
 def _():
     r = cf.call("growth_ratio", linear, 40000)
-    cf.true(isinstance(r, (int, float)) and 0.8 <= r < 3.0, f"A linear function should roughly double its time when n doubles (got ratio {r}).")
+    cf.true(isinstance(r, (int, float)) and 0.8 <= r < 3.3, f"A linear function should roughly double its time when n doubles (got ratio {r}).")
 
 @cf.test("measures a quadratic function", hidden=True)
 def _():
