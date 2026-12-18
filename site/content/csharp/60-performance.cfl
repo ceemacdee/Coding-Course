@@ -1,0 +1,298 @@
+chapter: cs-60
+title: Performance optimization
+level: advanced
+summary: Measure with Stopwatch, avoid hidden costs (string concatenation, boxing, repeated enumeration, LINQ in hot loops), cache expensive results, and know when to stop optimizing.
+
+=== lesson cs-60-01
+title: Measuring with Stopwatch
+type: code
+difficulty: 3
+minutes: 9
+skills: performance
+--- objective
+Benchmark code fairly: warm up, repeat, and report the best and median times.
+--- explain
+Always **measure** before optimizing. `Stopwatch` is the high-resolution timer:
+
+```csharp
+var sw = Stopwatch.StartNew();
+DoWork();
+sw.Stop();
+Console.WriteLine(sw.Elapsed.TotalMilliseconds);
+```
+
+Fair micro-benchmarks:
+
+- **Warm up** first — the first call includes JIT compilation and cold caches.
+- **Repeat** and look at the **minimum** (least interference) and **median** (typical).
+- Use the result of the work, or the compiler may optimise it away.
+
+For serious benchmarking, the BenchmarkDotNet library does all of this rigorously.
+--- task
+Write `static (double BestMs, double MedianMs, int Runs) Benchmark(Action action, int runs, int warmup = 1)` that calls `action` `warmup` times untimed, then `runs` times timed individually, and returns the best and median durations in milliseconds (median of an even count = average of the middle two). Throw `ArgumentOutOfRangeException` if `runs < 1`.
+--- starter
+using System.Diagnostics;
+
+static (double BestMs, double MedianMs, int Runs) Benchmark(Action action, int runs, int warmup = 1)
+{
+    var sw = Stopwatch.StartNew();
+    action();
+    return (sw.Elapsed.TotalMilliseconds, sw.Elapsed.TotalMilliseconds, 1);
+}
+--- solution
+using System.Diagnostics;
+
+static (double BestMs, double MedianMs, int Runs) Benchmark(Action action, int runs, int warmup = 1)
+{
+    if (runs < 1) throw new ArgumentOutOfRangeException(nameof(runs));
+    for (int i = 0; i < warmup; i++) action();
+
+    var times = new double[runs];
+    for (int i = 0; i < runs; i++)
+    {
+        var sw = Stopwatch.StartNew();
+        action();
+        times[i] = sw.Elapsed.TotalMilliseconds;
+    }
+    Array.Sort(times);
+    double median = runs % 2 == 1 ? times[runs / 2] : (times[runs / 2 - 1] + times[runs / 2]) / 2;
+    return (times[0], median, runs);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static void Spin(int ms)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (sw.Elapsed.TotalMilliseconds < ms) { }
+    }
+
+    [Test("calls the action warmup + runs times")]
+    public static void Calls()
+    {
+        int calls = 0;
+        var r = CF.Call<(double, double, int)>("Benchmark", (Action)(() => calls++), 5, 2);
+        CF.Equal(7, calls, "total calls (2 warm-up + 5 timed)");
+        CF.Equal(5, r.Item3, "Runs");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("Benchmark", (Action)(() => { }), 0, 1), "runs = 0");
+    }
+
+    [Test("best and median")]
+    public static void Stats()
+    {
+        var delays = new Queue<int>(new[] { 0, 30, 5, 60, 15, 45 });   // first is warm-up
+        var r = CF.Call<(double, double, int)>("Benchmark", (Action)(() => Spin(delays.Dequeue())), 5, 1);
+        CF.True(r.Item1 >= 4.5 && r.Item1 < 15, $"best should be about 5 ms, got {r.Item1:F1}");
+        CF.True(r.Item2 >= 28 && r.Item2 < 45, $"median should be about 30 ms, got {r.Item2:F1}");
+    }
+}
+--- hints
+- Run the warm-up loop without timing.
+- Store each timed run in an array, then sort it.
+- The best is `times[0]`; the median is the middle element (or the average of the two middle ones).
+--- why
+Warming up excludes one-time JIT and cache costs; the minimum shows the code's real cost and the median a typical run, both far more reliable than a single measurement.
+--- mistakes
+- Timing the whole loop once and dividing — one slow run distorts everything.
+- Forgetting the warm-up, so the first (slowest) run dominates.
+
+=== lesson cs-60-02
+title: Hidden costs
+type: code
+difficulty: 4
+minutes: 11
+skills: performance, strings, linq
+--- objective
+Remove common hidden costs: string concatenation in loops and repeated enumeration.
+--- explain
+Two classic performance traps:
+
+**String concatenation in a loop** — strings are immutable, so `s += piece` copies the whole string every time: O(n²) for n pieces. Use `StringBuilder` or `string.Join`.
+
+**Repeated enumeration** — a LINQ query or iterator re-runs its whole pipeline each time it's enumerated:
+
+```csharp
+IEnumerable<Reading> valid = readings.Where(IsValid);     // deferred
+var count = valid.Count();     // runs the filter
+var avg = valid.Average(...);  // runs it again
+var max = valid.Max(...);      // and again
+```
+
+Materialise once (`ToList()`) or compute everything in a single pass.
+--- task
+Write:
+
+- `static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)` — `"name,value\n"` header then `"<name>,<value>\n"` per row (invariant culture), using a `StringBuilder`
+- `static (int Count, double Min, double Max, double Mean) Stats(IEnumerable<double> values)` — computed in a **single pass** over `values` (the tests give you a sequence that may only be enumerated once); an empty sequence returns `(0, 0, 0, 0)`
+--- starter
+static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)
+{
+    string csv = "name,value\n";
+    foreach (var r in rows) csv += r.Name + "," + r.Value + "\n";
+    return csv;
+}
+
+static (int Count, double Min, double Max, double Mean) Stats(IEnumerable<double> values) =>
+    values.Any() ? (values.Count(), values.Min(), values.Max(), values.Average()) : (0, 0, 0, 0);
+--- solution
+using System.Globalization;
+using System.Text;
+
+static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)
+{
+    var sb = new StringBuilder("name,value\n");
+    foreach (var (name, value) in rows)
+        sb.Append(name).Append(',').Append(value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+    return sb.ToString();
+}
+
+static (int Count, double Min, double Max, double Mean) Stats(IEnumerable<double> values)
+{
+    int count = 0;
+    double min = double.MaxValue, max = double.MinValue, sum = 0;
+    foreach (var v in values)
+    {
+        count++;
+        sum += v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+    }
+    return count == 0 ? (0, 0, 0, 0) : (count, min, max, sum / count);
+}
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public class OnceOnly : IEnumerable<double>
+{
+    private readonly double[] _values;
+    private bool _used;
+    public OnceOnly(params double[] values) => _values = values;
+    public IEnumerator<double> GetEnumerator()
+    {
+        if (_used) throw new TestFailure("The sequence was enumerated more than once — compute all the statistics in a single foreach.");
+        _used = true;
+        foreach (var v in _values) yield return v;
+    }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+public static class LessonTests
+{
+    [Test("CSV output")]
+    public static void Csv()
+    {
+        var rows = new List<(string, double)> { ("temp", 21.5), ("rpm", 1500) };
+        CF.Equal("name,value\ntemp,21.5\nrpm,1500\n", CF.Call("BuildCsv", rows));
+        CF.SourceContains("StringBuilder", "Build the CSV with a StringBuilder.");
+    }
+
+    [Test("single-pass statistics")]
+    public static void Stats()
+    {
+        CF.Equal((4, -2.0, 9.0, 3.0), CF.Call<(int, double, double, double)>("Stats", new OnceOnly(4, -2, 9, 1)), "Stats of 4, -2, 9, 1");
+        CF.Equal((0, 0.0, 0.0, 0.0), CF.Call<(int, double, double, double)>("Stats", new OnceOnly()), "Stats of nothing");
+    }
+}
+--- hints
+- `sb.Append(name).Append(',').Append(...)` chains appends; `value.ToString(CultureInfo.InvariantCulture)` keeps the dot.
+- In `Stats`, keep `count`, `sum`, `min` and `max` variables and update all of them inside one `foreach`.
+- Return early (or at the end) for an empty sequence.
+--- why
+`StringBuilder` grows a buffer instead of copying the whole string each time, and one `foreach` computing all four statistics enumerates the data exactly once — important when the source is a slow query, a file or a network stream.
+--- mistakes
+- `values.Any()` followed by `Count()` etc. — each call enumerates again.
+- Formatting numbers with the current culture (`21,5` on some machines).
+
+=== lesson cs-60-03
+title: Memoization
+type: code
+difficulty: 4
+minutes: 10
+skills: performance, dictionaries, delegates
+--- objective
+Cache results of expensive pure functions with a generic memoizer.
+--- explain
+If a function is **pure** (same input → same output, no side effects), you can store results and skip recomputation:
+
+```csharp
+static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull
+{
+    var cache = new Dictionary<TIn, TOut>();
+    return x => cache.TryGetValue(x, out var y) ? y : cache[x] = f(x);
+}
+```
+
+Recursive functions need the memoized version to call itself, so the recursion also benefits — the classic example being path counting or Fibonacci.
+--- task
+Write the generic `static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull` and `static long CountRoutes(int rows, int cols)` that counts monotone (right/down) paths across a grid of `rows × cols` cells using a **memoized** recursive helper over `(r, c)` tuples. `CountRoutes(18, 18)` must be instant.
+--- starter
+static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull => f;
+
+static long CountRoutes(int rows, int cols)
+{
+    long Paths(int r, int c) => r == rows - 1 || c == cols - 1 ? 1 : Paths(r + 1, c) + Paths(r, c + 1);
+    return Paths(0, 0);
+}
+--- solution
+static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull
+{
+    var cache = new Dictionary<TIn, TOut>();
+    return x =>
+    {
+        if (!cache.TryGetValue(x, out var y))
+        {
+            y = f(x);
+            cache[x] = y;
+        }
+        return y;
+    };
+}
+
+static long CountRoutes(int rows, int cols)
+{
+    Func<(int R, int C), long>? paths = null;
+    paths = Memoize<(int R, int C), long>(p =>
+        p.R == rows - 1 || p.C == cols - 1 ? 1 : paths!((p.R + 1, p.C)) + paths!((p.R, p.C + 1)));
+    return paths((0, 0));
+}
+--- tests
+using CodeForge.Testing;
+using System.Diagnostics;
+
+public static class LessonTests
+{
+    [Test("Memoize caches results")]
+    public static void Memo()
+    {
+        int calls = 0;
+        var square = CF.Function("Memoize").MakeGenericMethod(typeof(int), typeof(int))
+            .Invoke(null, new object[] { (Func<int, int>)(x => { calls++; return x * x; }) }) as Func<int, int>;
+        CF.True(square != null, "Memoize should return a Func<TIn, TOut>.");
+        CF.Equal(49, square!(7), "square(7)");
+        CF.Equal(49, square(7), "square(7) again");
+        CF.Equal(9, square(3), "square(3)");
+        CF.Equal(2, calls, "calls to the original function");
+    }
+
+    [Test("fast route counting")]
+    public static void Routes()
+    {
+        CF.Equal(6L, CF.Call("CountRoutes", 3, 3), "3×3");
+        CF.Equal(1L, CF.Call("CountRoutes", 1, 30), "1×30");
+        var sw = Stopwatch.StartNew();
+        CF.Equal(2333606220L, CF.Call("CountRoutes", 18, 18), "18×18");
+        CF.True(sw.ElapsedMilliseconds < 2000, $"18×18 took {sw.ElapsedMilliseconds} ms — memoize the recursion.");
+    }
+}
+--- hints
+- The memoizer keeps a `Dictionary<TIn, TOut>` captured by the returned lambda.
+- For recursion, declare the delegate variable first (`Func<(int R, int C), long>? paths = null;`), then assign the memoized lambda that calls `paths`.
+- A tuple `(r, c)` works as a dictionary key.
+--- why
+Only rows × cols distinct sub-problems exist; with the cache each is computed once (324 for 18 × 18) instead of the billions of calls the naive recursion makes.
+--- mistakes
+- Memoizing a wrapper but letting the recursion call the un-memoized function.
+- Memoizing functions that depend on changing state (stale results).

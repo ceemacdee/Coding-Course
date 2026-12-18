@@ -258,6 +258,18 @@
   {
    "file": "59-reflection.cfl",
    "n": 59
+  },
+  {
+   "file": "60-performance.cfl",
+   "n": 60
+  },
+  {
+   "file": "61-databases.cfl",
+   "n": 61
+  },
+  {
+   "file": "62-api-development.cfl",
+   "n": 62
   }
  ],
  "plan": [
