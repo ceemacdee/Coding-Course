@@ -1,0 +1,283 @@
+chapter: cs-41
+title: Delegates
+level: advanced
+summary: Treat methods as values — delegate types, Func and Action, passing behaviour as parameters, multicast delegates and composing pipelines.
+
+=== lesson cs-41-01
+title: Func and Action
+type: code
+difficulty: 3
+minutes: 9
+skills: delegates, methods
+--- objective
+Pass methods as arguments using `Func<>` and `Action<>`.
+--- explain
+A **delegate** is a type-safe reference to a method. The built-in generic delegates cover most needs:
+
+- `Func<T, TResult>` — takes a `T`, returns a `TResult` (up to 16 parameters; the **last** type is the return type)
+- `Action<T>` — takes a `T`, returns nothing
+- `Predicate<T>` — `Func<T, bool>` by another name
+
+```csharp
+static double Apply(double x, Func<double, double> f) => f(x);
+
+double Square(double v) => v * v;
+Apply(3, Square);              // 9 — pass a method group
+Apply(3, v => v + 1);          // 4 — or a lambda
+Action<string> log = Console.WriteLine;
+log("hello");
+```
+--- task
+Write:
+
+- `static double[] Transform(double[] values, Func<double, double> f)` returning a new array with `f` applied to each value (use a loop — no LINQ)
+- `static int CountWhere(int[] values, Func<int, bool> test)`
+- `static void ForEach(string[] items, Action<int, string> action)` calling `action(index, item)` for each item
+- `static double CelsiusToFahrenheit(double c)` — a normal method you can pass as a `Func<double, double>`
+--- starter
+static double[] Transform(double[] values, Func<double, double> f) => values;
+
+static int CountWhere(int[] values, Func<int, bool> test) => 0;
+
+static void ForEach(string[] items, Action<int, string> action) { }
+
+static double CelsiusToFahrenheit(double c) => c;
+--- solution
+static double[] Transform(double[] values, Func<double, double> f)
+{
+    var result = new double[values.Length];
+    for (int i = 0; i < values.Length; i++) result[i] = f(values[i]);
+    return result;
+}
+
+static int CountWhere(int[] values, Func<int, bool> test)
+{
+    int count = 0;
+    foreach (var v in values) if (test(v)) count++;
+    return count;
+}
+
+static void ForEach(string[] items, Action<int, string> action)
+{
+    for (int i = 0; i < items.Length; i++) action(i, items[i]);
+}
+
+static double CelsiusToFahrenheit(double c) => c * 9 / 5 + 32;
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("Transform with lambdas and methods")]
+    public static void TransformTest()
+    {
+        CF.Sequence(new[] { 2.0, 4.0, 6.0 }, CF.Call<double[]>("Transform", new[] { 1.0, 2.0, 3.0 }, (Func<double, double>)(x => x * 2)));
+        var f = (Func<double, double>)CF.Function("CelsiusToFahrenheit").CreateDelegate(typeof(Func<double, double>));
+        CF.Sequence(new[] { 32.0, 212.0, -40.0 }, CF.Call<double[]>("Transform", new[] { 0.0, 100.0, -40.0 }, f), "Transform with CelsiusToFahrenheit");
+    }
+
+    [Test("CountWhere and ForEach")]
+    public static void Others()
+    {
+        CF.Equal(3, CF.Call("CountWhere", new[] { 5, 12, 7, 20, 30 }, (Func<int, bool>)(n => n > 6 && n < 25)));
+        var seen = new List<string>();
+        CF.Call("ForEach", new[] { "a", "b" }, (Action<int, string>)((i, s) => seen.Add($"{i}:{s}")));
+        CF.Sequence(new[] { "0:a", "1:b" }, seen, "calls made by ForEach");
+    }
+
+    [Test("Transform doesn't modify the input", Hidden = true)]
+    public static void Pure()
+    {
+        var input = new[] { 1.0, 2.0 };
+        CF.Call("Transform", input, (Func<double, double>)(x => x + 1));
+        CF.Sequence(new[] { 1.0, 2.0 }, input, "input array after Transform");
+    }
+}
+--- hints
+- Inside `Transform`, call the delegate like a method: `f(values[i])`.
+- `CountWhere` increments a counter when `test(v)` is true.
+- `CelsiusToFahrenheit` is `c * 9 / 5 + 32`.
+--- why
+The algorithms (map, count, iterate) are written once; the behaviour that varies is passed in as a delegate — a method, a lambda or any matching function.
+--- mistakes
+- Modifying the input array in `Transform`.
+- Confusing parameter order in `Func<,>`: the last type parameter is the return type.
+
+=== lesson cs-41-02
+title: Custom delegate types and multicast
+type: code
+difficulty: 3
+minutes: 9
+skills: delegates
+--- objective
+Declare named delegate types and combine several methods into one multicast delegate.
+--- explain
+You can declare your own delegate type, which documents intent:
+
+```csharp
+delegate bool Validator(string input);
+Validator notEmpty = s => s.Length > 0;
+```
+
+Delegates are **multicast**: `+=` adds methods to the invocation list, `-=` removes them. Invoking calls each in order (for non-void delegates only the last return value is kept — so multicast is mainly used with `Action`/void delegates).
+
+```csharp
+Action<string> log = s => Console.WriteLine("screen: " + s);
+log += s => File.AppendAllText("log.txt", s);
+log("started");                         // both run
+```
+
+`delegate.GetInvocationList()` returns the individual delegates.
+--- task
+A delegate type `delegate string? Rule(string password);` is provided (a rule returns an error message or `null`). Write `static List<string> Check(string password, params Rule[] rules)` returning all non-null messages, and three rules as methods: `MinLength8` (`"at least 8 characters"`), `HasDigit` (`"needs a digit"`), `HasUpper` (`"needs an uppercase letter"`).
+
+Also write `static List<string> RunAll(Rule combined, string password)` that runs **every** method in a multicast `Rule` (using `GetInvocationList()`) and collects the non-null messages.
+--- starter
+static List<string> Check(string password, params Rule[] rules) => new();
+
+static string? MinLength8(string p) => null;
+static string? HasDigit(string p) => null;
+static string? HasUpper(string p) => null;
+
+static List<string> RunAll(Rule combined, string password) => new();
+
+delegate string? Rule(string password);
+--- solution
+static List<string> Check(string password, params Rule[] rules)
+{
+    var errors = new List<string>();
+    foreach (var rule in rules)
+        if (rule(password) is string message) errors.Add(message);
+    return errors;
+}
+
+static string? MinLength8(string p) => p.Length >= 8 ? null : "at least 8 characters";
+static string? HasDigit(string p) => p.Any(char.IsDigit) ? null : "needs a digit";
+static string? HasUpper(string p) => p.Any(char.IsUpper) ? null : "needs an uppercase letter";
+
+static List<string> RunAll(Rule combined, string password) =>
+    Check(password, combined.GetInvocationList().Cast<Rule>().ToArray());
+
+delegate string? Rule(string password);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Delegate R(string name) => CF.Function(name).CreateDelegate(CF.Type("Rule"));
+
+    static Array Rules(params string[] names)
+    {
+        var arr = Array.CreateInstance(CF.Type("Rule"), names.Length);
+        for (int i = 0; i < names.Length; i++) arr.SetValue(R(names[i]), i);
+        return arr;
+    }
+
+    [Test("rules report problems")]
+    public static void Rules()
+    {
+        var all = Rules("MinLength8", "HasDigit", "HasUpper");
+        CF.Sequence(new[] { "at least 8 characters", "needs a digit", "needs an uppercase letter" }, CF.Call<List<string>>("Check", "abc", all));
+        CF.Sequence(new[] { "needs a digit" }, CF.Call<List<string>>("Check", "Abcdefgh", all), "Abcdefgh");
+        CF.Equal(0, CF.Call<List<string>>("Check", "Abcdefg1", all).Count, "a strong password");
+    }
+
+    [Test("multicast delegate")]
+    public static void Multicast()
+    {
+        var combined = Delegate.Combine(R("MinLength8"), R("HasUpper"));
+        CF.Sequence(new[] { "at least 8 characters", "needs an uppercase letter" }, CF.Call<List<string>>("RunAll", combined, "short1"));
+    }
+}
+--- hints
+- `if (rule(password) is string message)` checks for a non-null result and names it.
+- `p.Any(char.IsDigit)` passes the method `char.IsDigit` as a predicate.
+- `combined.GetInvocationList()` returns `Delegate[]`; `.Cast<Rule>()` converts them back.
+--- why
+Each rule is an independent method with the same delegate signature, so rules can be listed, combined and reused. Invoking a multicast delegate directly keeps only the last result — iterating `GetInvocationList()` collects them all.
+--- mistakes
+- Calling `combined(password)` and expecting every result.
+- Returning empty strings instead of `null` for "no error".
+
+=== lesson cs-41-03
+title: Composing functions
+type: code
+difficulty: 4
+minutes: 10
+skills: delegates, lambdas
+--- objective
+Build processing pipelines by composing and returning delegates.
+--- explain
+Methods can **return** delegates, building new behaviour from old:
+
+```csharp
+static Func<double, double> Scale(double k) => x => x * k;    // a function factory
+static Func<T, TOut> Then<T, TMid, TOut>(Func<T, TMid> f, Func<TMid, TOut> g) => x => g(f(x));
+
+var toMillivolts = Scale(1000);
+toMillivolts(3.3);            // 3300
+```
+
+The returned lambda **captures** `k` (a closure), so each call to `Scale` produces an independent function. Signal-processing chains, middleware and validation pipelines are all built this way.
+--- task
+Write:
+
+- `static Func<double, double> Offset(double amount)` and `static Func<double, double> Scale(double factor)`
+- `static Func<double, double> Clamp(double min, double max)`
+- `static Func<double, double> Pipeline(params Func<double, double>[] stages)` returning a function that applies the stages **in order** (no stages → identity)
+
+Example: `Pipeline(Offset(-512), Scale(5.0 / 512), Clamp(-5, 5))` converts a 10-bit ADC reading to a voltage.
+--- starter
+static Func<double, double> Offset(double amount) => x => x;
+static Func<double, double> Scale(double factor) => x => x;
+static Func<double, double> Clamp(double min, double max) => x => x;
+static Func<double, double> Pipeline(params Func<double, double>[] stages) => stages[0];
+--- solution
+static Func<double, double> Offset(double amount) => x => x + amount;
+static Func<double, double> Scale(double factor) => x => x * factor;
+static Func<double, double> Clamp(double min, double max) => x => Math.Clamp(x, min, max);
+
+static Func<double, double> Pipeline(params Func<double, double>[] stages) =>
+    x =>
+    {
+        foreach (var stage in stages) x = stage(x);
+        return x;
+    };
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Func<double, double> F(string name, params object[] args) => CF.Call<Func<double, double>>(name, args);
+
+    [Test("building blocks")]
+    public static void Blocks()
+    {
+        CF.Near(7.0, F("Offset", 2.0)(5.0), 1e-9, "Offset(2)(5)");
+        CF.Near(15.0, F("Scale", 3.0)(5.0), 1e-9, "Scale(3)(5)");
+        CF.Near(10.0, F("Clamp", 0.0, 10.0)(42.0), 1e-9, "Clamp(0, 10)(42)");
+        CF.Near(0.0, F("Clamp", 0.0, 10.0)(-3.0), 1e-9, "Clamp(0, 10)(-3)");
+    }
+
+    [Test("pipeline applies stages in order")]
+    public static void Pipe()
+    {
+        var stages = new[] { F("Offset", -512.0), F("Scale", 5.0 / 512), F("Clamp", -5.0, 5.0) };
+        var adc = CF.Call<Func<double, double>>("Pipeline", (object)stages);
+        CF.Near(0.0, adc(512), 1e-9, "ADC 512");
+        CF.Near(5.0, adc(1023), 0.02, "ADC 1023");
+        CF.Near(-5.0, adc(0), 1e-9, "ADC 0");
+        var order = CF.Call<Func<double, double>>("Pipeline", (object)new[] { F("Offset", 1.0), F("Scale", 10.0) });
+        CF.Near(30.0, order(2), 1e-9, "Offset(1) then Scale(10) on 2");
+        CF.Near(4.0, CF.Call<Func<double, double>>("Pipeline", (object)new Func<double, double>[0])(4), 1e-9, "empty pipeline");
+    }
+}
+--- hints
+- Each factory returns a lambda that uses its parameter: `x => x + amount`.
+- `Math.Clamp(x, min, max)` does the clamping.
+- `Pipeline` returns a lambda that loops over `stages`, feeding each output into the next.
+--- why
+Every factory captures its settings in a closure, and `Pipeline` composes any number of stages into a single function — new processing steps need no changes to the pipeline code.
+--- mistakes
+- Applying stages in reverse order.
+- Running the stages immediately inside `Pipeline` instead of returning a function.

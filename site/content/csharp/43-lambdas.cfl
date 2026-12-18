@@ -1,0 +1,135 @@
+chapter: cs-43
+title: Lambda expressions
+level: advanced
+summary: Lambda syntax in depth — expression and statement lambdas, closures and captured variables, static lambdas, natural types, and expression-bodied members.
+
+=== lesson cs-43-01
+title: Closures
+type: code
+difficulty: 3
+minutes: 10
+skills: lambdas, closures
+--- objective
+Use lambdas that capture variables, and understand that captures are by reference.
+--- explain
+A lambda can use variables from the surrounding scope — it **captures** them, forming a **closure**:
+
+```csharp
+int count = 0;
+Action tick = () => count++;
+tick(); tick();
+Console.WriteLine(count);     // 2 — the lambda captured the variable itself, not a copy
+```
+
+Because captures are by reference, a lambda sees later changes and can update state. That makes closures perfect for counters, caches and generators:
+
+```csharp
+static Func<int> MakeCounter()
+{
+    int n = 0;                 // each call to MakeCounter creates a new n
+    return () => ++n;
+}
+```
+--- task
+Write:
+
+- `static Func<string> MakeIdGenerator(string prefix)` returning a function that produces `"<prefix>-001"`, `"<prefix>-002"`, … (3 digits, zero-padded); each generator has its own independent counter
+- `static (Action<double> add, Func<double> average) MakeAverager()` returning two lambdas that share captured state: `add` records a value, `average` returns the mean so far (0 if none)
+--- starter
+static Func<string> MakeIdGenerator(string prefix) => () => prefix + "-001";
+
+static (Action<double> add, Func<double> average) MakeAverager() => (x => { }, () => 0);
+--- solution
+static Func<string> MakeIdGenerator(string prefix)
+{
+    int next = 0;
+    return () => $"{prefix}-{++next:D3}";
+}
+
+static (Action<double> add, Func<double> average) MakeAverager()
+{
+    double sum = 0;
+    int count = 0;
+    return (x => { sum += x; count++; }, () => count == 0 ? 0 : sum / count);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("independent id generators")]
+    public static void Ids()
+    {
+        var a = CF.Call<Func<string>>("MakeIdGenerator", "RBT");
+        var b = CF.Call<Func<string>>("MakeIdGenerator", "DRN");
+        CF.Equal("RBT-001", a(), "first robot id");
+        CF.Equal("RBT-002", a(), "second robot id");
+        CF.Equal("DRN-001", b(), "first drone id (independent counter)");
+        CF.Equal("RBT-003", a(), "third robot id");
+    }
+
+    [Test("shared state between two lambdas")]
+    public static void Averager()
+    {
+        var (add, average) = CF.Call<(Action<double>, Func<double>)>("MakeAverager");
+        CF.Near(0, average(), 1e-9, "average with no values");
+        add(10); add(20); add(60);
+        CF.Near(30, average(), 1e-9, "average of 10, 20, 60");
+    }
+}
+--- hints
+- Declare a local `int next = 0;` before returning the lambda; the lambda increments it.
+- `{++next:D3}` formats the number with three digits.
+- Both averager lambdas capture the same `sum` and `count` locals.
+--- why
+Each call to the factory creates fresh local variables, and the returned lambdas keep them alive — private state without a class.
+--- mistakes
+- Using a static field, which makes every generator share one counter.
+- Dividing by zero when no values were added.
+
+=== lesson cs-43-02
+title: Lambdas, natural types and expression bodies
+type: quiz
+minutes: 6
+skills: lambdas
+--- explain
+Lambda forms:
+
+```csharp
+Func<int, int> square = x => x * x;                       // expression lambda
+Func<int, int, int> add = (a, b) => a + b;                // several parameters
+Func<string, int> parse = (string s) => int.Parse(s);     // explicit types
+Action<string> shout = s => { var u = s.ToUpper(); Console.WriteLine(u); };   // statement lambda
+var greet = (string name) => $"Hi {name}";                // natural type: Func<string, string>
+Func<int, int> twice = static x => x * 2;                 // static: can't capture anything
+```
+
+**Expression-bodied members** use the same arrow for one-line methods and properties:
+
+```csharp
+public double Area => Width * Height;
+public override string ToString() => $"{Width}x{Height}";
+```
+
+The classic closure trap: a lambda created in a loop captures the *variable*, not its current value. `foreach` creates a fresh variable each iteration (safe); a `for` loop's `i` is a single variable (trap).
+--- predict
+What does this print?
+```csharp
+var actions = new List<Func<int>>();
+for (int i = 0; i < 3; i++) actions.Add(() => i);
+foreach (var n in new[] { 0, 1, 2 }) actions.Add(() => n * 10);
+Console.WriteLine(string.Join(" ", actions.Select(a => a())));
+```
+> All three `for` lambdas share one `i`, which is 3 after the loop; each `foreach` iteration has its own `n`.
+--- question
+What does the `static` modifier on a lambda guarantee?
+[x] The lambda cannot capture local variables or `this`
+[ ] The lambda runs faster on multiple threads
+[ ] The lambda is stored in a static field automatically
+> It prevents accidental captures and their allocations.
+--- question
+What is the natural type of `var f = (int x) => x > 0;`?
+[ ] Action<int>
+[x] Func<int, bool>
+[ ] Predicate<int>
+> The compiler infers a Func with a bool return type.

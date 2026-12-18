@@ -178,6 +178,26 @@
   {
    "file": "39-linq.cfl",
    "n": 39
+  },
+  {
+   "file": "40-advanced-linq.cfl",
+   "n": 40
+  },
+  {
+   "file": "41-delegates.cfl",
+   "n": 41
+  },
+  {
+   "file": "42-events.cfl",
+   "n": 42
+  },
+  {
+   "file": "43-lambdas.cfl",
+   "n": 43
+  },
+  {
+   "file": "44-extension-methods.cfl",
+   "n": 44
   }
  ],
  "plan": [

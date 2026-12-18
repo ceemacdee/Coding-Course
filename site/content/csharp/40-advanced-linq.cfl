@@ -1,0 +1,320 @@
+chapter: cs-40
+title: Advanced LINQ
+level: advanced
+summary: Group, join and flatten data with GroupBy, ToLookup, Join, SelectMany, Chunk, Zip and Aggregate — and write queries in query syntax.
+
+=== lesson cs-40-01
+title: Grouping
+type: code
+difficulty: 3
+minutes: 10
+skills: linq, dictionaries
+--- objective
+Summarise data per category with `GroupBy` and `ToDictionary`.
+--- explain
+`GroupBy` splits a sequence into groups that share a key. Each group is an `IGrouping<TKey, T>` — a sequence with a `.Key`:
+
+```csharp
+var byZone = readings
+    .GroupBy(r => r.Zone)
+    .Select(g => new { Zone = g.Key, Count = g.Count(), Avg = g.Average(r => r.Temp) })
+    .OrderBy(x => x.Zone);
+
+var lookup = readings.ToDictionary(r => r.Id);               // one item per key (throws on duplicates)
+var avgs = readings.GroupBy(r => r.Zone)
+                   .ToDictionary(g => g.Key, g => g.Average(r => r.Temp));
+```
+
+`ToLookup` is like a dictionary of lists that returns an empty sequence for missing keys.
+--- task
+`Reading` records are provided. Write:
+
+- `static Dictionary<string, double> AverageByZone(List<Reading> readings)` — average temperature per zone, rounded to 1 decimal (`Math.Round(x, 1)`)
+- `static List<string> ZoneReport(List<Reading> readings)` — one line per zone, sorted by zone (ordinal): `"<zone>: n=<count> min=<min> max=<max>"`
+--- starter
+static Dictionary<string, double> AverageByZone(List<Reading> readings)
+{
+    return new Dictionary<string, double>();
+}
+
+static List<string> ZoneReport(List<Reading> readings)
+{
+    return new List<string>();
+}
+
+record Reading(string Zone, double Temp);
+--- solution
+static Dictionary<string, double> AverageByZone(List<Reading> readings) =>
+    readings.GroupBy(r => r.Zone)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Average(r => r.Temp), 1));
+
+static List<string> ZoneReport(List<Reading> readings) =>
+    readings.GroupBy(r => r.Zone)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => $"{g.Key}: n={g.Count()} min={g.Min(r => r.Temp)} max={g.Max(r => r.Temp)}")
+            .ToList();
+
+record Reading(string Zone, double Temp);
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static IList Data()
+    {
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Reading")))!;
+        foreach (var (z, t) in new[] { ("lab", 21.0), ("roof", 5.5), ("lab", 22.5), ("lab", 20.0), ("roof", 8.0), ("cellar", 12.0) })
+            list.Add(CF.New("Reading", z, t));
+        return list;
+    }
+
+    [Test("averages per zone")]
+    public static void Averages()
+    {
+        var d = CF.Call<Dictionary<string, double>>("AverageByZone", Data());
+        CF.Equal(3, d.Count, "number of zones");
+        CF.Near(21.2, d["lab"], 1e-9, "lab average");
+        CF.Near(6.8, d["roof"], 1e-9, "roof average");
+        CF.Near(12.0, d["cellar"], 1e-9, "cellar average");
+    }
+
+    [Test("zone report")]
+    public static void Report() => CF.Sequence(
+        new[] { "cellar: n=1 min=12 max=12", "lab: n=3 min=20 max=22.5", "roof: n=2 min=5.5 max=8" },
+        CF.Call<List<string>>("ZoneReport", Data()));
+}
+--- hints
+- `readings.GroupBy(r => r.Zone)` gives one group per zone; `g.Key` is the zone.
+- `ToDictionary(g => g.Key, g => ...)` builds the dictionary directly from the groups.
+- Inside each group use `g.Count()`, `g.Min(r => r.Temp)` and `g.Max(r => r.Temp)`.
+--- why
+Grouping turns "for each zone, collect its readings, then summarise" into one declarative pipeline; each group is itself a sequence, so all the usual aggregates work on it.
+--- mistakes
+- Sorting the readings instead of the groups.
+- Using `ToDictionary(r => r.Zone)` directly on readings — it throws on duplicate keys.
+
+=== lesson cs-40-02
+title: Join and SelectMany
+type: code
+difficulty: 4
+minutes: 11
+skills: linq
+--- objective
+Combine related collections with `Join`, and flatten nested ones with `SelectMany`.
+--- explain
+Data often lives in related collections, like database tables:
+
+```csharp
+var rows = orders.Join(customers,
+    o => o.CustomerId,          // key from the outer sequence
+    c => c.Id,                  // key from the inner sequence
+    (o, c) => new { c.Name, o.Id });   // combine a matching pair
+```
+
+`SelectMany` flattens a "sequence of sequences" into one sequence:
+
+```csharp
+var allParts = robots.SelectMany(r => r.Parts);      // every part of every robot
+```
+
+`Distinct()` removes duplicates.
+--- task
+Records `Customer(int Id, string Name)`, `Order(int Id, int CustomerId, List<string> Products)` are provided. Write `static List<string> CustomerProducts(List<Customer> customers, List<Order> orders)` returning one line per customer **who has orders**, sorted by name: `"<name>: <products>"` where products are all distinct products across their orders, sorted (ordinal) and joined with `", "`.
+--- starter
+static List<string> CustomerProducts(List<Customer> customers, List<Order> orders)
+{
+    var result = new List<string>();
+    foreach (var c in customers)
+        result.Add(c.Name);
+    return result;
+}
+
+record Customer(int Id, string Name);
+record Order(int Id, int CustomerId, List<string> Products);
+--- solution
+static List<string> CustomerProducts(List<Customer> customers, List<Order> orders) =>
+    customers
+        .Join(orders, c => c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Products })
+        .GroupBy(x => x.Name)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => $"{g.Key}: " + string.Join(", ",
+            g.SelectMany(x => x.Products).Distinct().OrderBy(p => p, StringComparer.Ordinal)))
+        .ToList();
+
+record Customer(int Id, string Name);
+record Order(int Id, int CustomerId, List<string> Products);
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static IList ListOf(string type) => (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type(type)))!;
+
+    [Test("products per customer")]
+    public static void Products()
+    {
+        var customers = ListOf("Customer");
+        customers.Add(CF.New("Customer", 1, "Grace"));
+        customers.Add(CF.New("Customer", 2, "Ada"));
+        customers.Add(CF.New("Customer", 3, "Linus"));
+        var orders = ListOf("Order");
+        orders.Add(CF.New("Order", 10, 1, new List<string> { "servo", "LED" }));
+        orders.Add(CF.New("Order", 11, 2, new List<string> { "motor" }));
+        orders.Add(CF.New("Order", 12, 1, new List<string> { "LED", "battery" }));
+        CF.Sequence(new[] { "Ada: motor", "Grace: LED, battery, servo" }, CF.Call<List<string>>("CustomerProducts", customers, orders));
+    }
+
+    [Test("no orders", Hidden = true)]
+    public static void Empty()
+    {
+        var customers = ListOf("Customer");
+        customers.Add(CF.New("Customer", 1, "Grace"));
+        CF.Equal(0, CF.Call<List<string>>("CustomerProducts", customers, ListOf("Order")).Count, "lines for customers without orders");
+    }
+}
+--- hints
+- `customers.Join(orders, c => c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Products })` pairs each order with its customer.
+- Group the joined rows by name, then `SelectMany(x => x.Products)` to flatten each customer's product lists.
+- `Distinct()` then `OrderBy(p => p, StringComparer.Ordinal)` before `string.Join`.
+--- why
+`Join` matches rows by key like a database, `GroupBy` collects each customer's orders, and `SelectMany` flattens their product lists so `Distinct` can remove repeats.
+--- mistakes
+- Using `Select` instead of `SelectMany`, which produces a list of lists.
+- Including customers with no orders (an inner join naturally excludes them).
+
+=== lesson cs-40-03
+title: Chunk, Zip, Aggregate and query syntax
+type: code
+difficulty: 4
+minutes: 11
+skills: linq
+--- objective
+Use `Chunk`, `Zip`, `Aggregate` and query-syntax LINQ.
+--- explain
+More LINQ tools:
+
+```csharp
+int[][] batches = items.Chunk(3).ToArray();            // split into arrays of up to 3
+var pairs = names.Zip(scores, (n, s) => $"{n}={s}");   // combine two sequences element-wise
+int product = nums.Aggregate(1, (acc, n) => acc * n);  // fold into one value
+```
+
+**Query syntax** reads like SQL and compiles to the same method calls:
+
+```csharp
+var q = from r in readings
+        where r.Temp > 20
+        let f = r.Temp * 9 / 5 + 32
+        orderby f descending
+        select $"{r.Zone}: {f}°F";
+```
+--- task
+Write:
+
+- `static List<int> BatchTotals(int[] items, int size)` — sum of each batch of `size` items (last batch may be smaller)
+- `static List<double> Differences(double[] values)` — the change between each consecutive pair (`values[i+1] - values[i]`), using `Zip`
+- `static string Path(string[] segments)` — join segments into `"/a/b/c"` using `Aggregate` (empty array → `"/"`)
+- `static List<string> Alerts(int[] levels)` — using **query syntax**, `"L<index>=<level>"` for levels ≥ 80, highest first (ties by index). Hint: `levels.Select((v, i) => (v, i))` gives index pairs.
+--- starter
+static List<int> BatchTotals(int[] items, int size) => new();
+
+static List<double> Differences(double[] values) => new();
+
+static string Path(string[] segments) => "";
+
+static List<string> Alerts(int[] levels) => new();
+--- solution
+static List<int> BatchTotals(int[] items, int size) =>
+    items.Chunk(size).Select(batch => batch.Sum()).ToList();
+
+static List<double> Differences(double[] values) =>
+    values.Zip(values.Skip(1), (a, b) => b - a).ToList();
+
+static string Path(string[] segments) =>
+    segments.Length == 0 ? "/" : segments.Aggregate("", (acc, s) => acc + "/" + s);
+
+static List<string> Alerts(int[] levels) =>
+    (from p in levels.Select((v, i) => (v, i))
+     where p.v >= 80
+     orderby p.v descending, p.i
+     select $"L{p.i}={p.v}").ToList();
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("batches")]
+    public static void Batches() => CF.Sequence(new[] { 6, 15, 7 }, CF.Call<List<int>>("BatchTotals", new[] { 1, 2, 3, 4, 5, 6, 7 }, 3));
+
+    [Test("differences")]
+    public static void Diffs()
+    {
+        CF.Sequence(new[] { 2.5, -1.0, 0.5 }, CF.Call<List<double>>("Differences", new[] { 10.0, 12.5, 11.5, 12.0 }));
+        CF.Equal(0, CF.Call<List<double>>("Differences", new[] { 3.0 }).Count, "differences of one value");
+    }
+
+    [Test("path")]
+    public static void PathTest()
+    {
+        CF.Equal("/home/robot/logs", CF.Call("Path", (object)new[] { "home", "robot", "logs" }));
+        CF.Equal("/", CF.Call("Path", (object)new string[0]), "empty path");
+    }
+
+    [Test("alerts with query syntax")]
+    public static void AlertsTest()
+    {
+        CF.Sequence(new[] { "L3=95", "L0=80", "L4=80" }, CF.Call<List<string>>("Alerts", new[] { 80, 10, 79, 95, 80 }));
+        CF.SourceMatches(@"from\s+\w+\s+in", "Write Alerts using query syntax (from ... in ... select ...).");
+        CF.SourceContains("Aggregate(", "Use Aggregate in Path.");
+        CF.SourceContains("Zip(", "Use Zip in Differences.");
+    }
+}
+--- hints
+- `items.Chunk(size).Select(b => b.Sum())`.
+- `values.Zip(values.Skip(1), (a, b) => b - a)` pairs each value with the next.
+- `segments.Aggregate("", (acc, s) => acc + "/" + s)`.
+- Query syntax: `from p in ... where ... orderby p.v descending, p.i select ...`.
+--- why
+Each operator captures a common loop shape — batching, pairing, folding — in one call, and query syntax is just another way to write `Where`/`OrderBy`/`Select`.
+--- mistakes
+- Zipping `values` with itself instead of `values.Skip(1)`.
+- Using `Aggregate` without a seed on an empty array (throws).
+
+=== lesson cs-40-04
+title: Deferred execution
+type: quiz
+minutes: 6
+skills: linq
+--- explain
+Most LINQ operators are **deferred**: they build a recipe, and run only when you enumerate (`foreach`, `ToList`, `Count`, …). Consequences:
+
+- Enumerating twice runs the query twice.
+- Changes to the source **before** enumeration are visible.
+- `ToList()`/`ToArray()` take a snapshot.
+--- predict
+What does this print?
+```csharp
+var nums = new List<int> { 1, 2, 3 };
+var big = nums.Where(n => n > 1);
+nums.Add(4);
+Console.WriteLine(string.Join(",", big));
+```
+> The query runs when string.Join enumerates it — after 4 was added.
+--- predict
+What does this print?
+```csharp
+int calls = 0;
+var q = new[] { 1, 2, 3 }.Select(n => { calls++; return n * 2; });
+var a = q.Count();
+var b = q.Sum();
+Console.WriteLine($"{a} {b} {calls}");
+```
+> The query is enumerated twice, so the lambda runs six times.
+--- question
+How do you make a query run only once and keep its results?
+[x] Call ToList() or ToArray() and use that
+[ ] Call Where() again
+[ ] Use var instead of IEnumerable
+> Materialising stores the results.
