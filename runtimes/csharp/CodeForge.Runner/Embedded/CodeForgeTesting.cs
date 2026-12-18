@@ -397,21 +397,53 @@ namespace CodeForge.Testing
 
         private static string Describe(object?[] args) => string.Join(", ", args.Select(Show));
 
+        /// <summary>Removes comments and string contents, but keeps the code inside interpolation holes.</summary>
         private static string StripCommentsAndStrings(string src)
         {
             var sb = new StringBuilder();
             int i = 0;
             while (i < src.Length)
             {
-                if (i + 1 < src.Length && src[i] == '/' && src[i + 1] == '/') { while (i < src.Length && src[i] != '\n') i++; continue; }
-                if (i + 1 < src.Length && src[i] == '/' && src[i + 1] == '*') { i += 2; while (i + 1 < src.Length && !(src[i] == '*' && src[i + 1] == '/')) i++; i += 2; continue; }
-                if (src[i] == '"')
+                char c = src[i];
+                if (c == '/' && i + 1 < src.Length && src[i + 1] == '/') { while (i < src.Length && src[i] != '\n') i++; continue; }
+                if (c == '/' && i + 1 < src.Length && src[i + 1] == '*') { i += 2; while (i + 1 < src.Length && !(src[i] == '*' && src[i + 1] == '/')) i++; i += 2; continue; }
+                if (c == '\'')
                 {
-                    sb.Append("\"\""); i++;
-                    while (i < src.Length && src[i] != '"') { if (src[i] == '\\') i++; i++; }
-                    i++; continue;
+                    int start = i; i++;
+                    while (i < src.Length && src[i] != '\'') { if (src[i] == '\\') i++; i++; }
+                    i++;
+                    sb.Append(src, start, Math.Min(i, src.Length) - start);
+                    continue;
                 }
-                sb.Append(src[i]); i++;
+                if (c == '$' || c == '@' || c == '"')
+                {
+                    int j = i; bool interp = false, verbatim = false;
+                    while (j < src.Length && (src[j] == '$' || src[j] == '@')) { if (src[j] == '$') interp = true; else verbatim = true; j++; }
+                    if (j >= src.Length || src[j] != '"') { sb.Append(c); i++; continue; }
+                    int quotes = 0; while (j + quotes < src.Length && src[j + quotes] == '"') quotes++;
+                    bool raw = quotes >= 3;
+                    i = raw ? j + quotes : j + 1;
+                    sb.Append("\"\"");
+                    int depth = 0;
+                    while (i < src.Length)
+                    {
+                        char d = src[i];
+                        if (depth > 0)
+                        {
+                            if (d == '{') depth++;
+                            else if (d == '}') { depth--; if (depth == 0) { sb.Append(' '); i++; continue; } }
+                            sb.Append(d); i++; continue;
+                        }
+                        if (interp && d == '{') { if (i + 1 < src.Length && src[i + 1] == '{' && !raw) { i += 2; continue; } depth = 1; sb.Append(' '); i++; continue; }
+                        if (raw) { if (d == '"' && src.Substring(i).StartsWith(new string('"', quotes))) { i += quotes; break; } i++; continue; }
+                        if (verbatim) { if (d == '"') { if (i + 1 < src.Length && src[i + 1] == '"') { i += 2; continue; } i++; break; } i++; continue; }
+                        if (d == '\\') { i += 2; continue; }
+                        if (d == '"' || d == '\n') { i++; break; }
+                        i++;
+                    }
+                    continue;
+                }
+                sb.Append(c); i++;
             }
             return sb.ToString();
         }

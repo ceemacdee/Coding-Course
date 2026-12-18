@@ -1,0 +1,291 @@
+chapter: cs-04
+title: Variables
+level: beginner
+summary: Declare typed variables, assign and reassign them, let the compiler infer types with var, follow naming conventions and lock values with const.
+
+=== lesson cs-04-01
+title: Declaring variables
+type: code
+difficulty: 1
+minutes: 5
+skills: variables
+--- objective
+Declare variables with a type and an initial value, and use them.
+--- explain
+A **variable** is a named storage location. In C#, every variable has a **type** that is fixed when it is declared:
+
+```csharp
+string stationName = "Orbital-7";
+int crew = 6;
+Console.WriteLine($"{stationName} has {crew} crew");
+```
+
+The pattern is `type name = value;`. C# is **statically typed**: the compiler checks that you only ever store values of the right type. `int crew = "six";` is a compile error (`CS0029`), caught before the program runs.
+
+Common types: `int` (whole numbers), `double` (decimals), `string` (text), `bool` (`true`/`false`).
+--- task
+Declare `string station` with the value `Orbital-7` and `int crew` with the value `6`, then print:
+
+```
+Station: Orbital-7
+Crew: 6
+```
+
+Use the variables in your output (not the literal values).
+--- starter
+// Declare the variables here
+
+Console.WriteLine("Station: Orbital-7");
+Console.WriteLine("Crew: 6");
+--- solution
+string station = "Orbital-7";
+int crew = 6;
+
+Console.WriteLine($"Station: {station}");
+Console.WriteLine($"Crew: {crew}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the station report")]
+    public static void Output() => CF.Output("Station: Orbital-7\nCrew: 6", CF.Run());
+
+    [Test("declares typed variables")]
+    public static void Declares()
+    {
+        CF.SourceMatches(@"string\s+station\s*=", "Declare `string station = ...;`.");
+        CF.SourceMatches(@"int\s+crew\s*=\s*6\s*;", "Declare `int crew = 6;`.");
+    }
+
+    [Test("uses the variables in output")]
+    public static void UsesVars() => CF.SourceMatches(@"Console\.Write(Line)?\s*\([^;]*\bstation\b", "Use the station variable in your output.");
+}
+--- hints
+- The pattern is `type name = value;`.
+- `string station = "Orbital-7";` and `int crew = 6;`.
+- Print with interpolation: `Console.WriteLine($"Station: {station}");`.
+--- why
+The declarations create two variables with fixed types. Interpolation reads their current values when each line is printed.
+--- mistakes
+- Writing `int crew = "6";` — a string can't be stored in an `int`.
+- Forgetting the semicolons after the declarations.
+
+=== lesson cs-04-02
+title: Reassignment and updates
+type: code
+difficulty: 1
+minutes: 5
+skills: variables
+--- objective
+Change a variable's value and update it from its current value.
+--- explain
+After declaration, assign a new value with `=` (without repeating the type):
+
+```csharp
+int altitude = 0;
+altitude = 50;            // reassign
+altitude = altitude + 25; // update from the current value → 75
+altitude += 25;           // shorthand → 100
+```
+
+Repeating the type (`int altitude = 50;` a second time) is an error — `CS0128: A local variable named 'altitude' is already defined`.
+--- task
+Start with `int altitude = 0;` and print `Altitude: 0`. Then increase it by 50 (print), and by 25 again (print), **updating from its current value** each time:
+
+```
+Altitude: 0
+Altitude: 50
+Altitude: 75
+```
+--- starter
+int altitude = 0;
+Console.WriteLine($"Altitude: {altitude}");
+--- solution
+int altitude = 0;
+Console.WriteLine($"Altitude: {altitude}");
+altitude += 50;
+Console.WriteLine($"Altitude: {altitude}");
+altitude += 25;
+Console.WriteLine($"Altitude: {altitude}");
+--- tests
+using CodeForge.Testing;
+using System.Text.RegularExpressions;
+
+public static class LessonTests
+{
+    [Test("prints three altitudes")]
+    public static void Output() => CF.Output("Altitude: 0\nAltitude: 50\nAltitude: 75", CF.Run());
+
+    [Test("updates from the current value")]
+    public static void Updates() => CF.True(Regex.Matches(CF.Code, @"altitude\s*(\+=|=\s*altitude\s*\+)").Count >= 2, "Update altitude twice using += or altitude = altitude + ...");
+}
+--- hints
+- Don't write `int` again — the variable already exists.
+- `altitude += 50;` adds 50 to the current value.
+- Print after each update.
+--- why
+Each update reads the current value and stores the new one, so the prints show 0, 50 and 75.
+--- mistakes
+- Redeclaring with `int altitude = 50;` → compiler error CS0128.
+- Assigning `altitude = 75;` directly instead of updating.
+
+=== lesson cs-04-03
+title: var and type inference
+type: code
+difficulty: 2
+minutes: 6
+skills: variables, data-types
+--- objective
+Let the compiler infer a variable's type with `var`.
+--- explain
+When the type is obvious from the value, you can write `var` and the compiler **infers** the type:
+
+```csharp
+var planet = "Mars";   // string
+var moons = 2;         // int
+var gravity = 3.72;    // double
+```
+
+The variable is still **statically typed** — `planet` is a `string` forever. `var` just saves typing. `var` requires an initial value (`var x;` is an error) and can't be `null` by itself.
+
+Many teams use `var` when the type is clear from the right-hand side, and explicit types when it isn't.
+--- task
+Declare three variables **using `var`**: `planet` = `"Mars"`, `moons` = `2`, `gravity` = `3.72`. Print their types with `GetType().Name`:
+
+```
+String Int32 Double
+```
+
+(`Int32` is .NET's name for `int`.) Use one `Console.WriteLine` with interpolation.
+--- starter
+string planet = "Mars";
+--- solution
+var planet = "Mars";
+var moons = 2;
+var gravity = 3.72;
+Console.WriteLine($"{planet.GetType().Name} {moons.GetType().Name} {gravity.GetType().Name}");
+--- tests
+using CodeForge.Testing;
+using System.Text.RegularExpressions;
+
+public static class LessonTests
+{
+    [Test("prints the inferred types")]
+    public static void Output() => CF.Output("String Int32 Double", CF.Run());
+
+    [Test("uses var")]
+    public static void UsesVar() => CF.True(Regex.Matches(CF.Code, @"\bvar\s+\w+\s*=").Count >= 3, "Declare all three variables with var.");
+}
+--- hints
+- `var planet = "Mars";` — the compiler infers `string`.
+- `GetType().Name` gives the .NET type name of a value.
+- Put three `{x.GetType().Name}` expressions in one interpolated string.
+--- why
+The compiler chooses `string`, `int` and `double` from the literal values. At runtime `GetType()` reports the .NET names `String`, `Int32` and `Double`.
+--- mistakes
+- `var gravity = 3.72f;` would be a `float` (`Single`) instead.
+- Declaring `var x;` without a value — the compiler has nothing to infer from.
+
+=== lesson cs-04-04
+title: Naming and constants
+type: debug
+difficulty: 2
+minutes: 6
+skills: variables, compiler-errors
+--- objective
+Follow C# naming rules and conventions, and use `const` for fixed values.
+--- explain
+Rules for identifiers: letters, digits and `_`; can't start with a digit; can't be a keyword (`class`, `int`, `event`…) unless prefixed with `@`.
+
+Conventions:
+
+- local variables and parameters use **camelCase**: `topSpeed`, `crewCount`
+- types and methods use **PascalCase**: `Console`, `WriteLine`
+- constants are often PascalCase too: `MaxSpeed`
+
+A `const` is a value fixed at compile time; assigning to it later is an error:
+
+```csharp
+const double SpeedOfLight = 299_792_458;  // underscores improve readability
+```
+--- task
+Fix the three invalid names (use `topSpeed`, `secondGear` and `engineClass`) and make `MaxRpm` a `const`, so the program compiles and prints:
+
+```
+240 120 V8 7000
+```
+--- starter
+int top speed = 240;
+int 2ndGear = 120;
+string class = "V8";
+int MaxRpm = 7000;
+Console.WriteLine($"{top speed} {2ndGear} {class} {MaxRpm}");
+--- solution
+int topSpeed = 240;
+int secondGear = 120;
+string engineClass = "V8";
+const int MaxRpm = 7000;
+Console.WriteLine($"{topSpeed} {secondGear} {engineClass} {MaxRpm}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 240 120 V8 7000")]
+    public static void Output() => CF.Output("240 120 V8 7000", CF.Run());
+
+    [Test("uses the requested names and const")]
+    public static void Names()
+    {
+        CF.SourceMatches(@"\btopSpeed\b", "Rename to topSpeed.");
+        CF.SourceMatches(@"\bsecondGear\b", "Rename to secondGear.");
+        CF.SourceMatches(@"\bengineClass\b", "Rename to engineClass.");
+        CF.SourceMatches(@"const\s+int\s+MaxRpm", "Declare MaxRpm as const int.");
+    }
+}
+--- hints
+- Spaces and leading digits aren't allowed in names, and `class` is a keyword.
+- Use camelCase: `topSpeed`, `secondGear`, `engineClass` — and update the WriteLine.
+- Put `const` before the type: `const int MaxRpm = 7000;`.
+--- why
+The new names follow the identifier rules and camelCase convention. `const` tells the compiler (and readers) the value can never change.
+--- mistakes
+- Renaming declarations but not the usages inside the interpolated string.
+- Writing `int const MaxRpm` — `const` comes first.
+
+=== lesson cs-04-05
+title: Checkpoint — variables
+type: quiz
+minutes: 4
+skills: variables
+--- predict
+What does this print?
+```csharp
+int a = 5;
+int b = a;
+a = 7;
+Console.WriteLine($"{a} {b}");
+```
+> `b` received a copy of 5; changing `a` later doesn't affect it.
+--- question
+What does `var count = 10;` declare?
+[ ] A variable that can hold any type
+[x] An `int` variable — the compiler infers the type from the value
+[ ] A constant
+> `var` is static type inference: `count` is an `int` forever.
+--- question
+Which is the conventional name for a local variable in C#?
+[ ] `MaxSpeed`
+[x] `maxSpeed`
+[ ] `max_speed`
+> Locals and parameters use camelCase; types, methods and constants use PascalCase.
+--- predict
+What does this print?
+```csharp
+int x = 3;
+x += 4;
+x = x * 2;
+Console.WriteLine(x);
+```
+> 3 + 4 = 7, then 7 × 2 = 14.

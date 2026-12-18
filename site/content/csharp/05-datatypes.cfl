@@ -1,0 +1,266 @@
+chapter: cs-05
+title: Data types
+level: beginner
+summary: The built-in value types — integers of different sizes, floating-point and decimal numbers, characters, booleans and strings — their ranges, precision and defaults.
+
+=== lesson cs-05-01
+title: Numeric types
+type: code
+difficulty: 2
+minutes: 6
+skills: data-types
+--- objective
+Choose between `int`, `long`, `double` and `decimal`.
+--- explain
+C# has several numeric types. The most important:
+
+| Type | Holds | Example | Range / precision |
+|---|---|---|---|
+| `int` | whole numbers | `42` | about ±2.1 billion |
+| `long` | big whole numbers | `9_000_000_000L` | about ±9.2 × 10¹⁸ |
+| `double` | decimals (fast, approximate) | `3.14` | ~15–16 significant digits |
+| `decimal` | decimals (exact base-10) | `19.99m` | 28–29 digits — use for money |
+
+Each type has `MinValue` and `MaxValue` constants: `int.MaxValue` is `2147483647`.
+
+Literal suffixes choose the type: `L` → long, `m` → decimal, `f` → float. A plain `3.5` is a `double`.
+--- task
+Declare:
+
+- `long worldPopulation` = 8,100,000,000 (use `_` separators for readability)
+- `decimal ticketPrice` = 19.99
+- `double gravity` = 9.81
+
+Then print `int.MaxValue`, the population, the price × 3 and the gravity, separated by spaces:
+
+```
+2147483647 8100000000 59.97 9.81
+```
+--- starter
+int worldPopulation = 8100000000;
+--- solution
+long worldPopulation = 8_100_000_000;
+decimal ticketPrice = 19.99m;
+double gravity = 9.81;
+Console.WriteLine($"{int.MaxValue} {worldPopulation} {ticketPrice * 3} {gravity}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the values")]
+    public static void Output() => CF.Output("2147483647 8100000000 59.97 9.81", CF.Run());
+
+    [Test("uses long and decimal")]
+    public static void Types()
+    {
+        CF.SourceMatches(@"long\s+worldPopulation", "Declare worldPopulation as a long (it's too big for an int).");
+        CF.SourceMatches(@"decimal\s+ticketPrice\s*=\s*19\.99m", "Declare ticketPrice as a decimal with the m suffix: 19.99m.");
+    }
+}
+--- hints
+- 8.1 billion is bigger than `int.MaxValue`, so the starter doesn't compile — use `long`.
+- Decimal literals need the `m` suffix: `19.99m`.
+- Print `int.MaxValue` directly inside the interpolation.
+--- why
+`long` has room for 8.1 billion. `decimal` stores 19.99 exactly, so multiplying by 3 gives exactly 59.97 — with `double` money calculations can produce tiny rounding errors.
+--- mistakes
+- Writing `decimal ticketPrice = 19.99;` without `m` — the compiler refuses to convert a double literal implicitly (CS0664).
+- Keeping `int` for the population (`CS0266`: cannot convert long to int).
+
+=== lesson cs-05-02
+title: Floating-point precision
+type: quiz
+minutes: 5
+skills: data-types
+--- explain
+`double` stores numbers in **binary**, so many decimal fractions (like 0.1) can't be represented exactly — they're stored as the nearest binary value. Usually that's invisible, but it shows up in comparisons:
+
+```csharp
+Console.WriteLine(0.1 + 0.2 == 0.3);   // False!
+```
+
+Rules of thumb:
+
+- Use `decimal` for money and anything that must add up exactly in base 10.
+- Use `double` for measurements, science and engineering (it's much faster).
+- Compare doubles with a **tolerance**: `Math.Abs(a - b) < 1e-9`.
+
+Integer types never have this problem — but they can **overflow**: `int.MaxValue + 1` wraps around to `int.MinValue` (unless you use a `checked` context).
+--- predict
+What does this print?
+```csharp
+Console.WriteLine(0.1 + 0.2 == 0.3);
+Console.WriteLine(0.1m + 0.2m == 0.3m);
+```
+> The doubles differ by a tiny rounding error; decimals represent 0.1, 0.2 and 0.3 exactly.
+--- predict
+What does this print?
+```csharp
+int big = int.MaxValue;
+big = big + 1;
+Console.WriteLine(big);
+```
+> Integer overflow wraps around to the minimum value (−2,147,483,648) by default.
+--- question
+Which type should store a bank balance?
+[ ] `double`
+[x] `decimal`
+[ ] `float`
+> `decimal` stores base-10 fractions exactly, avoiding rounding errors in money calculations.
+--- question
+How should two `double` results be compared for equality?
+[ ] With `==` always
+[x] Check whether their difference is smaller than a small tolerance
+[ ] Convert both to strings first
+> Tiny rounding differences make exact equality unreliable for doubles.
+
+=== lesson cs-05-03
+title: char and bool
+type: code
+difficulty: 2
+minutes: 6
+skills: data-types, strings
+--- objective
+Work with single characters and boolean values.
+--- explain
+A **`char`** is a single Unicode character in **single quotes**: `'A'`, `'7'`, `'#'`. A **`string`** is a sequence of chars in **double quotes**. Each char has a numeric code, so you can do arithmetic:
+
+```csharp
+char c = 'A';
+char next = (char)(c + 1);   // 'B'
+int code = c;                // 65
+```
+
+Useful static methods: `char.IsDigit(c)`, `char.IsLetter(c)`, `char.ToUpper(c)`.
+
+A **`bool`** holds `true` or `false` (lowercase in C#). Comparisons produce bools: `bool ready = battery > 50;`
+--- task
+Given `char grade = 'B';`, print on one line, separated by spaces:
+
+1. the numeric code of `grade`
+2. the next letter after `grade`
+3. whether `grade` is a letter (`True`/`False`)
+4. whether `'7'` is a digit
+
+```
+66 C True True
+```
+--- starter
+char grade = 'B';
+--- solution
+char grade = 'B';
+int code = grade;
+char next = (char)(grade + 1);
+Console.WriteLine($"{code} {next} {char.IsLetter(grade)} {char.IsDigit('7')}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints 66 C True True")]
+    public static void Output() => CF.Output("66 C True True", CF.Run());
+
+    [Test("uses char methods")]
+    public static void Methods() => CF.SourceMatches(@"char\.IsLetter", "Use char.IsLetter(grade).");
+}
+--- hints
+- Assigning a char to an `int` gives its code: `int code = grade;`.
+- `grade + 1` is an `int`; cast it back: `(char)(grade + 1)`.
+- `char.IsLetter(grade)` and `char.IsDigit('7')` return bools, printed as `True`/`False`.
+--- why
+Chars are numbers underneath (Unicode code points), so adding 1 moves to the next character. The cast turns the resulting int back into a char for display.
+--- mistakes
+- Using double quotes `"B"` — that's a string, not a char.
+- Forgetting the cast, which prints `67` instead of `C`.
+
+=== lesson cs-05-04
+title: Default values and strings
+type: code
+difficulty: 2
+minutes: 6
+skills: data-types, strings
+--- objective
+Know the default value of each type and the basics of the string type.
+--- explain
+Every type has a **default value** — what an uninitialised field or array element holds:
+
+| Type | Default |
+|---|---|
+| numeric types | `0` |
+| `bool` | `false` |
+| `char` | `'\0'` (the null character) |
+| `string` and other reference types | `null` |
+
+`default(T)` gives the default for any type: `default(int)` is `0`.
+
+Local variables, however, must be assigned before use — C# won't let you read an unassigned local (`CS0165`).
+
+Strings have useful members: `.Length`, `.ToUpper()`, `.Contains("x")`, `.Replace(a, b)`, and indexing `s[0]` gives a `char`.
+--- task
+Print the defaults of `int`, `bool` and `double` using `default(...)`, then — on the second line — the length of `callSign`, its first character, and the call sign in upper case:
+
+```
+0 False 0
+6 f FALCON
+```
+--- starter
+string callSign = "falcon";
+--- solution
+string callSign = "falcon";
+Console.WriteLine($"{default(int)} {default(bool)} {default(double)}");
+Console.WriteLine($"{callSign.Length} {callSign[0]} {callSign.ToUpper()}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints defaults and string info")]
+    public static void Output() => CF.Output("0 False 0\n6 f FALCON", CF.Run());
+
+    [Test("uses default(...)")]
+    public static void Defaults() => CF.SourceMatches(@"default\s*\(\s*bool\s*\)", "Print default(bool) rather than typing False.");
+}
+--- hints
+- `default(int)` is 0, `default(bool)` is `False` when printed.
+- `callSign.Length` is a property (no brackets).
+- `callSign[0]` is the first char; `callSign.ToUpper()` returns a new uppercase string.
+--- why
+`default(T)` returns the zero-value of each type. `Length` counts characters, indexing returns the first `char`, and `ToUpper` returns a new string (strings are immutable).
+--- mistakes
+- Writing `callSign.Length()` — `Length` is a property, not a method.
+- Expecting `ToUpper()` to change `callSign` itself.
+
+=== lesson cs-05-05
+title: Checkpoint — data types
+type: quiz
+minutes: 5
+skills: data-types
+--- question
+Which declaration is valid?
+[ ] `int big = 5_000_000_000;`
+[x] `long big = 5_000_000_000;`
+[ ] `char c = "A";`
+[ ] `decimal price = 4.99;`
+> 5 billion exceeds `int.MaxValue`; chars use single quotes; decimal literals need the `m` suffix.
+--- predict
+What does this print?
+```csharp
+char c = 'a';
+Console.WriteLine((int)c);
+Console.WriteLine((char)(c + 2));
+```
+> 'a' has code 97; adding 2 gives 99, which is 'c'.
+--- predict
+What does this print?
+```csharp
+string s = "Engine";
+Console.WriteLine($"{s.Length} {s[1]} {s.Contains("gin")}");
+```
+> Six characters; index 1 is 'n'; "gin" appears inside "Engine".
+--- question
+What is the default value of a `string` field?
+[ ] `""`
+[x] `null`
+[ ] `"null"`
+> Strings are reference types; their default is `null` (no object), not an empty string.

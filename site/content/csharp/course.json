@@ -26,6 +26,30 @@
   {
    "file": "01-intro.cfl",
    "n": 1
+  },
+  {
+   "file": "02-structure.cfl",
+   "n": 2
+  },
+  {
+   "file": "03-console.cfl",
+   "n": 3
+  },
+  {
+   "file": "04-variables.cfl",
+   "n": 4
+  },
+  {
+   "file": "05-datatypes.cfl",
+   "n": 5
+  },
+  {
+   "file": "06-conversion.cfl",
+   "n": 6
+  },
+  {
+   "file": "07-arithmetic.cfl",
+   "n": 7
   }
  ],
  "plan": [
