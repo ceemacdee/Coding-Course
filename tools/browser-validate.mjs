@@ -17,12 +17,21 @@ const onlyIdx = args.indexOf('--only');
 const ONLY = onlyIdx >= 0 ? args[onlyIdx + 1] : '';
 const CHECK_STARTERS = !args.includes('--no-starters');
 
+// Waits for the service worker's one-time reload to make the page cross-origin isolated (up to 60 s).
+async function waitForIsolation(page) {
+  for (let i = 0; i < 120; i++) {
+    try { if (await page.evaluate(() => self.crossOriginIsolated)) return true; } catch { /* page is reloading */ }
+    await page.waitForTimeout(500);
+  }
+  return false;
+}
+
 const browser = await playwright.chromium.launch();
 const page = await (await browser.newContext()).newPage();
 page.on('pageerror', (e) => console.log('page error:', e.message));
 await page.goto(BASE);
 await page.waitForSelector('.hero', { timeout: 60000 });
-await page.waitForTimeout(2500);               // service worker install + isolation reload
+await waitForIsolation(page);                  // service worker install + one-time isolation reload
 await page.waitForSelector('.hero', { timeout: 60000 });
 
 const ids = await page.evaluate(async ({ lang, only }) => {

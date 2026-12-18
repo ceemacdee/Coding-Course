@@ -22,6 +22,15 @@ async function setEditor(page, text) {
   }, text);
 }
 
+// Waits for the service worker's one-time reload to make the page cross-origin isolated (up to 60 s).
+async function waitForIsolation(page) {
+  for (let i = 0; i < 120; i++) {
+    try { if (await page.evaluate(() => self.crossOriginIsolated)) return true; } catch { /* page is reloading */ }
+    await page.waitForTimeout(500);
+  }
+  return false;
+}
+
 const browser = await playwright.chromium.launch();
 const ctx = await browser.newContext();
 const page = await ctx.newPage();
@@ -32,7 +41,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(BASE);
 await page.waitForSelector('.hero', { timeout: 30000 });
 check('dashboard renders', true);
-await page.waitForTimeout(2500); // allow SW install + one-time isolation reload
+await waitForIsolation(page);                  // service worker install + one-time isolation reload
 await page.waitForSelector('.hero', { timeout: 30000 });
 const iso = await page.evaluate(() => self.crossOriginIsolated);
 check('cross-origin isolated via service worker', iso);
