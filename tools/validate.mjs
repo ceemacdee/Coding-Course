@@ -65,7 +65,10 @@ function runCsharp(jobs) {
   const BATCH = 40;
   for (let i = 0; i < jobs.length; i += BATCH) {
     const batch = jobs.slice(i, i + BATCH);
-    const r = spawnSync('dotnet', [dll], { input: JSON.stringify(batch), maxBuffer: 256 * 1024 * 1024, timeout: 600000 });
+    // Cap the managed heap so a runaway lesson (e.g. a starter that materialises an endless sequence) fails with
+    // OutOfMemoryException inside its own job instead of exhausting the CI runner's memory.
+    const env = { ...process.env, DOTNET_GCHeapHardLimit: process.env.DOTNET_GCHeapHardLimit || '0xC0000000' };
+    const r = spawnSync('dotnet', [dll], { input: JSON.stringify(batch), env, maxBuffer: 256 * 1024 * 1024, timeout: 600000 });
     if (r.status !== 0) {
       console.log(r.stderr.toString().slice(0, 2000));
       for (const j of batch) results[j.id] = { timeout: true };
