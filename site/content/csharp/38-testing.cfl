@@ -1,0 +1,205 @@
+chapter: cs-38
+title: Unit testing
+level: intermediate
+summary: How professional C# code is tested with xUnit, NUnit or MSTest — the Arrange-Act-Assert pattern, facts and theories, edge cases — practised with a browser-friendly mini test runner.
+
+=== lesson cs-38-01
+title: Arrange, Act, Assert
+type: quiz
+minutes: 6
+skills: testing
+--- explain
+In real .NET projects, tests live in a separate **test project** using a framework such as **xUnit**, **NUnit** or **MSTest**, run with `dotnet test` or the IDE's test explorer:
+
+```csharp
+public class CalculatorTests
+{
+    [Fact]                                   // xUnit: one test case
+    public void Add_TwoNumbers_ReturnsSum()
+    {
+        var calc = new Calculator();         // Arrange
+        int result = calc.Add(2, 3);         // Act
+        Assert.Equal(5, result);             // Assert
+    }
+
+    [Theory]                                 // xUnit: parameterised test
+    [InlineData(0, 0, 0)]
+    [InlineData(-1, 1, 0)]
+    public void Add_Cases(int a, int b, int expected)
+        => Assert.Equal(expected, new Calculator().Add(a, b));
+}
+```
+
+**Arrange–Act–Assert** keeps each test readable. Good test names describe the scenario and expected outcome. Test frameworks can't be installed inside this browser sandbox, so the next lessons use a tiny runner with the **same ideas and the same `Assert.Equal` style**.
+--- question
+What are the three parts of the AAA pattern?
+[x] Arrange, Act, Assert
+[ ] Add, Assign, Approve
+[ ] Analyse, Act, Adjust
+> Set up the objects, perform the action, check the outcome.
+--- question
+In xUnit, what does `[Theory]` with `[InlineData]` do?
+[ ] Marks a test as skipped
+[x] Runs the same test method once per set of input data
+[ ] Runs tests in parallel
+> Parameterised tests avoid copy-pasting near-identical tests.
+--- question
+Why should each test check one behaviour with a descriptive name?
+[x] When it fails, the name tells you exactly what broke
+[ ] Test runners can't run long tests
+[ ] It makes the program faster
+> Clear failures save debugging time.
+
+=== lesson cs-38-02
+title: Writing tests that catch bugs
+type: code
+difficulty: 3
+minutes: 10
+skills: testing, delegates
+--- objective
+Write tests that pass for correct code and fail for broken code.
+--- explain
+A test suite is only valuable if it **fails when the code is wrong**. The starter contains a mini test runner: every method marked `[Fact]` in `ClampTests` receives the clamp implementation to test as a `Func<int, int, int, int>` (this "inject the thing under test" style is common in professional code and makes testing easy).
+
+`Assert.Equal(expected, actual)` throws if the values differ. Press **Run** to see the runner's report.
+
+The checker runs your tests against the real `Clamp` **and** against several deliberately broken versions — your tests must catch every broken one.
+--- task
+Inside `ClampTests`, write at least **four** `[Fact]` methods covering a value inside the range, below it, above it, and on a boundary.
+--- starter
+var results = TestRunner.RunAll(typeof(ClampTests), (Func<int, int, int, int>)MathUtil.Clamp);
+Console.WriteLine(results);
+
+static class MathUtil
+{
+    public static int Clamp(int value, int low, int high) => Math.Max(low, Math.Min(high, value));
+}
+
+static class ClampTests
+{
+    // [Fact]
+    // public static void InsideRange(Func<int, int, int, int> clamp) => Assert.Equal(5, clamp(5, 0, 10));
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+class FactAttribute : Attribute { }
+
+static class Assert
+{
+    public static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new Exception($"Assert.Equal failed: expected {expected}, got {actual}");
+    }
+}
+
+static class TestRunner
+{
+    public static string RunAll(Type testClass, object implementation)
+    {
+        int passed = 0, failed = 0;
+        foreach (var m in testClass.GetMethods())
+        {
+            if (m.GetCustomAttributes(typeof(FactAttribute), false).Length == 0) continue;
+            try { m.Invoke(null, new[] { implementation }); passed++; }
+            catch { failed++; }
+        }
+        return $"{passed} passed, {failed} failed";
+    }
+}
+--- solution
+var results = TestRunner.RunAll(typeof(ClampTests), (Func<int, int, int, int>)MathUtil.Clamp);
+Console.WriteLine(results);
+
+static class MathUtil
+{
+    public static int Clamp(int value, int low, int high) => Math.Max(low, Math.Min(high, value));
+}
+
+static class ClampTests
+{
+    [Fact]
+    public static void InsideRange(Func<int, int, int, int> clamp) => Assert.Equal(5, clamp(5, 0, 10));
+
+    [Fact]
+    public static void BelowRange(Func<int, int, int, int> clamp) => Assert.Equal(0, clamp(-3, 0, 10));
+
+    [Fact]
+    public static void AboveRange(Func<int, int, int, int> clamp) => Assert.Equal(10, clamp(42, 0, 10));
+
+    [Fact]
+    public static void Boundaries(Func<int, int, int, int> clamp)
+    {
+        Assert.Equal(0, clamp(0, 0, 10));
+        Assert.Equal(10, clamp(10, 0, 10));
+    }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+class FactAttribute : Attribute { }
+
+static class Assert
+{
+    public static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new Exception($"Assert.Equal failed: expected {expected}, got {actual}");
+    }
+}
+
+static class TestRunner
+{
+    public static string RunAll(Type testClass, object implementation)
+    {
+        int passed = 0, failed = 0;
+        foreach (var m in testClass.GetMethods())
+        {
+            if (m.GetCustomAttributes(typeof(FactAttribute), false).Length == 0) continue;
+            try { m.Invoke(null, new[] { implementation }); passed++; }
+            catch { failed++; }
+        }
+        return $"{passed} passed, {failed} failed";
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Run(Func<int, int, int, int> impl) => (string)CF.CallOn("TestRunner", "RunAll", CF.Type("ClampTests"), impl)!;
+
+    [Test("at least four facts that pass on the real Clamp")]
+    public static void Pass()
+    {
+        string r = Run((v, lo, hi) => Math.Max(lo, Math.Min(hi, v)));
+        var parts = r.Split(' ');
+        int passed = int.Parse(parts[0]);
+        CF.True(passed >= 4 && r.EndsWith("0 failed"), $"Your tests report \"{r}\" for the correct Clamp — you need at least 4 passing tests and no failures.");
+    }
+
+    [Test("your tests catch broken implementations")]
+    public static void Catch()
+    {
+        var broken = new Func<int, int, int, int>[]
+        {
+            (v, lo, hi) => Math.Min(hi, v),
+            (v, lo, hi) => Math.Max(lo, v),
+            (v, lo, hi) => v,
+            (v, lo, hi) => Math.Max(lo + 1, Math.Min(hi - 1, v)),
+        };
+        foreach (var b in broken)
+        {
+            string r = Run(b);
+            CF.True(!r.EndsWith(" 0 failed"), $"A broken Clamp still passed all your tests ({r}). Add tests for values below, above and exactly on the boundaries.");
+        }
+    }
+}
+--- hints
+- Copy the commented example, remove the `//`, then add more `[Fact]` methods.
+- Each test calls `clamp(value, low, high)` and asserts the expected result.
+- Include both boundaries (`clamp(0, 0, 10)` and `clamp(10, 0, 10)`).
+--- why
+Covering inside, below, above and the exact boundaries means each kind of bug (missing lower bound, missing upper bound, off-by-one bounds) makes at least one test fail.
+--- mistakes
+- Only testing a value inside the range — every broken version passes that.
+- Asserting with the arguments in the wrong order (expected first, actual second).

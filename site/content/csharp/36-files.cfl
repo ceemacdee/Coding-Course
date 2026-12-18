@@ -1,0 +1,261 @@
+chapter: cs-36
+title: File handling (virtual files)
+level: intermediate
+summary: Read and write files with File, StreamReader/StreamWriter and using, process files line by line, append logs, and work with Path and Directory — on CodeForge's in-browser file system.
+
+=== lesson cs-36-01
+title: Writing and reading text files
+type: code
+difficulty: 2
+minutes: 7
+skills: files
+--- objective
+Use the `File` class to write, append and read text.
+--- explain
+`System.IO.File` has convenient one-call methods:
+
+```csharp
+File.WriteAllText("notes.txt", "first\n");           // create or overwrite
+File.AppendAllText("notes.txt", "second\n");         // add to the end
+string all = File.ReadAllText("notes.txt");
+string[] lines = File.ReadAllLines("notes.txt");     // without line endings
+File.WriteAllLines("list.txt", new[] { "a", "b" });
+bool exists = File.Exists("notes.txt");
+```
+
+Missing files throw `FileNotFoundException`.
+
+**About CodeForge files:** your program runs on .NET inside the browser with a virtual, in-memory file system. Each run starts in a fresh empty working folder. All `System.IO` code here is real .NET — it just isn't your computer's disk.
+--- task
+Write `static void SaveLog(string path, List<string> entries)` that writes one entry per line (overwriting), and `static List<string> LoadLog(string path)` returning the lines, or an **empty list** if the file doesn't exist.
+--- starter
+static void SaveLog(string path, List<string> entries)
+{
+}
+
+static List<string> LoadLog(string path)
+{
+    return new List<string>(File.ReadAllLines(path));
+}
+--- solution
+static void SaveLog(string path, List<string> entries) => File.WriteAllLines(path, entries);
+
+static List<string> LoadLog(string path) => File.Exists(path) ? new List<string>(File.ReadAllLines(path)) : new List<string>();
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("round trip")]
+    public static void RoundTrip()
+    {
+        CF.Call("SaveLog", "mission.log", new List<string> { "launch", "orbit", "landing" });
+        CF.Sequence(new[] { "launch", "orbit", "landing" }, CF.Call<List<string>>("LoadLog", "mission.log"));
+        CF.Equal("launch\norbit\nlanding\n", File.ReadAllText("mission.log").Replace("\r\n", "\n"), "file contents");
+    }
+
+    [Test("missing file gives an empty list")]
+    public static void Missing() => CF.Equal(0, CF.Call<List<string>>("LoadLog", "nope.log").Count, "LoadLog(\"nope.log\").Count");
+
+    [Test("overwrites", Hidden = true)]
+    public static void Overwrite()
+    {
+        CF.Call("SaveLog", "b.log", new List<string> { "old", "stuff" });
+        CF.Call("SaveLog", "b.log", new List<string> { "new" });
+        CF.Sequence(new[] { "new" }, CF.Call<List<string>>("LoadLog", "b.log"));
+    }
+}
+--- hints
+- `File.WriteAllLines(path, entries)` writes each string on its own line.
+- Check `File.Exists(path)` before reading.
+- Wrap the array from `ReadAllLines` in `new List<string>(...)`.
+--- why
+`WriteAllLines`/`ReadAllLines` handle opening, encoding, line endings and closing in one call. Checking `File.Exists` turns a missing log into an empty one instead of an exception.
+--- mistakes
+- Using `AppendAllText`, so saving twice duplicates entries.
+- Letting `FileNotFoundException` escape for a missing log.
+
+=== lesson cs-36-02
+title: Streams and using
+type: code
+difficulty: 3
+minutes: 9
+skills: files, exceptions
+--- objective
+Process large files line by line with `StreamReader` and `using`.
+--- explain
+`ReadAllLines` loads the whole file into memory. For big files, read line by line with a **stream**:
+
+```csharp
+using var reader = new StreamReader("data.txt");
+string? line;
+while ((line = reader.ReadLine()) != null)
+{
+    // process one line
+}
+```
+
+`using` guarantees the file is **closed** (disposed) when the variable goes out of scope — even if an exception happens. Any type implementing `IDisposable` can be used this way.
+--- task
+`sensor.txt` contains one temperature per line, plus blank lines, `#` comments and occasional garbage. Write `static (double? Average, int Valid, int Bad) AverageTemperature(string path)` that reads the file with a `StreamReader`, ignores blanks and comments, counts unparsable lines as bad, and returns the average (rounded to 2 decimals) or `null` when there are no valid readings. Use `double.TryParse` with `CultureInfo.InvariantCulture`.
+--- starter
+using System.Globalization;
+
+File.WriteAllText("sensor.txt", "# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+Console.WriteLine(AverageTemperature("sensor.txt"));
+
+static (double? Average, int Valid, int Bad) AverageTemperature(string path)
+{
+    return (null, 0, 0);
+}
+--- solution
+using System.Globalization;
+
+File.WriteAllText("sensor.txt", "# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+Console.WriteLine(AverageTemperature("sensor.txt"));
+
+static (double? Average, int Valid, int Bad) AverageTemperature(string path)
+{
+    double total = 0;
+    int valid = 0, bad = 0;
+    using var reader = new StreamReader(path);
+    string? line;
+    while ((line = reader.ReadLine()) != null)
+    {
+        line = line.Trim();
+        if (line.Length == 0 || line.StartsWith('#')) continue;
+        if (double.TryParse(line, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+        {
+            total += value;
+            valid++;
+        }
+        else
+        {
+            bad++;
+        }
+    }
+    double? average = valid == 0 ? null : Math.Round(total / valid, 2);
+    return (average, valid, bad);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (double?, int, int) Run(string content)
+    {
+        File.WriteAllText("t.txt", content);
+        return ((double?, int, int))CF.Call("AverageTemperature", "t.txt")!;
+    }
+
+    [Test("sample file")]
+    public static void Sample()
+    {
+        var (avg, valid, bad) = Run("# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+        CF.Near(22.33, avg, 1e-9, "Average");
+        CF.Equal(3, valid, "Valid");
+        CF.Equal(1, bad, "Bad");
+    }
+
+    [Test("no valid readings")]
+    public static void None()
+    {
+        var (avg, valid, bad) = Run("# nothing\n\nN/A\n");
+        CF.True(avg == null, "Average should be null when there are no readings.");
+        CF.Equal(0, valid, "Valid");
+        CF.Equal(1, bad, "Bad");
+    }
+
+    [Test("uses StreamReader", Hidden = true)]
+    public static void Stream() => CF.SourceContains("StreamReader", "Read the file line by line with a StreamReader.");
+}
+--- hints
+- `using var reader = new StreamReader(path);` then loop with `ReadLine()` until it returns null.
+- `Trim()` each line; `continue` for empty lines and lines starting with `#`.
+- Return a tuple `(average, valid, bad)`.
+--- why
+A stream keeps memory use constant however large the file is, and `using` releases the file handle even if parsing throws.
+--- mistakes
+- Forgetting `using`, leaving the file open.
+- Parsing with the current culture, where `21.5` might not parse on some systems.
+
+=== lesson cs-36-03
+title: Paths and directories
+type: code
+difficulty: 3
+minutes: 8
+skills: files
+--- objective
+Build paths portably and work with directories.
+--- explain
+Never glue paths with `+ "/" +` — separators differ between operating systems. Use `Path`:
+
+```csharp
+string file = Path.Combine("logs", "2026", "day.log");   // logs/2026/day.log
+Path.GetFileName(file);            // day.log
+Path.GetExtension(file);           // .log
+Path.GetFileNameWithoutExtension(file);   // day
+Directory.CreateDirectory("logs/2026");   // creates all missing folders
+Directory.GetFiles("logs", "*.log");      // matching files
+```
+--- task
+Write `static void LogEvent(string folder, string day, string message)` appending `message` as a new line to `<folder>/<day>.log` (creating the folder if needed), and `static List<(string File, int Lines)> ListLogs(string folder)` returning each `.log` file's name and line count, sorted by file name.
+--- starter
+static void LogEvent(string folder, string day, string message)
+{
+}
+
+static List<(string File, int Lines)> ListLogs(string folder)
+{
+    return new List<(string File, int Lines)>();
+}
+--- solution
+static void LogEvent(string folder, string day, string message)
+{
+    Directory.CreateDirectory(folder);
+    File.AppendAllText(Path.Combine(folder, day + ".log"), message + "\n");
+}
+
+static List<(string File, int Lines)> ListLogs(string folder)
+{
+    var result = new List<(string File, int Lines)>();
+    var files = Directory.GetFiles(folder, "*.log");
+    Array.Sort(files, StringComparer.Ordinal);
+    foreach (var f in files) result.Add((Path.GetFileName(f), File.ReadAllLines(f).Length));
+    return result;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("appends events")]
+    public static void Appends()
+    {
+        CF.Call("LogEvent", "ops", "2026-12-18", "boot");
+        CF.Call("LogEvent", "ops", "2026-12-18", "scan");
+        CF.Equal("boot\nscan\n", File.ReadAllText(Path.Combine("ops", "2026-12-18.log")), "log contents");
+    }
+
+    [Test("lists logs")]
+    public static void Lists()
+    {
+        CF.Call("LogEvent", "logs2", "b", "1");
+        CF.Call("LogEvent", "logs2", "a", "1");
+        CF.Call("LogEvent", "logs2", "a", "2");
+        File.WriteAllText(Path.Combine("logs2", "notes.txt"), "not a log");
+        var list = CF.Call<List<(string, int)>>("ListLogs", "logs2");
+        CF.Equal(2, list.Count, "number of .log files");
+        CF.Equal(("a.log", 2), list[0], "first entry");
+        CF.Equal(("b.log", 1), list[1], "second entry");
+    }
+}
+--- hints
+- `Directory.CreateDirectory(folder)` is safe to call even if the folder exists.
+- Combine paths with `Path.Combine(folder, day + ".log")` and append with `File.AppendAllText`.
+- `Directory.GetFiles(folder, "*.log")` returns full paths — sort them and use `Path.GetFileName`.
+--- why
+`Path.Combine` produces the right separator for the platform, and appending preserves earlier entries — exactly what a log needs.
+--- mistakes
+- Using `WriteAllText`, which erases earlier events.
+- Returning full paths instead of file names.

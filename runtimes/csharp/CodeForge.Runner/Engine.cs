@@ -84,9 +84,22 @@ public static class Engine
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
+    /// <summary>Gives every execution its own empty working directory (a fresh virtual "project folder").</summary>
+    private static void FreshWorkingDirectory()
+    {
+        try
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "codeforge-work", Interlocked.Increment(ref _counter).ToString());
+            Directory.CreateDirectory(dir);
+            Directory.SetCurrentDirectory(dir);
+        }
+        catch { /* best effort: file lessons still work in the default directory */ }
+    }
+
     public static async Task<Result> ExecuteAsync(Request req)
     {
         var result = new Result();
+        if (req.Mode != "check") FreshWorkingDirectory();
         var sw = Stopwatch.StartNew();
 
         // 1. Compile the learner's own files so that their errors are reported against their code.

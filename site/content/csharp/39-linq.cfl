@@ -1,0 +1,213 @@
+chapter: cs-39
+title: LINQ
+level: intermediate
+summary: Query collections declaratively with LINQ — Where, Select, OrderBy, aggregates, First/Any/All, and understand deferred execution.
+
+=== lesson cs-39-01
+title: Where, Select and OrderBy
+type: code
+difficulty: 2
+minutes: 8
+skills: linq, lambdas
+--- objective
+Filter, transform and sort sequences with LINQ method syntax.
+--- explain
+**LINQ** (Language Integrated Query) adds query methods to every `IEnumerable<T>`:
+
+```csharp
+var temps = new[] { 21.5, -3.0, 30.2, 18.0 };
+var warm = temps
+    .Where(t => t > 20)          // filter
+    .OrderByDescending(t => t)   // sort
+    .Select(t => $"{t:F1}°C")    // transform
+    .ToList();                   // materialise: ["30.2°C", "21.5°C"]
+```
+
+Each method takes a **lambda** (`t => t > 20`) describing what to do with one element. Chained, they read like a sentence. (`using System.Linq;` is included automatically.)
+--- task
+`Sensor` records are provided. Write `static List<string> HotSensorIds(List<Sensor> sensors, double threshold)` returning the IDs of **online** sensors whose temperature is **above** the threshold, ordered by temperature descending (ties by ID ascending). Use LINQ.
+--- starter
+static List<string> HotSensorIds(List<Sensor> sensors, double threshold)
+{
+    return new List<string>();
+}
+
+record Sensor(string Id, double Temp, bool Online);
+--- solution
+static List<string> HotSensorIds(List<Sensor> sensors, double threshold) =>
+    sensors
+        .Where(s => s.Online && s.Temp > threshold)
+        .OrderByDescending(s => s.Temp)
+        .ThenBy(s => s.Id, StringComparer.Ordinal)
+        .Select(s => s.Id)
+        .ToList();
+
+record Sensor(string Id, double Temp, bool Online);
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static IList Data()
+    {
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Sensor")))!;
+        foreach (var (id, t, on) in new[] { ("S1", 41.5, true), ("S2", 22.0, false), ("S3", 55.0, true), ("S4", 41.5, true), ("S5", 30.0, true) })
+            list.Add(CF.New("Sensor", id, t, on));
+        return list;
+    }
+
+    [Test("hot online sensors")]
+    public static void Hot() => CF.Sequence(new[] { "S3", "S1", "S4" }, CF.Call<List<string>>("HotSensorIds", Data(), 35.0));
+
+    [Test("none above threshold", Hidden = true)]
+    public static void None() => CF.Equal(0, CF.Call<List<string>>("HotSensorIds", Data(), 100.0).Count, "count");
+
+    [Test("uses LINQ", Hidden = true)]
+    public static void Linq() => CF.SourceContains(".Where(", "Filter with .Where(...).");
+}
+--- hints
+- Start with `sensors.Where(s => s.Online && s.Temp > threshold)`.
+- `OrderByDescending(s => s.Temp)` then `.ThenBy(s => s.Id)` for ties.
+- Finish with `.Select(s => s.Id).ToList()`.
+--- why
+Each LINQ step does one job — filter, order, project — and `ToList()` runs the whole query once to produce the result.
+--- mistakes
+- Calling `OrderBy` twice (the second sort replaces the first) instead of `ThenBy`.
+- Forgetting `ToList()` and returning a lazy query.
+
+=== lesson cs-39-02
+title: Aggregates and quantifiers
+type: code
+difficulty: 3
+minutes: 8
+skills: linq
+--- objective
+Summarise data with Count, Sum, Average, Min, Max, Any, All and First.
+--- explain
+```csharp
+orders.Count(o => o.Paid);           // how many match
+orders.Sum(o => o.Total);             // total of a projection
+orders.Average(o => o.Total);         // throws on an empty sequence!
+orders.Max(o => o.Total);
+orders.MaxBy(o => o.Total);           // the element with the max value
+orders.Any(o => o.Total > 1000);      // is there at least one?
+orders.All(o => o.Paid);              // are they all?
+orders.FirstOrDefault(o => o.Id == 7);  // first match or null/default
+```
+
+`First()`, `Single()`, `Average()` and `Max()` throw on empty sequences — use the `...OrDefault` versions or check `Any()` first.
+--- task
+Write `static string Summary(List<Order> orders)` returning `"count=<n> paid=<paid count> total=<sum F2> avg=<average F2> biggest=<customer of largest order> allPaid=<bool>"`. For an empty list return `"no orders"`.
+--- starter
+static string Summary(List<Order> orders)
+{
+    return $"count={orders.Count} avg={orders.Average(o => o.Total)}";
+}
+
+record Order(string Customer, decimal Total, bool Paid);
+--- solution
+static string Summary(List<Order> orders)
+{
+    if (!orders.Any()) return "no orders";
+    return $"count={orders.Count} paid={orders.Count(o => o.Paid)} total={orders.Sum(o => o.Total):F2} " +
+           $"avg={orders.Average(o => o.Total):F2} biggest={orders.MaxBy(o => o.Total)!.Customer} allPaid={orders.All(o => o.Paid)}";
+}
+
+record Order(string Customer, decimal Total, bool Paid);
+--- tests
+using CodeForge.Testing;
+using System.Collections;
+
+public static class LessonTests
+{
+    static IList Orders(params (string, decimal, bool)[] items)
+    {
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Order")))!;
+        foreach (var (c, t, p) in items) list.Add(CF.New("Order", c, t, p));
+        return list;
+    }
+
+    [Test("summary")]
+    public static void Summary() => CF.Equal("count=3 paid=2 total=230.50 avg=76.83 biggest=Grace allPaid=False",
+        CF.Call("Summary", Orders(("Ada", 40.5m, true), ("Grace", 150m, false), ("Alan", 40m, true))));
+
+    [Test("empty list")]
+    public static void Empty() => CF.Equal("no orders", CF.Call("Summary", Orders()));
+}
+--- hints
+- Return early with `if (!orders.Any())`.
+- `Count(o => o.Paid)`, `Sum(o => o.Total)`, `Average(...)`, `All(o => o.Paid)`.
+- `MaxBy(o => o.Total)` returns the whole order with the largest total.
+--- why
+LINQ's aggregates express each statistic in one call; checking `Any()` first avoids the exception `Average` throws on empty input.
+--- mistakes
+- Calling `Average` on an empty list → `InvalidOperationException`.
+- Using `Max(o => o.Total)` when you need the customer (that returns only the number).
+
+=== lesson cs-39-03
+title: Deferred execution
+type: quiz
+minutes: 5
+skills: linq
+--- explain
+Most LINQ operators are **deferred** (lazy): building a query doesn't run it. It runs when you **enumerate** it (`foreach`, `ToList()`, `Count()`, `First()`…), and it runs **again each time** you enumerate:
+
+```csharp
+var numbers = new List<int> { 1, 2, 3 };
+var big = numbers.Where(n => n > 1);   // nothing runs yet
+numbers.Add(10);
+Console.WriteLine(big.Count());        // 3 — sees the added item
+```
+
+Call `ToList()`/`ToArray()` to take a snapshot and avoid repeating expensive queries.
+--- predict
+What does this print?
+```csharp
+var list = new List<int> { 1, 2, 3 };
+var doubled = list.Select(x => x * 2);
+list.Add(4);
+Console.WriteLine(string.Join(",", doubled));
+```
+> The query runs when string.Join enumerates it — after 4 was added.
+--- predict
+What does this print?
+```csharp
+var list = new List<int> { 1, 2, 3 };
+var snapshot = list.Select(x => x * 2).ToList();
+list.Add(4);
+Console.WriteLine(string.Join(",", snapshot));
+```
+> ToList ran the query immediately and stored the results.
+--- question
+Which of these executes a query immediately?
+[ ] `Where`
+[ ] `Select`
+[x] `ToList`
+> Where and Select build the query; ToList runs it.
+
+=== lesson cs-39-04
+title: Chapter exam — LINQ
+type: exam
+minutes: 5
+skills: linq
+--- predict
+What does this print?
+```csharp
+var words = new[] { "kiwi", "fig", "banana", "apple" };
+Console.WriteLine(string.Join(" ", words.OrderBy(w => w.Length).ThenBy(w => w)));
+```
+> Shortest first; ties alphabetical.
+--- predict
+What does this print?
+```csharp
+var nums = Enumerable.Range(1, 10);
+Console.WriteLine($"{nums.Where(n => n % 2 == 0).Sum()} {nums.Any(n => n > 9)} {nums.All(n => n > 0)} {nums.First(n => n > 3)}");
+```
+> Sum of evens, any above 9, all positive, first above 3.
+--- question
+What does `FirstOrDefault` return for a `List<string>` with no matching element?
+[x] null
+[ ] An empty string
+[ ] It throws
+> The default value of a reference type is null.

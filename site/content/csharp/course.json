@@ -162,6 +162,22 @@
   {
    "file": "35-nullable.cfl",
    "n": 35
+  },
+  {
+   "file": "36-files.cfl",
+   "n": 36
+  },
+  {
+   "file": "37-json.cfl",
+   "n": 37
+  },
+  {
+   "file": "38-testing.cfl",
+   "n": 38
+  },
+  {
+   "file": "39-linq.cfl",
+   "n": 39
   }
  ],
  "plan": [

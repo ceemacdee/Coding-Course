@@ -10,7 +10,7 @@ _Last updated: 2026-12-18_
 | 2 | Real Python (Pyodide) and C# (Roslyn + .NET WASM) execution in Web Workers | ✅ Done, verified in Chromium |
 | 3 | Lesson engine, marking system, editor, hints, solutions, submissions | ✅ Done |
 | 4 | Beginner curriculum (Python ch. 1–17, C# ch. 1–18) | ✅ Done — 205 lessons, all validated |
-| 5 | Intermediate curriculum | ⏳ Not started |
+| 5 | Intermediate curriculum (Python ch. 18–34, C# ch. 19–39) | ✅ Done — all validated |
 | 6 | Advanced curriculum | ⏳ Not started |
 | 7 | Projects, achievements, gamification, practice, revision | ✅ Systems done; project content follows the curriculum |
 | 8 | Performance, offline support, testing, deployment | ✅ Service worker, PWA, CI workflow, E2E test |
@@ -21,8 +21,8 @@ Only chapters listed here exist; every other planned chapter appears on the road
 
 | Course | Chapters written | Lessons | Validated |
 |---|---|---|---|
-| Python | 1–17 (Foundations tier complete) | 111 | ✅ |
-| C# | 1–18 (Foundations tier complete) | 94 | ✅ |
+| Python | 1–34 (Foundations + Intermediate complete) | 174 | ✅ |
+| C# | 1–39 (Foundations + Intermediate complete) | 149 | ✅ |
 
 ## Verified behaviour (automated)
 
