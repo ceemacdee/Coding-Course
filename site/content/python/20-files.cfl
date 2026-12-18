@@ -1,0 +1,295 @@
+chapter: py-20
+title: File handling (virtual files)
+level: intermediate
+summary: Read and write text files with open() and with-blocks, process files line by line, append logs, and manage paths with pathlib — on CodeForge's in-browser file system.
+
+=== lesson py-20-01
+title: Writing and reading files
+type: code
+difficulty: 2
+minutes: 7
+skills: files
+--- objective
+Write text to a file and read it back with `open()` and `with`.
+--- explain
+`open(path, mode)` returns a **file object**. Common modes: `"r"` read (default), `"w"` write (creates or **overwrites**), `"a"` append.
+
+Always use a `with` block — it **closes the file automatically**, even if an error happens:
+
+```python
+with open("notes.txt", "w") as f:
+    f.write("first line\n")
+    f.write("second line\n")
+
+with open("notes.txt") as f:
+    text = f.read()
+```
+
+`write` doesn't add newlines for you — include `\n` yourself.
+
+**About CodeForge files:** your code runs in a virtual, in-memory file system inside the browser. Files your program creates exist while it runs (the project folder is the current directory), so every file operation here is real Python — it just isn't your computer's hard drive.
+--- task
+Write `save_log(path, entries)` that writes each entry on its own line to `path` (overwriting the file), and `load_log(path)` that returns the lines as a list **without** the trailing newlines.
+
+```python
+save_log("mission.log", ["launch", "orbit", "landing"])
+load_log("mission.log")   # ["launch", "orbit", "landing"]
+```
+--- starter
+def save_log(path, entries):
+    pass
+
+
+def load_log(path):
+    pass
+--- solution
+def save_log(path, entries):
+    with open(path, "w") as f:
+        for entry in entries:
+            f.write(entry + "\n")
+
+
+def load_log(path):
+    with open(path) as f:
+        return f.read().splitlines()
+--- tests
+@cf.test("round trip")
+def _():
+    cf.call("save_log", "mission.log", ["launch", "orbit", "landing"])
+    cf.equal(["launch", "orbit", "landing"], cf.call("load_log", "mission.log"))
+
+@cf.test("file format is one entry per line")
+def _():
+    cf.call("save_log", "a.log", ["x", "y"])
+    with open("a.log") as f:
+        cf.equal("x\ny\n", f.read(), "file contents")
+
+@cf.test("overwrites existing files", hidden=True)
+def _():
+    cf.call("save_log", "b.log", ["old", "stuff"])
+    cf.call("save_log", "b.log", ["new"])
+    cf.equal(["new"], cf.call("load_log", "b.log"))
+    cf.call("save_log", "c.log", [])
+    cf.equal([], cf.call("load_log", "c.log"), "empty log")
+--- hints
+- `with open(path, "w") as f:` then `f.write(entry + "\n")` in a loop.
+- To read, `f.read().splitlines()` splits on line breaks and drops them.
+- Mode `"w"` replaces any previous contents.
+--- why
+The `with` block guarantees the file is closed (and flushed) when the block ends. `splitlines()` removes the newline characters that `save_log` added.
+--- mistakes
+- Forgetting `"\n"`, so all entries end up on one line.
+- Using `f.readlines()`, which keeps the `\n` on each line.
+
+=== lesson py-20-02
+title: Processing files line by line
+type: code
+difficulty: 2
+minutes: 8
+skills: files, loops, exceptions
+--- objective
+Iterate over a file's lines efficiently and skip bad data.
+--- explain
+A file object is **iterable** — looping over it yields one line at a time, without loading the whole file into memory:
+
+```python
+with open("data.txt") as f:
+    for line in f:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        ...
+```
+
+That's how you process files far bigger than RAM. Strip each line, skip blanks and comments, and handle malformed rows gracefully.
+--- task
+`sensor.txt` holds one temperature per line, with blank lines, `#` comments and occasional garbage. Write `average_temperature(path)` returning `(average, valid_count, bad_count)` with the average rounded to 2 decimals (or `None` if no valid readings). Blank lines and comments aren't counted as bad.
+
+A sample file is created for you by the starter so you can test with **Run**.
+--- starter
+with open("sensor.txt", "w") as f:
+    f.write("# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+
+
+def average_temperature(path):
+    pass
+
+
+print(average_temperature("sensor.txt"))
+--- solution
+with open("sensor.txt", "w") as f:
+    f.write("# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+
+
+def average_temperature(path):
+    total = 0.0
+    valid = 0
+    bad = 0
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            try:
+                total += float(line)
+                valid += 1
+            except ValueError:
+                bad += 1
+    average = round(total / valid, 2) if valid else None
+    return average, valid, bad
+
+
+print(average_temperature("sensor.txt"))
+--- tests
+def write(name, text):
+    with open(name, "w") as f:
+        f.write(text)
+
+@cf.test("sample file")
+def _():
+    write("t1.txt", "# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+    cf.equal((22.33, 3, 1), cf.call("average_temperature", "t1.txt"))
+
+@cf.test("no valid readings")
+def _():
+    write("t2.txt", "# nothing\n\nN/A\n")
+    cf.equal((None, 0, 1), cf.call("average_temperature", "t2.txt"))
+
+@cf.test("whitespace and negatives", hidden=True)
+def _():
+    write("t3.txt", "  -5  \n5\n\t\n10.5x\n")
+    cf.equal((0.0, 2, 1), cf.call("average_temperature", "t3.txt"))
+--- hints
+- Loop `for line in f:` and `strip()` each line.
+- `continue` past blank lines and lines starting with `#`.
+- Wrap `float(line)` in `try`/`except ValueError` to count bad lines.
+--- why
+Line-by-line iteration keeps memory use constant. Stripping first means indented or padded lines still parse, and `try`/`except` turns garbage into a statistic instead of a crash.
+--- mistakes
+- Dividing by zero when there are no valid readings.
+- Counting comments or blank lines as bad data.
+
+=== lesson py-20-03
+title: Appending and paths
+type: code
+difficulty: 3
+minutes: 8
+skills: files, strings
+--- objective
+Append to files and manage folders and paths with `pathlib`.
+--- explain
+Mode `"a"` **appends** to the end of a file (creating it if needed) — perfect for logs.
+
+The modern way to handle paths is `pathlib.Path`:
+
+```python
+from pathlib import Path
+
+logs = Path("logs")
+logs.mkdir(exist_ok=True)              # create a folder
+file = logs / "today.log"              # join paths with /
+file.write_text("hello\n")             # quick write
+print(file.read_text())                # quick read
+print(file.exists(), file.name, file.suffix)   # True today.log .log
+for p in sorted(logs.glob("*.log")):   # find files
+    print(p.name)
+```
+--- task
+Write `log_event(folder, day, message)` that appends `message` as a new line to the file `<folder>/<day>.log`, creating the folder if needed. Then write `list_logs(folder)` that returns a **sorted** list of `(file_name, line_count)` tuples for every `.log` file in the folder.
+--- starter
+from pathlib import Path
+
+
+def log_event(folder, day, message):
+    pass
+
+
+def list_logs(folder):
+    pass
+--- solution
+from pathlib import Path
+
+
+def log_event(folder, day, message):
+    directory = Path(folder)
+    directory.mkdir(parents=True, exist_ok=True)
+    with open(directory / f"{day}.log", "a") as f:
+        f.write(message + "\n")
+
+
+def list_logs(folder):
+    result = []
+    for path in sorted(Path(folder).glob("*.log")):
+        line_count = len(path.read_text().splitlines())
+        result.append((path.name, line_count))
+    return result
+--- tests
+@cf.test("appends events")
+def _():
+    log = cf.fn("log_event")
+    cf.guard(log, "ops", "2026-12-18", "boot")
+    cf.guard(log, "ops", "2026-12-18", "scan")
+    cf.guard(log, "ops", "2026-12-19", "dock")
+    with open("ops/2026-12-18.log") as f:
+        cf.equal("boot\nscan\n", f.read(), "2026-12-18.log contents")
+
+@cf.test("lists logs with line counts")
+def _():
+    log = cf.fn("log_event")
+    for day, msg in [("b", "1"), ("a", "1"), ("a", "2")]:
+        cf.guard(log, "logs2", day, msg)
+    with open("logs2/notes.txt", "w") as f:
+        f.write("not a log\n")
+    cf.equal([("a.log", 2), ("b.log", 1)], cf.call("list_logs", "logs2"))
+
+@cf.test("nested folders", hidden=True)
+def _():
+    cf.guard(cf.fn("log_event"), "deep/nested", "x", "hello")
+    cf.equal([("x.log", 1)], cf.call("list_logs", "deep/nested"))
+--- hints
+- `Path(folder).mkdir(parents=True, exist_ok=True)` creates the folder (and parents) if missing.
+- Open `Path(folder) / f"{day}.log"` in mode `"a"` and write the message plus `\n`.
+- `Path(folder).glob("*.log")` finds the log files; sort them and count lines with `read_text().splitlines()`.
+--- why
+Appending never destroys earlier entries, which is exactly what a log needs. `pathlib` makes joining, globbing and reading paths readable and portable across operating systems.
+--- mistakes
+- Opening with `"w"`, which wipes earlier events.
+- Forgetting `exist_ok=True`, so the second call fails with `FileExistsError`.
+
+=== lesson py-20-04
+title: Chapter exam — files
+type: exam
+minutes: 5
+skills: files
+--- question
+What does opening a file with mode `"w"` do to an existing file?
+[x] Erases its contents and starts writing from the beginning
+[ ] Appends to the end
+[ ] Raises an error
+> Use `"a"` to append instead.
+--- question
+Why use `with open(...) as f:`?
+[ ] It's the only way to open files
+[x] It closes the file automatically, even if an exception occurs
+[ ] It makes reading faster
+> The context manager guarantees cleanup.
+--- predict
+What does this print?
+```python
+with open("t.txt", "w") as f:
+    f.write("a\nb\n")
+with open("t.txt", "a") as f:
+    f.write("c\n")
+with open("t.txt") as f:
+    lines = f.readlines()
+print(lines)
+```
+> Append mode adds to the end; readlines keeps the newline characters.
+--- predict
+What does this print?
+```python
+from pathlib import Path
+p = Path("reports") / "2026" / "q4.csv"
+print(p.name, p.suffix, p.stem, p.parent.name)
+```
+> name is the final component, suffix the extension, stem the name without it, parent the containing folder.

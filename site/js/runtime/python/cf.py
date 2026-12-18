@@ -153,6 +153,33 @@ def module(stdin="", fresh=False):
     return mod
 
 
+def imp(module_name):
+    """Imports one of the learner's own modules (e.g. "geometry" for geometry.py) with friendly errors."""
+    import importlib
+    import cf_runtime
+    _purge()
+    if not os.path.exists(os.path.join(_project, module_name.replace(".", "/") + ".py")):
+        raise TestFailure(f"I couldn't find the file {module_name}.py. Create it with the + button above the editor.")
+    out = io.StringIO()
+    old = sys.stdout
+    sys.stdout = out
+    try:
+        return importlib.import_module(module_name)
+    except Exception as e:
+        err = cf_runtime.describe_error(e)
+        where = f" on line {err['line']} of {err.get('file', module_name + '.py')}" if err.get("line") else ""
+        raise TestFailure(f"Importing {module_name} failed with {err['type']}{where}: {err['message']}", error=err)
+    finally:
+        sys.stdout = old
+
+
+def attr(mod, name, kind="function"):
+    """Gets a function/class from an imported module with a friendly failure."""
+    if not hasattr(mod, name):
+        raise TestFailure(f"{mod.__name__}.py should define a {kind} named '{name}'.")
+    return getattr(mod, name)
+
+
 def loaded_output():
     """What the program printed while being loaded by module()."""
     return module()._cf_output

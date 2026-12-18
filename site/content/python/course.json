@@ -90,6 +90,34 @@
   {
    "file": "17-debugging.cfl",
    "n": 17
+  },
+  {
+   "file": "18-scope.cfl",
+   "n": 18
+  },
+  {
+   "file": "19-modules.cfl",
+   "n": 19
+  },
+  {
+   "file": "20-files.cfl",
+   "n": 20
+  },
+  {
+   "file": "21-json-csv.cfl",
+   "n": 21
+  },
+  {
+   "file": "22-comprehensions.cfl",
+   "n": 22
+  },
+  {
+   "file": "23-oop.cfl",
+   "n": 23
+  },
+  {
+   "file": "24-classes.cfl",
+   "n": 24
   }
  ],
  "plan": [

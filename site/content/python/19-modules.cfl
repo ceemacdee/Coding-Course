@@ -1,0 +1,288 @@
+chapter: py-19
+title: Modules and imports
+level: intermediate
+summary: Split programs across files, import modules and names, use the standard library, and protect script code with the __main__ guard.
+
+=== lesson py-19-01
+title: Importing from the standard library
+type: code
+difficulty: 2
+minutes: 6
+skills: modules
+--- objective
+Use `import`, `from … import …` and aliases with standard-library modules.
+--- explain
+A **module** is a file of Python code. Python ships with a huge **standard library** of modules. Three ways to import:
+
+```python
+import math                    # use as math.sqrt(...)
+from statistics import mean    # use as mean(...)
+import datetime as dt          # alias: dt.date(...)
+```
+
+- `import module` keeps names tidy behind the module prefix — clear where they come from.
+- `from module import name` is convenient for frequently used names.
+- Avoid `from module import *` — it dumps unknown names into your namespace.
+
+Useful modules: `math`, `random`, `statistics`, `datetime`, `collections`, `itertools`, `json`, `csv`, `re`, `pathlib`.
+--- task
+Write `summarize(values)` that returns a dict with:
+
+- `"mean"` and `"median"` from the `statistics` module (rounded to 2 decimals)
+- `"stdev"` — the sample standard deviation from `statistics`, rounded to 2 decimals (`0.0` if fewer than 2 values)
+- `"hypot"` — `math.hypot` of the first two values (the length of the vector)
+
+```python
+summarize([3, 4, 5, 10])
+# {"mean": 5.5, "median": 4.5, "stdev": 3.11, "hypot": 5.0}
+```
+--- starter
+def summarize(values):
+    return {}
+--- solution
+import math
+from statistics import mean, median, stdev
+
+
+def summarize(values):
+    return {
+        "mean": round(mean(values), 2),
+        "median": round(median(values), 2),
+        "stdev": round(stdev(values), 2) if len(values) >= 2 else 0.0,
+        "hypot": math.hypot(values[0], values[1]),
+    }
+--- tests
+@cf.test("example")
+def _():
+    cf.equal({"mean": 5.5, "median": 4.5, "stdev": 3.11, "hypot": 5.0}, cf.call("summarize", [3, 4, 5, 10]))
+
+@cf.test("other data", hidden=True)
+def _():
+    r = cf.call("summarize", [6, 8])
+    cf.equal(7.0, r["mean"], "mean")
+    cf.equal(1.41, r["stdev"], "stdev")
+    cf.equal(10.0, r["hypot"], "hypot")
+
+@cf.test("uses the statistics module")
+def _():
+    cf.require("statistics" in cf.code(), "Import from the statistics module.")
+--- hints
+- `from statistics import mean, median, stdev` at the top of the file.
+- `math.hypot(a, b)` computes √(a² + b²).
+- Guard `stdev` with a length check — it needs at least two values.
+--- why
+The standard library already implements correct, well-tested statistics; importing them is better than rewriting them. Imports go at the top of the file so dependencies are visible at a glance.
+--- mistakes
+- Writing your own (buggy) standard deviation formula.
+- Calling `stdev` on one value → `StatisticsError`.
+
+=== lesson py-19-02
+title: Your own modules
+type: code
+difficulty: 2
+minutes: 8
+skills: modules, functions
+--- objective
+Split code across files and import your own module.
+--- explain
+Any `.py` file is a module. If `geometry.py` sits next to `main.py`, you can write:
+
+```python
+# main.py
+import geometry
+print(geometry.circle_area(2))
+```
+
+Splitting code into modules keeps files focused: one module per topic, easy to test and reuse.
+
+This lesson has **two files**. Switch between them with the tabs above the editor (and use **+** to add files in your own projects).
+--- task
+In `geometry.py`, implement `circle_area(r)` (π r²) and `rectangle_area(w, h)`. In `main.py`, import the module and print:
+
+```
+Circle: 12.566
+Rectangle: 15
+```
+
+(circle area for r = 2 rounded to 3 decimals; rectangle 3 × 5).
+--- starter: main.py
+# import geometry and print the two areas
+--- starter: geometry.py
+import math
+
+
+def circle_area(r):
+    pass
+
+
+def rectangle_area(w, h):
+    pass
+--- solution: main.py
+import geometry
+
+print("Circle:", round(geometry.circle_area(2), 3))
+print("Rectangle:", geometry.rectangle_area(3, 5))
+--- solution: geometry.py
+import math
+
+
+def circle_area(r):
+    return math.pi * r ** 2
+
+
+def rectangle_area(w, h):
+    return w * h
+--- tests
+@cf.test("main.py prints both areas")
+def _():
+    cf.output("Circle: 12.566\nRectangle: 15", cf.run())
+
+@cf.test("geometry.py functions work")
+def _():
+    g = cf.imp("geometry")
+    cf.near(3.14159265, cf.guard(cf.attr(g, "circle_area"), 1), what="circle_area(1)")
+    cf.equal(12, cf.guard(cf.attr(g, "rectangle_area"), 3, 4), "rectangle_area(3, 4)")
+
+@cf.test("main.py imports geometry")
+def _():
+    cf.require("geometry" in cf.code("main.py"), "Import geometry in main.py.")
+--- hints
+- Fill in the two functions in `geometry.py` with `return` statements.
+- In `main.py`, start with `import geometry`.
+- Call them as `geometry.circle_area(2)` and `geometry.rectangle_area(3, 5)`.
+--- why
+`import geometry` loads `geometry.py` once and gives access to its functions through the module name. Keeping the formulas in their own module makes them reusable by other programs.
+--- mistakes
+- Writing `import geometry.py` — module names don't include the extension.
+- Printing inside the module functions instead of returning values.
+
+=== lesson py-19-03
+title: The __main__ guard
+type: code
+difficulty: 2
+minutes: 7
+skills: modules
+--- objective
+Make a file work both as a script and as an importable module.
+--- explain
+When Python runs a file directly, its special variable `__name__` is `"__main__"`. When the file is **imported**, `__name__` is the module's name. So:
+
+```python
+def main():
+    print("Running as a script")
+
+if __name__ == "__main__":
+    main()
+```
+
+The guarded code runs when you execute the file, but **not** when another file (or a test) imports it. This is the standard way to write reusable modules with a demo or command-line entry point.
+--- task
+`converter.py` has useful functions, but importing it currently prints a demo and asks for input. Wrap the demo code in a `main()` function and call it under the `__main__` guard. `main.py` imports `converter` and should print **only**:
+
+```
+5 km = 3.11 miles
+```
+--- starter: main.py
+import converter
+
+print(f"5 km = {converter.km_to_miles(5)} miles")
+--- starter: converter.py
+def km_to_miles(km):
+    return round(km * 0.621371, 2)
+
+
+def miles_to_km(miles):
+    return round(miles / 0.621371, 2)
+
+
+print("Converter demo")
+distance = float(input("km: "))
+print(km_to_miles(distance))
+--- solution: main.py
+import converter
+
+print(f"5 km = {converter.km_to_miles(5)} miles")
+--- solution: converter.py
+def km_to_miles(km):
+    return round(km * 0.621371, 2)
+
+
+def miles_to_km(miles):
+    return round(miles / 0.621371, 2)
+
+
+def main():
+    print("Converter demo")
+    distance = float(input("km: "))
+    print(km_to_miles(distance))
+
+
+if __name__ == "__main__":
+    main()
+--- tests
+@cf.test("main.py prints only the conversion")
+def _():
+    cf.output("5 km = 3.11 miles", cf.run())
+
+@cf.test("converter.py still works as a script")
+def _():
+    out = cf.run(stdin="10\n", main="converter.py")
+    cf.output("Converter demo\nkm: 6.21", out, "Running converter.py directly")
+
+@cf.test("uses the __main__ guard", hidden=True)
+def _():
+    cf.require("__main__" in cf.source("converter.py"), "Add if __name__ == \"__main__\": to converter.py.")
+--- hints
+- Move the three demo lines into `def main():`.
+- At the bottom of `converter.py` add `if __name__ == "__main__":` and call `main()` inside it.
+- Don't change `main.py`.
+--- why
+When `main.py` imports `converter`, `__name__` inside it is `"converter"`, so `main()` isn't called. Running `converter.py` directly sets `__name__` to `"__main__"`, so the demo still works.
+--- mistakes
+- Writing `if __name__ == "main":` — the value has double underscores on both sides.
+- Deleting the demo instead of guarding it.
+
+=== lesson py-19-04
+title: Packages and the collections module
+type: quiz
+minutes: 5
+skills: modules
+--- explain
+A **package** is a folder of modules (traditionally with an `__init__.py`). You import from it with dots: `from shapes.circle import area`.
+
+The standard library's `collections` module is worth knowing early:
+
+- `Counter` — counts hashable items: `Counter("banana")` → `{'a': 3, 'n': 2, 'b': 1}`
+- `defaultdict` — a dict that creates missing values automatically: `defaultdict(list)`
+- `namedtuple` — tuples with named fields
+- `deque` — a fast double-ended queue
+--- predict
+What does this print?
+```python
+from collections import Counter
+c = Counter("mississippi")
+print(c.most_common(2))
+```
+> Counter tallies characters; most_common returns the top entries, ties in first-seen order.
+--- predict
+What does this print?
+```python
+from collections import defaultdict
+groups = defaultdict(list)
+for word in ["apple", "avocado", "banana", "blueberry", "cherry"]:
+    groups[word[0]].append(word)
+print(dict(groups))
+```
+> Missing keys automatically get a fresh empty list, so appending just works.
+--- question
+Why is `from module import *` discouraged?
+[x] It imports unknown names that can silently shadow your own
+[ ] It's slower to run
+[ ] It only works for built-in modules
+> Explicit imports keep it obvious where each name comes from.
+--- question
+What is `__name__` set to inside a module that has been imported as `tools`?
+[ ] `"__main__"`
+[x] `"tools"`
+[ ] `None`
+> Only the file being run directly gets `"__main__"`.

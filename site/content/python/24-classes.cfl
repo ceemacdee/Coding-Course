@@ -1,0 +1,334 @@
+chapter: py-24
+title: Classes and objects
+level: intermediate
+summary: Go deeper with classes — class vs instance attributes, special methods like __str__, __repr__ and __eq__, class methods and static methods.
+
+=== lesson py-24-01
+title: __str__ and __repr__
+type: code
+difficulty: 2
+minutes: 7
+skills: classes
+--- objective
+Control how objects are displayed with `__str__` and `__repr__`.
+--- explain
+By default, printing an object shows something like `<__main__.Vector object at 0x7f…>`. Two **special methods** (also called *dunder* methods, for "double underscore") fix that:
+
+- `__str__(self)` — friendly text for users, used by `print()` and `str()`.
+- `__repr__(self)` — unambiguous text for developers, used in the console, in lists, and by `repr()`. Ideally it looks like code that recreates the object.
+
+```python
+class Point:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+    def __repr__(self):
+        return f"Point({self.x}, {self.y})"
+    def __str__(self):
+        return f"({self.x}, {self.y})"
+```
+
+If only `__repr__` is defined, `str()` falls back to it.
+--- task
+Write a class `Vector(x, y)` with `__repr__` returning `Vector(3, 4)` and `__str__` returning `<3, 4>`, plus a method `length()` returning the Euclidean length.
+
+```python
+v = Vector(3, 4)
+print(v)         # <3, 4>
+print([v])       # [Vector(3, 4)]
+v.length()       # 5.0
+```
+--- starter
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+--- solution
+import math
+
+
+class Vector:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+    def __repr__(self):
+        return f"Vector({self.x}, {self.y})"
+
+    def __str__(self):
+        return f"<{self.x}, {self.y}>"
+
+    def length(self):
+        return math.hypot(self.x, self.y)
+--- tests
+@cf.test("str and repr")
+def _():
+    v = cf.guard(cf.cls("Vector"), 3, 4)
+    cf.equal("<3, 4>", str(v), "str(v)")
+    cf.equal("Vector(3, 4)", repr(v), "repr(v)")
+    cf.equal("[Vector(3, 4)]", str([v]), "str([v])")
+
+@cf.test("length")
+def _():
+    cf.near(5.0, cf.guard(cf.guard(cf.cls("Vector"), 3, 4).length), what="Vector(3, 4).length()")
+    cf.near(13.0, cf.guard(cf.guard(cf.cls("Vector"), -5, 12).length), what="Vector(-5, 12).length()")
+--- hints
+- Both methods take only `self` and must **return** a string.
+- Lists show their items with `repr`, so `[v]` uses `__repr__`.
+- `math.hypot(self.x, self.y)` gives the length.
+--- why
+`print` calls `__str__`, while containers display items with `__repr__`. Defining both gives readable output for users and precise output for debugging.
+--- mistakes
+- Printing inside `__str__` instead of returning.
+- Defining only `__str__` and expecting lists to use it.
+
+=== lesson py-24-02
+title: Equality and comparison
+type: code
+difficulty: 3
+minutes: 8
+skills: classes
+--- objective
+Define what equality means for your objects with `__eq__` (and ordering with `__lt__`).
+--- explain
+By default `a == b` is only true if `a` and `b` are the **same object**. Usually you want *value* equality:
+
+```python
+class Money:
+    def __init__(self, cents):
+        self.cents = cents
+    def __eq__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return self.cents == other.cents
+    def __lt__(self, other):
+        return self.cents < other.cents
+```
+
+Returning `NotImplemented` (not `False`) for unknown types lets Python try the other operand's method. With `__lt__` defined, `sorted()` and `min()` work on your objects.
+
+Note: defining `__eq__` makes instances unhashable unless you also define `__hash__` — fine for mutable objects, which shouldn't be dict keys anyway.
+--- task
+Write `Version(major, minor, patch)` supporting `==` and `<` (compare major, then minor, then patch), a `__repr__` like `Version(1, 4, 2)`, and a class method `parse(text)` that creates a Version from `"1.4.2"`.
+
+```python
+sorted([Version(1, 10, 0), Version(1, 2, 5)])   # [Version(1, 2, 5), Version(1, 10, 0)]
+Version.parse("2.0.1") == Version(2, 0, 1)      # True
+```
+
+A **class method** receives the class (`cls`) instead of an instance and is often used as an alternative constructor:
+
+```python
+@classmethod
+def parse(cls, text):
+    ...
+    return cls(a, b, c)
+```
+--- starter
+class Version:
+    def __init__(self, major, minor, patch):
+        self.major = major
+        self.minor = minor
+        self.patch = patch
+--- solution
+class Version:
+    def __init__(self, major, minor, patch):
+        self.major = major
+        self.minor = minor
+        self.patch = patch
+
+    def _key(self):
+        return (self.major, self.minor, self.patch)
+
+    def __eq__(self, other):
+        if not isinstance(other, Version):
+            return NotImplemented
+        return self._key() == other._key()
+
+    def __lt__(self, other):
+        if not isinstance(other, Version):
+            return NotImplemented
+        return self._key() < other._key()
+
+    def __repr__(self):
+        return f"Version({self.major}, {self.minor}, {self.patch})"
+
+    @classmethod
+    def parse(cls, text):
+        major, minor, patch = (int(part) for part in text.split("."))
+        return cls(major, minor, patch)
+--- tests
+@cf.test("equality")
+def _():
+    V = cf.cls("Version")
+    cf.true(cf.guard(V, 1, 2, 3) == cf.guard(V, 1, 2, 3), "Version(1, 2, 3) should equal Version(1, 2, 3)")
+    cf.true(cf.guard(V, 1, 2, 3) != cf.guard(V, 1, 2, 4), "Version(1, 2, 3) should not equal Version(1, 2, 4)")
+
+@cf.test("ordering is numeric, not alphabetical")
+def _():
+    V = cf.cls("Version")
+    result = sorted([cf.guard(V, 1, 10, 0), cf.guard(V, 1, 2, 5), cf.guard(V, 0, 9, 9)])
+    cf.equal("[Version(0, 9, 9), Version(1, 2, 5), Version(1, 10, 0)]", repr(result), "sorted versions")
+
+@cf.test("parse", hidden=True)
+def _():
+    V = cf.cls("Version")
+    p = cf.guard(V.parse, "2.0.1")
+    cf.true(p == cf.guard(V, 2, 0, 1), "Version.parse('2.0.1') should equal Version(2, 0, 1)")
+    cf.true((p == "2.0.1") is False, "Comparing with a non-Version should be False, not an error")
+--- hints
+- Compare tuples: `(self.major, self.minor, self.patch) == (...)` — tuples compare item by item.
+- Return `NotImplemented` when `other` isn't a `Version`.
+- In `parse`, split on `"."`, convert to ints and `return cls(...)`.
+--- why
+Tuple comparison gives exactly the major → minor → patch ordering, so 1.10.0 correctly comes after 1.2.5 (string comparison would get this wrong). The class method builds an instance from text without needing an extra function.
+--- mistakes
+- Comparing version *strings*, where `"1.10" < "1.2"`.
+- Returning `False` instead of `NotImplemented` for other types (works, but blocks Python's fallback).
+
+=== lesson py-24-03
+title: Class attributes and static methods
+type: code
+difficulty: 3
+minutes: 8
+skills: classes
+--- objective
+Share data between all instances with class attributes, and add utility static methods.
+--- explain
+Attributes assigned in the **class body** belong to the class and are shared by all instances:
+
+```python
+class Sensor:
+    count = 0                 # class attribute
+    UNITS = ("C", "F", "K")   # shared constant
+
+    def __init__(self, name):
+        self.name = name      # instance attribute
+        Sensor.count += 1
+```
+
+A **static method** doesn't need the instance or the class — it's just a function that logically belongs with the class:
+
+```python
+    @staticmethod
+    def c_to_f(c):
+        return c * 9 / 5 + 32
+```
+
+Beware: assigning `self.count = …` would create an **instance** attribute that hides the class attribute — update shared state through the class name.
+--- task
+Write `class Sensor` with:
+
+- a class attribute `next_id = 1`
+- `__init__(self, name)` that assigns `self.id` from `next_id` and increments the class counter
+- a static method `validate_name(name)` returning `True` if the name is 3–12 characters of letters, digits or `-`
+- `__init__` should raise `ValueError` for invalid names (and **not** use up an id)
+
+```python
+a = Sensor("temp-1"); b = Sensor("gps")
+a.id, b.id      # 1, 2
+```
+--- starter
+class Sensor:
+    def __init__(self, name):
+        self.name = name
+--- solution
+class Sensor:
+    next_id = 1
+
+    def __init__(self, name):
+        if not Sensor.validate_name(name):
+            raise ValueError(f"invalid sensor name: {name!r}")
+        self.name = name
+        self.id = Sensor.next_id
+        Sensor.next_id += 1
+
+    @staticmethod
+    def validate_name(name):
+        if not 3 <= len(name) <= 12:
+            return False
+        for ch in name:
+            if not (ch.isalnum() or ch == "-"):
+                return False
+        return True
+--- tests
+@cf.test("ids increase")
+def _():
+    S = cf.cls("Sensor")
+    start = S.next_id
+    a = cf.guard(S, "temp-1")
+    b = cf.guard(S, "gps")
+    cf.equal(start, a.id, "first id")
+    cf.equal(start + 1, b.id, "second id")
+
+@cf.test("validate_name")
+def _():
+    v = cf.cls("Sensor").validate_name
+    cf.equal(True, cf.guard(v, "lidar-2"), "lidar-2")
+    cf.equal(False, cf.guard(v, "ab"), "too short")
+    cf.equal(False, cf.guard(v, "bad name"), "contains a space")
+
+@cf.test("invalid names are rejected without using an id", hidden=True)
+def _():
+    S = cf.cls("Sensor")
+    before = S.next_id
+    cf.raises(ValueError, S, "x")
+    cf.equal(before, S.next_id, "next_id after a failed creation")
+--- hints
+- `next_id = 1` goes directly in the class body.
+- In `__init__`, validate first, then use and increment `Sensor.next_id`.
+- Decorate `validate_name` with `@staticmethod` (it has no `self`).
+--- why
+The class attribute is shared, so every new sensor gets the next number. Validating before touching the counter means failed creations don't skip ids. The static method is reusable without creating a sensor.
+--- mistakes
+- Writing `self.next_id += 1`, which creates a per-instance copy and never advances the shared counter.
+- Incrementing the counter before validating.
+
+=== lesson py-24-04
+title: Chapter exam — classes
+type: exam
+minutes: 5
+skills: classes
+--- predict
+What does this print?
+```python
+class Counter:
+    total = 0
+    def __init__(self):
+        Counter.total += 1
+        self.mine = Counter.total
+
+a = Counter()
+b = Counter()
+print(a.mine, b.mine, Counter.total)
+```
+> The class attribute is shared; each instance stores the value at its creation.
+--- question
+Which method does `print(obj)` use?
+[x] `__str__` (falling back to `__repr__`)
+[ ] `__repr__` only
+[ ] `__init__`
+> print calls str(), which uses __str__ if defined.
+--- predict
+What does this print?
+```python
+class P:
+    def __init__(self, v):
+        self.v = v
+
+print(P(1) == P(1))
+
+class Q:
+    def __init__(self, v):
+        self.v = v
+    def __eq__(self, other):
+        return self.v == other.v
+
+print(Q(1) == Q(1))
+```
+> Without __eq__, == compares identity (two different objects → False).
+--- question
+What does a `@classmethod` receive as its first argument?
+[ ] The instance (`self`)
+[x] The class itself (`cls`)
+[ ] Nothing
+> That makes class methods ideal alternative constructors.
