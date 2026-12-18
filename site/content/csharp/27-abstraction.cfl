@@ -1,0 +1,173 @@
+chapter: cs-27
+title: Abstraction
+level: intermediate
+summary: Model concepts that are incomplete on their own with abstract classes and abstract members, and hide complex details behind simple interfaces.
+
+=== lesson cs-27-01
+title: Abstract classes
+type: code
+difficulty: 3
+minutes: 9
+skills: abstraction, inheritance
+--- objective
+Declare an abstract base class with abstract members that subclasses must implement.
+--- explain
+Some concepts are too general to exist on their own. A "sensor" is meaningless until you know *what* it senses. Mark such classes **`abstract`**:
+
+```csharp
+abstract class Sensor
+{
+    public string Id { get; }
+    protected Sensor(string id) => Id = id;
+
+    public abstract double Read();                     // no body: subclasses MUST implement
+    public string Describe() => $"{Id}: {Read():F1}";  // concrete, shared
+}
+
+class TemperatureSensor(string id, double value) : Sensor(id)
+{
+    public override double Read() => value;
+}
+```
+
+- You can't write `new Sensor(...)` (CS0144).
+- A concrete subclass must override every abstract member (CS0534 otherwise).
+- Abstract classes can still contain fields, constructors and concrete methods — that's the difference from interfaces.
+--- task
+Write `abstract class Shape` with `abstract double Area()`, `abstract double Perimeter()` and a concrete `string Describe()` returning `"<TypeName>: area=<Area:F2> perimeter=<Perimeter:F2>"` (use `GetType().Name`). Implement `Circle(double r)` and `RectangleShape(double w, double h)`.
+--- starter
+class Shape
+{
+}
+--- solution
+abstract class Shape
+{
+    public abstract double Area();
+    public abstract double Perimeter();
+    public string Describe() => $"{GetType().Name}: area={Area():F2} perimeter={Perimeter():F2}";
+}
+
+class Circle(double r) : Shape
+{
+    public override double Area() => Math.PI * r * r;
+    public override double Perimeter() => 2 * Math.PI * r;
+}
+
+class RectangleShape(double w, double h) : Shape
+{
+    public override double Area() => w * h;
+    public override double Perimeter() => 2 * (w + h);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("describe uses the overrides")]
+    public static void Describe()
+    {
+        CF.Equal("Circle: area=3.14 perimeter=6.28", CF.Invoke(CF.New("Circle", 1.0), "Describe"), "Circle(1).Describe()");
+        CF.Equal("RectangleShape: area=6.00 perimeter=10.00", CF.Invoke(CF.New("RectangleShape", 2.0, 3.0), "Describe"), "RectangleShape(2, 3).Describe()");
+    }
+
+    [Test("Shape is abstract")]
+    public static void Abstract()
+    {
+        var t = CF.Type("Shape");
+        CF.True(t.IsAbstract, "Declare Shape as abstract.");
+        CF.True(t.GetMethod("Area")?.IsAbstract == true, "Area() should be abstract in Shape.");
+    }
+}
+--- hints
+- `abstract class Shape` with `public abstract double Area();` (semicolon, no body).
+- `Describe` is a normal method that calls `Area()` and `Perimeter()`.
+- Each subclass uses `public override double Area() => ...`.
+--- why
+The abstract class defines *what* every shape can do while leaving *how* to each subclass; `Describe` works for any shape because it relies only on the abstract members.
+--- mistakes
+- Giving abstract methods a body.
+- Forgetting `override` in the subclasses.
+
+=== lesson cs-27-02
+title: Template methods
+type: code
+difficulty: 3
+minutes: 9
+skills: abstraction, design-patterns
+--- objective
+Fix an algorithm's skeleton in a base class and let subclasses fill in steps.
+--- explain
+A powerful use of abstraction is the **template method**: the base class defines the overall algorithm, and subclasses supply specific steps:
+
+```csharp
+abstract class Report
+{
+    public string Render() => Header() + "\n" + Body() + "\n-- end --";   // the template
+    protected virtual string Header() => "REPORT";
+    protected abstract string Body();                                    // required step
+}
+```
+
+Callers use the simple `Render()`; the complex, fixed structure is hidden inside the base class.
+--- task
+Write `abstract class Mission` with a public `List<string> Run()` that returns the log lines `"<Name>: prepare"`, then each line from the abstract `IEnumerable<string> Execute()`, then `"<Name>: complete"`. `Name` is an abstract property. Implement `SurveyMission` (Name `"Survey"`, executes `"scan sector 1"`, `"scan sector 2"`) and `SampleMission(int samples)` (Name `"Sample"`, executes `"collect sample k"` for k = 1..samples).
+--- starter
+abstract class Mission
+{
+}
+--- solution
+abstract class Mission
+{
+    public abstract string Name { get; }
+    protected abstract IEnumerable<string> Execute();
+
+    public List<string> Run()
+    {
+        var log = new List<string> { $"{Name}: prepare" };
+        log.AddRange(Execute());
+        log.Add($"{Name}: complete");
+        return log;
+    }
+}
+
+class SurveyMission : Mission
+{
+    public override string Name => "Survey";
+    protected override IEnumerable<string> Execute() => new[] { "scan sector 1", "scan sector 2" };
+}
+
+class SampleMission(int samples) : Mission
+{
+    public override string Name => "Sample";
+    protected override IEnumerable<string> Execute()
+    {
+        var steps = new List<string>();
+        for (int k = 1; k <= samples; k++) steps.Add($"collect sample {k}");
+        return steps;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("survey mission")]
+    public static void Survey() => CF.Sequence(new[] { "Survey: prepare", "scan sector 1", "scan sector 2", "Survey: complete" },
+        (IEnumerable<string>)CF.Invoke(CF.New("SurveyMission"), "Run")!);
+
+    [Test("sample mission")]
+    public static void Sample() => CF.Sequence(new[] { "Sample: prepare", "collect sample 1", "collect sample 2", "collect sample 3", "Sample: complete" },
+        (IEnumerable<string>)CF.Invoke(CF.New("SampleMission", 3), "Run")!);
+
+    [Test("zero samples", Hidden = true)]
+    public static void Zero() => CF.Sequence(new[] { "Sample: prepare", "Sample: complete" }, (IEnumerable<string>)CF.Invoke(CF.New("SampleMission", 0), "Run")!);
+}
+--- hints
+- Declare `public abstract string Name { get; }` and `protected abstract IEnumerable<string> Execute();`.
+- `Run()` builds the log: prepare, `AddRange(Execute())`, complete.
+- Subclasses override `Name` and `Execute`.
+--- why
+`Run` fixes the order (prepare → steps → complete) for every mission, so subclasses can't accidentally skip preparation or completion — they only describe their own steps.
+--- mistakes
+- Making `Run` virtual and re-implementing it in every subclass.
+- Returning `null` from `Execute` instead of an empty sequence.

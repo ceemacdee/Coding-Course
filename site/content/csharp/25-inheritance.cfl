@@ -1,0 +1,255 @@
+chapter: cs-25
+title: Inheritance
+level: intermediate
+summary: Derive classes from base classes, call base constructors, override virtual members, use protected members, and seal classes.
+
+=== lesson cs-25-01
+title: Deriving a class
+type: code
+difficulty: 2
+minutes: 8
+skills: inheritance, classes
+--- objective
+Create a subclass that reuses and extends a base class.
+--- explain
+A class can **inherit** from one base class with `:`:
+
+```csharp
+class Device
+{
+    public string Name { get; }
+    public Device(string name) { Name = name; }
+    public string Label() => $"[{Name}]";
+}
+
+class Thermometer : Device
+{
+    public Thermometer(string name) : base(name) { }    // call the base constructor
+    public double ToF(double c) => c * 9 / 5 + 32;
+}
+```
+
+- The subclass gets all accessible members of the base (`Name`, `Label()`).
+- `: base(...)` passes arguments to the base class constructor — required when the base has no parameterless constructor.
+- Inheritance means **"is-a"**: a thermometer *is a* device.
+--- task
+Given `Vehicle`, write `ElectricCar : Vehicle` with a constructor `ElectricCar(string name, double batteryKwh)` that calls `base(name, 4)`, a property `BatteryKwh`, and a method `double RangeKm(double kwhPer100Km)` returning `BatteryKwh / kwhPer100Km * 100` rounded to 1 decimal. The inherited `Describe()` must still work.
+--- starter
+class Vehicle
+{
+    public string Name { get; }
+    public int Wheels { get; }
+
+    public Vehicle(string name, int wheels)
+    {
+        Name = name;
+        Wheels = wheels;
+    }
+
+    public string Describe() => $"{Name} with {Wheels} wheels";
+}
+--- solution
+class Vehicle
+{
+    public string Name { get; }
+    public int Wheels { get; }
+
+    public Vehicle(string name, int wheels)
+    {
+        Name = name;
+        Wheels = wheels;
+    }
+
+    public string Describe() => $"{Name} with {Wheels} wheels";
+}
+
+class ElectricCar : Vehicle
+{
+    public double BatteryKwh { get; }
+
+    public ElectricCar(string name, double batteryKwh) : base(name, 4)
+    {
+        BatteryKwh = batteryKwh;
+    }
+
+    public double RangeKm(double kwhPer100Km) => Math.Round(BatteryKwh / kwhPer100Km * 100, 1);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("inherits Describe")]
+    public static void Describe()
+    {
+        var car = CF.New("ElectricCar", "Volt", 75.0);
+        CF.Equal("Volt with 4 wheels", CF.Invoke(car, "Describe"), "Describe()");
+    }
+
+    [Test("range calculation")]
+    public static void Range() => CF.Near(468.8, CF.Invoke(CF.New("ElectricCar", "Volt", 75.0), "RangeKm", 16.0), 1e-9, "RangeKm(16)");
+
+    [Test("is a Vehicle", Hidden = true)]
+    public static void IsA() => CF.True(CF.Type("ElectricCar").BaseType == CF.Type("Vehicle"), "ElectricCar should inherit from Vehicle.");
+}
+--- hints
+- `class ElectricCar : Vehicle`.
+- The constructor must call `: base(name, 4)`.
+- Don't redeclare `Name` or `Describe` — they're inherited.
+--- why
+`base(name, 4)` lets `Vehicle` initialise its own properties; `ElectricCar` adds only what's specific to electric cars.
+--- mistakes
+- Omitting `: base(...)` → CS7036 (no parameterless base constructor).
+- Duplicating `Describe` in the subclass.
+
+=== lesson cs-25-02
+title: virtual, override and base calls
+type: code
+difficulty: 3
+minutes: 9
+skills: inheritance, polymorphism
+--- objective
+Customise inherited behaviour with `virtual`/`override` and extend it via `base.`.
+--- explain
+A base class marks a method **`virtual`** to allow subclasses to replace it; a subclass uses **`override`**:
+
+```csharp
+class Motor
+{
+    public virtual string Status() => "motor idle";
+}
+class ServoMotor : Motor
+{
+    public override string Status() => base.Status() + " (servo)";
+}
+```
+
+- Without `virtual`, a method can't be overridden (CS0506).
+- `base.Status()` calls the parent's version — extend rather than duplicate.
+- `protected` members are visible to subclasses but not to outside code.
+- `sealed` prevents further inheritance or overriding.
+--- task
+Given `Motor`, write `ServoMotor : Motor` with:
+
+- constructor `(string name, int maxAngle)` calling `base(name)`
+- `int Angle` property (private setter) and `void Rotate(int angle)` clamping to `0..maxAngle`
+- an override of `Status()` returning the base status plus `" angle=<Angle>/<max>"`
+--- starter
+class Motor
+{
+    protected bool Running;
+    public string Name { get; }
+
+    public Motor(string name) => Name = name;
+
+    public void Start() => Running = true;
+
+    public virtual string Status() => $"{Name}: {(Running ? "running" : "stopped")}";
+}
+--- solution
+class Motor
+{
+    protected bool Running;
+    public string Name { get; }
+
+    public Motor(string name) => Name = name;
+
+    public void Start() => Running = true;
+
+    public virtual string Status() => $"{Name}: {(Running ? "running" : "stopped")}";
+}
+
+class ServoMotor : Motor
+{
+    private readonly int _maxAngle;
+    public int Angle { get; private set; }
+
+    public ServoMotor(string name, int maxAngle) : base(name)
+    {
+        _maxAngle = maxAngle;
+    }
+
+    public void Rotate(int angle) => Angle = Math.Clamp(angle, 0, _maxAngle);
+
+    public override string Status() => base.Status() + $" angle={Angle}/{_maxAngle}";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("status extends the base")]
+    public static void Status()
+    {
+        var s = CF.New("ServoMotor", "S1", 180);
+        CF.Equal("S1: stopped angle=0/180", CF.Invoke(s, "Status"), "Status()");
+        CF.Invoke(s, "Start");
+        CF.Invoke(s, "Rotate", 90);
+        CF.Equal("S1: running angle=90/180", CF.Invoke(s, "Status"), "Status() after Start and Rotate(90)");
+    }
+
+    [Test("rotation clamps")]
+    public static void Clamp()
+    {
+        var s = CF.New("ServoMotor", "S2", 120);
+        CF.Invoke(s, "Rotate", 500);
+        CF.Equal(120, CF.Get(s, "Angle"), "Angle after Rotate(500)");
+        CF.Invoke(s, "Rotate", -10);
+        CF.Equal(0, CF.Get(s, "Angle"), "Angle after Rotate(-10)");
+    }
+
+    [Test("overrides via a Motor reference", Hidden = true)]
+    public static void Polymorphic()
+    {
+        var s = CF.New("ServoMotor", "S3", 90);
+        var baseMethod = CF.Type("Motor").GetMethod("Status")!;
+        CF.Equal("S3: stopped angle=0/90", baseMethod.Invoke(s, null), "calling Status() through a Motor reference");
+        CF.SourceContains("base.Status()", "Reuse the base implementation with base.Status().");
+    }
+}
+--- hints
+- `public override string Status() => base.Status() + $" angle=...";`
+- Store `maxAngle` in a private readonly field.
+- `Math.Clamp(angle, 0, _maxAngle)` keeps the angle in range.
+--- why
+Because `Status` is virtual, even code holding a `Motor` reference calls the servo's override — that's what the hidden test checks. `base.Status()` reuses the parent's formatting.
+--- mistakes
+- Using `new` instead of `override` (it hides the method, so `Motor` references call the old version).
+- Copying the base status text instead of calling `base.Status()`.
+
+=== lesson cs-25-03
+title: Chapter exam — inheritance
+type: exam
+minutes: 5
+skills: inheritance
+--- predict
+What does this print?
+```csharp
+Animal a = new Dog();
+Console.WriteLine(a.Speak());
+
+class Animal { public virtual string Speak() => "..."; }
+class Dog : Animal { public override string Speak() => "Woof"; }
+```
+> The override runs even through an Animal reference.
+--- question
+How many base classes can a C# class inherit from?
+[x] One
+[ ] Two
+[ ] Unlimited
+> C# has single inheritance of classes (but a class can implement many interfaces).
+--- predict
+What does this print?
+```csharp
+var c = new Child();
+
+class Parent { public Parent() => Console.Write("P"); }
+class Child : Parent { public Child() => Console.WriteLine("C"); }
+```
+> The base constructor always runs first.
+--- question
+What does `sealed` on a class do?
+[ ] Makes all its members private
+[x] Prevents other classes from inheriting from it
+[ ] Makes it static
+> string, for example, is sealed.
