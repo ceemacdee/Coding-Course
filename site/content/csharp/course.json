@@ -198,6 +198,26 @@
   {
    "file": "44-extension-methods.cfl",
    "n": 44
+  },
+  {
+   "file": "45-pattern-matching.cfl",
+   "n": 45
+  },
+  {
+   "file": "46-async.cfl",
+   "n": 46
+  },
+  {
+   "file": "47-tasks.cfl",
+   "n": 47
+  },
+  {
+   "file": "48-multithreading.cfl",
+   "n": 48
+  },
+  {
+   "file": "49-memory.cfl",
+   "n": 49
   }
  ],
  "plan": [
