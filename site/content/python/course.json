@@ -1,0 +1,322 @@
+{
+ "id": "python",
+ "lang": "python",
+ "title": "Python",
+ "tagline": "From your first print() to async services, algorithms and databases.",
+ "description": "A complete path from zero programming experience to advanced Python: data structures, OOP, testing, algorithms, generators, decorators, async, sqlite3 and software design \u2014 all running on real CPython in your browser.",
+ "difficulty": "Beginner \u2192 Advanced",
+ "icon": "python",
+ "mainFile": "main.py",
+ "runtime": "Pyodide (CPython 3.14 on WebAssembly)",
+ "tiers": [
+  {
+   "id": "beginner",
+   "title": "Foundations"
+  },
+  {
+   "id": "intermediate",
+   "title": "Intermediate"
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced"
+  }
+ ],
+ "chapters": [
+  {
+   "file": "01-intro.cfl",
+   "n": 1
+  },
+  {
+   "file": "02-execution.cfl",
+   "n": 2
+  }
+ ],
+ "plan": [
+  {
+   "n": 1,
+   "title": "Introduction to programming",
+   "level": "beginner"
+  },
+  {
+   "n": 2,
+   "title": "How computers execute code",
+   "level": "beginner"
+  },
+  {
+   "n": 3,
+   "title": "Printing and comments",
+   "level": "beginner"
+  },
+  {
+   "n": 4,
+   "title": "Variables and data types",
+   "level": "beginner"
+  },
+  {
+   "n": 5,
+   "title": "Arithmetic and operators",
+   "level": "beginner"
+  },
+  {
+   "n": 6,
+   "title": "Strings and formatting",
+   "level": "beginner"
+  },
+  {
+   "n": 7,
+   "title": "Boolean logic",
+   "level": "beginner"
+  },
+  {
+   "n": 8,
+   "title": "Conditional statements",
+   "level": "beginner"
+  },
+  {
+   "n": 9,
+   "title": "User input",
+   "level": "beginner"
+  },
+  {
+   "n": 10,
+   "title": "Loops",
+   "level": "beginner"
+  },
+  {
+   "n": 11,
+   "title": "Functions",
+   "level": "beginner"
+  },
+  {
+   "n": 12,
+   "title": "Lists",
+   "level": "beginner"
+  },
+  {
+   "n": 13,
+   "title": "Tuples",
+   "level": "beginner"
+  },
+  {
+   "n": 14,
+   "title": "Dictionaries",
+   "level": "beginner"
+  },
+  {
+   "n": 15,
+   "title": "Sets",
+   "level": "beginner"
+  },
+  {
+   "n": 16,
+   "title": "Error handling",
+   "level": "beginner"
+  },
+  {
+   "n": 17,
+   "title": "Debugging",
+   "level": "beginner"
+  },
+  {
+   "n": 18,
+   "title": "Scope and namespaces",
+   "level": "intermediate"
+  },
+  {
+   "n": 19,
+   "title": "Modules and imports",
+   "level": "intermediate"
+  },
+  {
+   "n": 20,
+   "title": "File handling (virtual files)",
+   "level": "intermediate"
+  },
+  {
+   "n": 21,
+   "title": "JSON and CSV",
+   "level": "intermediate"
+  },
+  {
+   "n": 22,
+   "title": "List and dictionary comprehensions",
+   "level": "intermediate"
+  },
+  {
+   "n": 23,
+   "title": "Object-oriented programming",
+   "level": "intermediate"
+  },
+  {
+   "n": 24,
+   "title": "Classes and objects",
+   "level": "intermediate"
+  },
+  {
+   "n": 25,
+   "title": "Inheritance",
+   "level": "intermediate"
+  },
+  {
+   "n": 26,
+   "title": "Encapsulation",
+   "level": "intermediate"
+  },
+  {
+   "n": 27,
+   "title": "Polymorphism",
+   "level": "intermediate"
+  },
+  {
+   "n": 28,
+   "title": "Recursion",
+   "level": "intermediate"
+  },
+  {
+   "n": 29,
+   "title": "Lambda functions",
+   "level": "intermediate"
+  },
+  {
+   "n": 30,
+   "title": "Functional programming",
+   "level": "intermediate"
+  },
+  {
+   "n": 31,
+   "title": "Type hints",
+   "level": "intermediate"
+  },
+  {
+   "n": 32,
+   "title": "Unit testing",
+   "level": "intermediate"
+  },
+  {
+   "n": 33,
+   "title": "Regular expressions",
+   "level": "intermediate"
+  },
+  {
+   "n": 34,
+   "title": "Working with APIs (mock data)",
+   "level": "intermediate"
+  },
+  {
+   "n": 35,
+   "title": "Advanced data structures",
+   "level": "advanced"
+  },
+  {
+   "n": 36,
+   "title": "Algorithms",
+   "level": "advanced"
+  },
+  {
+   "n": 37,
+   "title": "Big O notation",
+   "level": "advanced"
+  },
+  {
+   "n": 38,
+   "title": "Searching and sorting",
+   "level": "advanced"
+  },
+  {
+   "n": 39,
+   "title": "Linked lists",
+   "level": "advanced"
+  },
+  {
+   "n": 40,
+   "title": "Stacks and queues",
+   "level": "advanced"
+  },
+  {
+   "n": 41,
+   "title": "Trees and graphs",
+   "level": "advanced"
+  },
+  {
+   "n": 42,
+   "title": "Dynamic programming",
+   "level": "advanced"
+  },
+  {
+   "n": 43,
+   "title": "Iterators and generators",
+   "level": "advanced"
+  },
+  {
+   "n": 44,
+   "title": "Decorators",
+   "level": "advanced"
+  },
+  {
+   "n": 45,
+   "title": "Context managers",
+   "level": "advanced"
+  },
+  {
+   "n": 46,
+   "title": "Advanced object-oriented programming",
+   "level": "advanced"
+  },
+  {
+   "n": 47,
+   "title": "Dataclasses",
+   "level": "advanced"
+  },
+  {
+   "n": 48,
+   "title": "Asynchronous programming",
+   "level": "advanced"
+  },
+  {
+   "n": 49,
+   "title": "Concurrency concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 50,
+   "title": "Memory management",
+   "level": "advanced"
+  },
+  {
+   "n": 51,
+   "title": "Software architecture",
+   "level": "advanced"
+  },
+  {
+   "n": 52,
+   "title": "Design patterns",
+   "level": "advanced"
+  },
+  {
+   "n": 53,
+   "title": "Performance optimization",
+   "level": "advanced"
+  },
+  {
+   "n": 54,
+   "title": "Database fundamentals (sqlite3)",
+   "level": "advanced"
+  },
+  {
+   "n": 55,
+   "title": "Backend development concepts",
+   "level": "advanced"
+  },
+  {
+   "n": 56,
+   "title": "Professional software development practices",
+   "level": "advanced"
+  },
+  {
+   "n": 57,
+   "title": "Final capstone project",
+   "level": "advanced"
+  }
+ ]
+}

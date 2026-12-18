@@ -1,0 +1,230 @@
+chapter: cs-01
+title: Introduction to C# and .NET
+level: beginner
+summary: Write and run your first C# program, and learn how C# code becomes a running program.
+
+=== lesson cs-01-01
+title: Your first C# program
+type: code
+difficulty: 1
+minutes: 4
+skills: console-output
+--- objective
+Compile and run a real C# program and change what it displays.
+--- explain
+A **program** is a precise list of instructions that the computer follows exactly. **C#** (pronounced "C sharp") is a programming language created by Microsoft. It runs on **.NET**, a platform that provides everything a C# program needs at runtime.
+
+`Console.WriteLine(...)` displays a line of text in the **console** (the panel below the editor). Text inside double quotes is a **string**. Every statement in C# ends with a **semicolon** `;`.
+
+When you press **Run** (`Ctrl`+`Enter`), CodeForge hands your code to **Roslyn** — the real C# compiler — then runs the result on the .NET runtime, both compiled to WebAssembly so they work inside your browser.
+--- example
+```csharp
+Console.WriteLine("Hello, World!");
+```
+Output:
+```
+Hello, World!
+```
+--- task
+Press **Run** to see what the program does. Then change it so that it prints exactly:
+
+```
+Hello, CodeForge!
+```
+
+Press **Submit** to check your work.
+--- expected
+The console shows `Hello, CodeForge!`.
+--- starter
+Console.WriteLine("Hello, World!");
+--- solution
+Console.WriteLine("Hello, CodeForge!");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints Hello, CodeForge!")]
+    public static void Prints() => CF.Output("Hello, CodeForge!", CF.Run());
+
+    [Test("uses Console.WriteLine")]
+    public static void UsesWriteLine() => CF.SourceContains("Console.WriteLine", "Use Console.WriteLine to display the message.");
+}
+--- hints
+- Only the text inside the quotation marks needs to change.
+- Replace `World` with `CodeForge`, keeping the comma, space and exclamation mark.
+- The line should read `Console.WriteLine("Hello, CodeForge!");` — don't forget the semicolon.
+--- why
+`Console.WriteLine("Hello, CodeForge!");` passes the string to the `WriteLine` method of the `Console` class. It writes the text followed by a line break. The quotes mark the start and end of the string and are not printed.
+--- mistakes
+- Deleting the semicolon at the end. In C# every statement must end with `;`.
+- Changing capital letters. C# is case-sensitive: `console.writeline` doesn't exist.
+
+=== lesson cs-01-02
+title: How C# becomes a running program
+type: quiz
+minutes: 5
+skills: dotnet, compiler
+--- explain
+C# is a **compiled** language. Running a C# program has two stages:
+
+1. **Compile.** The C# compiler (called **Roslyn**) checks your code and translates it into **IL** (Intermediate Language), stored in an *assembly* (a `.dll` file). If your code breaks the language rules, compilation fails and **nothing runs** — you get *compiler errors* such as `CS1002: ; expected`.
+2. **Run.** The .NET runtime loads the assembly and executes the IL. On a desktop it converts IL to machine code with a JIT (just-in-time) compiler. In your browser, CodeForge uses the .NET runtime built for **WebAssembly**.
+
+Because the compiler checks the whole program first, many mistakes are caught **before** the program starts — one of C#'s great strengths.
+--- question
+What does the C# compiler (Roslyn) produce from your source code?
+[ ] Machine code for one specific processor only
+[x] IL (Intermediate Language) in an assembly, which the .NET runtime then executes
+[ ] A Python script
+> The compiler outputs IL. The .NET runtime turns IL into running code — on a PC via JIT compilation, in CodeForge via the WebAssembly build of .NET.
+--- question
+Your program has a compiler error on line 10. What happens when you press Run?
+[ ] Lines 1–9 run, then it stops
+[x] Nothing runs — the program must compile successfully before it can start
+[ ] .NET skips line 10
+> Compilation happens before execution. A single compiler error means there is no program to run yet.
+--- question
+What is .NET?
+[x] The platform (runtime and libraries) that C# programs run on
+[ ] A website for downloading C#
+[ ] Another name for the C# compiler
+> .NET provides the runtime that executes your code plus a huge standard library (collections, text, files, JSON, networking and more).
+
+=== lesson cs-01-03
+title: Statements run in order
+type: code
+difficulty: 1
+minutes: 5
+skills: console-output, sequence
+--- objective
+Write several statements and see that they execute from top to bottom.
+--- explain
+Each line ending in `;` here is a **statement**. C# executes statements **from top to bottom**, one at a time. Each `Console.WriteLine` call produces its own line in the console.
+
+This file uses **top-level statements**: you write instructions directly in the file and C# wraps them in a hidden `Main` method — the program's entry point. You'll see the full structure in the next chapter.
+--- example
+```csharp
+Console.WriteLine("Boot sequence");
+Console.WriteLine("Systems online");
+```
+--- task
+Print this countdown, one item per line, in this order:
+
+```
+3
+2
+1
+Liftoff!
+```
+--- starter
+// Print the countdown here, one Console.WriteLine per line.
+Console.WriteLine("3");
+--- solution
+Console.WriteLine("3");
+Console.WriteLine("2");
+Console.WriteLine("1");
+Console.WriteLine("Liftoff!");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the full countdown in order")]
+    public static void Countdown() => CF.Output("3\n2\n1\nLiftoff!", CF.Run());
+
+    [Test("uses one WriteLine per line")]
+    public static void SeparateStatements() =>
+        CF.True(System.Text.RegularExpressions.Regex.Matches(CF.Code, @"Console\.WriteLine\s*\(").Count >= 4,
+            "Use a separate Console.WriteLine statement for each line.");
+}
+--- hints
+- You need four `Console.WriteLine(...);` statements.
+- The order of the statements is the order of the output.
+- The last one is `Console.WriteLine("Liftoff!");`.
+--- why
+The four statements run one after another; each writes its text and a line break, so the items appear stacked in the order of the code.
+--- mistakes
+- Forgetting a semicolon after one of the statements (compiler error CS1002).
+- Putting everything in one string, which prints it all on one line.
+
+=== lesson cs-01-04
+title: Your first compiler error
+type: debug
+difficulty: 1
+minutes: 5
+skills: compiler-errors, console-output
+--- objective
+Read a compiler error and fix missing semicolons and quotes.
+--- explain
+When your code breaks C#'s rules, the compiler reports an **error** with:
+
+- an **error code** like `CS1002`,
+- the **line and column** where it noticed the problem,
+- a message like `; expected`.
+
+CodeForge also underlines the problem in the editor. Fix the first error, compile again, repeat.
+
+Two very common beginner errors:
+
+| Code | Meaning |
+|---|---|
+| `CS1002` | `; expected` — a statement is missing its semicolon |
+| `CS1010` | `Newline in constant` — a string is missing its closing `"` |
+--- task
+This program has **two** compiler errors. Fix them so it prints:
+
+```
+Status: OK
+All systems nominal
+```
+--- starter
+Console.WriteLine("Status: OK")
+Console.WriteLine("All systems nominal);
+--- solution
+Console.WriteLine("Status: OK");
+Console.WriteLine("All systems nominal");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints both status lines")]
+    public static void Prints() => CF.Output("Status: OK\nAll systems nominal", CF.Run());
+}
+--- hints
+- Press Run and read the error codes and line numbers.
+- Line 1 is missing the `;` at the end.
+- Line 2 is missing the closing `"` after `nominal`.
+--- why
+`CS1002` pointed at the missing semicolon on line 1 and `CS1010` at the unterminated string on line 2. With both fixed the program compiles, and both lines print.
+--- mistakes
+- Putting the semicolon inside the brackets: `Console.WriteLine("Status: OK";)`.
+- Adding the quote after the bracket: `("All systems nominal);"`.
+
+=== lesson cs-01-05
+title: Checkpoint — C# basics
+type: quiz
+minutes: 4
+skills: console-output, compiler-errors, dotnet
+--- predict
+What does this program print?
+```csharp
+Console.WriteLine("A");
+// Console.WriteLine("B");
+Console.WriteLine("C");
+```
+> Lines starting with `//` are comments, which the compiler ignores. Only `A` and `C` are printed.
+--- question
+Which line is a valid C# statement?
+[ ] `Console.WriteLine("Hi")`
+[ ] `console.writeline("Hi");`
+[x] `Console.WriteLine("Hi");`
+[ ] `Console.WriteLine(Hi");`
+> It needs the exact capitalisation, matching quotes, brackets, and a semicolon at the end.
+--- question
+What does the error code `CS1002` mean?
+[x] A semicolon is missing
+[ ] The program ran out of memory
+[ ] The program printed the wrong text
+> `CS1002: ; expected` — the compiler expected a semicolon to end a statement.

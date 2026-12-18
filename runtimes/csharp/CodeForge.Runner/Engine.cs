@@ -1,0 +1,564 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
+
+namespace CodeForge.Runner;
+
+/// <summary>
+/// Compiles learner code with the real Roslyn C# compiler and runs it on the .NET WebAssembly runtime.
+/// The same engine is used natively by the curriculum validator (tools/validate-csharp).
+/// </summary>
+public static class Engine
+{
+    public const string GlobalUsings =
+        "global using System;\nglobal using System.IO;\nglobal using System.Collections.Generic;\n" +
+        "global using System.Linq;\nglobal using System.Net.Http;\nglobal using System.Threading;\nglobal using System.Threading.Tasks;\n";
+
+    private static List<MetadataReference>? _refs;
+    private static string? _testingSource;
+    private static int _counter;
+
+    /// <summary>Optional output sink used when running natively (validator). In the browser output goes to JS.</summary>
+    public static Action<string, bool>? NativeWrite;
+    public static Func<string?>? NativeReadLine;
+    public static Func<IEnumerable<MetadataReference>>? NativeReferences;
+
+    private static List<MetadataReference> References
+    {
+        get
+        {
+            if (_refs != null) return _refs;
+            if (NativeReferences != null) return _refs = NativeReferences().ToList();
+            var asm = typeof(Engine).Assembly;
+            var list = new List<MetadataReference>();
+            foreach (var name in asm.GetManifestResourceNames())
+            {
+                if (!name.StartsWith("ref/")) continue;
+                using var s = asm.GetManifestResourceStream(name)!;
+                using var ms = new MemoryStream();
+                s.CopyTo(ms);
+                list.Add(MetadataReference.CreateFromImage(ms.ToArray(), filePath: name.Substring(4)));
+            }
+            return _refs = list;
+        }
+    }
+
+    public static string TestingSource
+    {
+        get
+        {
+            if (_testingSource != null) return _testingSource;
+            using var s = typeof(Engine).Assembly.GetManifestResourceStream("CodeForgeTesting.cs")!;
+            using var r = new StreamReader(s);
+            return _testingSource = r.ReadToEnd();
+        }
+    }
+
+    // Everything runs inside a thread-pool work item. On single-threaded WebAssembly this matters:
+    // code that does Task.Run(...).Result (Roslyn's PDB writer does, and so might learner code) can then
+    // have the inner task inlined from the local queue instead of failing with "Cannot wait on monitors".
+    public static Task<string> Warmup() => Task.Run(() =>
+    {
+        var sw = Stopwatch.StartNew();
+        var req = new Request { Mode = "check", Files = [new SourceFile { Name = "Warmup.cs", Content = "Console.WriteLine(\"warm\");" }] };
+        var (_, diags, _) = Compile(req, includeTests: false);
+        return JsonSerializer.Serialize(new { ms = sw.ElapsedMilliseconds, errors = diags.Where(d => d.Severity == "error").Select(d => d.Message).ToList() });
+    });
+
+    public static Task<string> Execute(string requestJson) => Task.Run(async () =>
+    {
+        var req = JsonSerializer.Deserialize<Request>(requestJson, JsonOpts)!;
+        var result = await ExecuteAsync(req);
+        return JsonSerializer.Serialize(result, JsonOpts);
+    });
+
+    public static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static async Task<Result> ExecuteAsync(Request req)
+    {
+        var result = new Result();
+        var sw = Stopwatch.StartNew();
+
+        // 1. Compile the learner's own files so that their errors are reported against their code.
+        var (userAsm, userDiags, userIsLibrary) = Compile(req, includeTests: false);
+        result.Diagnostics = userDiags;
+        result.CompileMs = sw.ElapsedMilliseconds;
+        if (userAsm == null)
+        {
+            result.Phase = "compile";
+            result.Ok = false;
+            return result;
+        }
+
+        if (req.Mode == "check")
+        {
+            result.Phase = "compile";
+            result.Ok = true;
+            return result;
+        }
+
+        if (req.Mode == "run")
+        {
+            result.Phase = "run";
+            if (userIsLibrary || userAsm.EntryPoint == null)
+            {
+                Out("Build succeeded. (There is no Main method or top-level code, so there was nothing to run.)\n", false);
+                result.Ok = true;
+                return result;
+            }
+            var writer = new HostWriter(false);
+            var errWriter = new HostWriter(true);
+            var oldOut = Console.Out; var oldErr = Console.Error;
+            Console.SetOut(writer); Console.SetError(errWriter);
+            Console.SetIn(req.Stdin != null ? new StringReader(req.Stdin) : new HostReader(writer));
+            var runSw = Stopwatch.StartNew();
+            try
+            {
+                await InvokeEntryPoint(userAsm.EntryPoint);
+                result.Ok = true;
+            }
+            catch (Exception ex)
+            {
+                result.Ok = false;
+                result.Exception = DescribeException(ex, req);
+            }
+            finally
+            {
+                writer.Flush(); errWriter.Flush();
+                Console.SetOut(oldOut); Console.SetError(oldErr); Console.SetIn(TextReader.Null);
+            }
+            result.RunMs = runSw.ElapsedMilliseconds;
+            return result;
+        }
+
+        // 2. Test mode: compile learner code + testing helpers + lesson tests together.
+        result.Phase = "test";
+        var (testAsm, testDiags, _) = Compile(req, includeTests: true);
+        if (testAsm == null)
+        {
+            // The learner's code compiles alone but not with the tests: something the tests use is missing.
+            result.Ok = false;
+            result.Phase = "test-compile";
+            result.TestCompileErrors = testDiags.Where(d => d.Severity == "error").ToList();
+            return result;
+        }
+        result.Tests = await RunTests(testAsm, req);
+        result.Ok = result.Tests.Count > 0 && result.Tests.All(t => t.Passed);
+        return result;
+    }
+
+    /// <summary>
+    /// For async Main / top-level await the compiler's entry point is a synthesized sync wrapper that blocks
+    /// (impossible on single-threaded WebAssembly). Find the real async method so it can be awaited.
+    /// </summary>
+    public static MethodInfo RealEntryPoint(MethodInfo entry)
+    {
+        if (entry.Name != "<Main>" || entry.DeclaringType == null) return entry;
+        var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        return entry.DeclaringType.GetMethods(flags).FirstOrDefault(m => m.Name == "<Main>$" && typeof(Task).IsAssignableFrom(m.ReturnType))
+            ?? entry.DeclaringType.GetMethods(flags).FirstOrDefault(m => m.Name == "Main" && typeof(Task).IsAssignableFrom(m.ReturnType))
+            ?? entry;
+    }
+
+    private static async Task InvokeEntryPoint(MethodInfo entry)
+    {
+        entry = RealEntryPoint(entry);
+        object?[]? args = entry.GetParameters().Length == 0 ? null : [Array.Empty<string>()];
+        object? ret;
+        try { ret = entry.Invoke(null, args); }
+        catch (TargetInvocationException tie) when (tie.InnerException != null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(tie.InnerException).Throw();
+            throw;
+        }
+        if (ret is Task t) await t;
+    }
+
+    public static (Assembly? asm, List<Diag> diags, bool isLibrary) Compile(Request req, bool includeTests)
+    {
+        var parse = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree>
+        {
+            CSharpSyntaxTree.ParseText(SourceText.From(GlobalUsings, Encoding.UTF8), parse, path: "GlobalUsings.g.cs")
+        };
+        foreach (var f in req.Files.Where(f => f.Name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
+            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(f.Content ?? "", Encoding.UTF8), parse, path: f.Name));
+        if (includeTests)
+        {
+            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(TestingSource, Encoding.UTF8), parse, path: "CodeForgeTesting.cs"));
+            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(req.Tests ?? "", Encoding.UTF8), parse, path: "LessonTests.cs"));
+        }
+
+        var name = "LearnerProgram" + Interlocked.Increment(ref _counter);
+        CSharpCompilationOptions Options(OutputKind kind) => new CSharpCompilationOptions(kind)
+            .WithOptimizationLevel(OptimizationLevel.Debug)
+            .WithNullableContextOptions(NullableContextOptions.Annotations)
+            .WithAllowUnsafe(true)
+            .WithConcurrentBuild(false);
+
+        var compilation = CSharpCompilation.Create(name, trees, References, Options(OutputKind.ConsoleApplication));
+        var all = compilation.GetDiagnostics();
+        bool isLibrary = false;
+        // No Main and no top-level statements: build as a class library instead (e.g. "write a class" lessons).
+        if (all.Any(d => d.Id == "CS5001"))
+        {
+            compilation = CSharpCompilation.Create(name, trees, References, Options(OutputKind.DynamicallyLinkedLibrary));
+            isLibrary = true;
+        }
+
+        using var pe = new MemoryStream();
+        using var pdb = new MemoryStream();
+        var emit = compilation.Emit(pe, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
+        var diags = emit.Diagnostics
+            .Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
+            .Where(d => d.Location.SourceTree?.FilePath != "GlobalUsings.g.cs")
+            .Where(d => includeTests || d.Location.SourceTree?.FilePath is not ("CodeForgeTesting.cs" or "LessonTests.cs"))
+            .OrderByDescending(d => d.Severity).ThenBy(d => d.Location.SourceSpan.Start)
+            .Take(50)
+            .Select(ToDiag).ToList();
+        if (!emit.Success) return (null, diags, isLibrary);
+        var pdbBytes = pdb.ToArray();
+        var asm = Assembly.Load(pe.ToArray(), pdbBytes);
+        lock (Pdbs) Pdbs[asm] = pdbBytes;
+        return (asm, diags, isLibrary);
+    }
+
+    private static Diag ToDiag(Diagnostic d)
+    {
+        var span = d.Location.GetLineSpan();
+        return new Diag
+        {
+            Id = d.Id,
+            Severity = d.Severity == DiagnosticSeverity.Error ? "error" : "warning",
+            Message = d.GetMessage(),
+            File = d.Location.SourceTree?.FilePath ?? "",
+            Line = span.StartLinePosition.Line + 1,
+            Column = span.StartLinePosition.Character + 1,
+            EndLine = span.EndLinePosition.Line + 1,
+            EndColumn = span.EndLinePosition.Character + 1,
+        };
+    }
+
+    private static readonly Dictionary<Assembly, byte[]> Pdbs = new();
+
+    /// <summary>Builds a readable stack trace with file/line info by reading sequence points from our own PDB.</summary>
+    private static (string stack, string? file, int? line) MapStack(Exception ex)
+    {
+        var lines = new List<string>();
+        string? firstFile = null; int? firstLine = null;
+        StackFrame[] frames;
+        try { frames = new StackTrace(ex, false).GetFrames(); } catch { frames = []; }
+        foreach (var frame in frames)
+        {
+            var m = frame.GetMethod();
+            if (m == null) continue;
+            var asm = m.Module.Assembly;
+            byte[]? pdb;
+            lock (Pdbs) Pdbs.TryGetValue(asm, out pdb);
+            var name = PrettyMethod(m);
+            if (pdb == null)
+            {
+                var ns = m.DeclaringType?.Namespace ?? "";
+                if (ns.StartsWith("CodeForge") || ns.StartsWith("System.Reflection") || ns.StartsWith("System.Runtime")) continue;
+                lines.Add($"   at {name}");
+                continue;
+            }
+            if (m.DeclaringType?.Namespace == "CodeForge.Testing" || m.DeclaringType?.Name == "LessonTests") continue;
+            var (file, line) = Locate(pdb, m.MetadataToken, frame.GetILOffset());
+            if (file != null && firstFile == null) { firstFile = file; firstLine = line; }
+            lines.Add(file != null ? $"   at {name} in {file}:line {line}" : $"   at {name}");
+        }
+        return (string.Join("\n", lines.Take(12)), firstFile, firstLine);
+    }
+
+    private static (string? file, int line) Locate(byte[] pdb, int methodToken, int ilOffset)
+    {
+        try
+        {
+            using var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbImage(System.Collections.Immutable.ImmutableArray.Create(pdb));
+            var reader = provider.GetMetadataReader();
+            var handle = System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDebugInformationHandle(methodToken & 0xFFFFFF);
+            var info = reader.GetMethodDebugInformation(handle);
+            System.Reflection.Metadata.SequencePoint? best = null, first = null;
+            foreach (var sp in info.GetSequencePoints())
+            {
+                if (sp.IsHidden) continue;
+                first ??= sp;
+                if (sp.Offset <= ilOffset) best = sp; else break;
+            }
+            best ??= first;
+            if (best == null) return (null, 0);
+            var doc = reader.GetDocument(best.Value.Document);
+            return (Path.GetFileName(reader.GetString(doc.Name)), best.Value.StartLine);
+        }
+        catch { return (null, 0); }
+    }
+
+    /// <summary>Turns compiler-generated names like Program.&lt;&lt;Main&gt;$&gt;g__Add|0_0 into Add.</summary>
+    public static string PrettyMethod(MethodBase m)
+    {
+        string Clean(string n)
+        {
+            var g = n.IndexOf("g__", StringComparison.Ordinal);
+            if (g >= 0) { n = n.Substring(g + 3); var bar = n.IndexOf('|'); if (bar >= 0) n = n.Substring(0, bar); return n; }
+            if (n == "<Main>$") return "Main (top-level code)";
+            if (n.StartsWith("<") && n.Contains('>')) n = n.Substring(1, n.IndexOf('>') - 1);
+            return n;
+        }
+        var type = m.DeclaringType;
+        var method = m.Name;
+        // async/iterator state machines: MoveNext inside a nested <Name>d__N type
+        if (method == "MoveNext" && type != null && type.Name.StartsWith("<")) { method = type.Name; type = type.DeclaringType; }
+        var typeName = type == null ? "" : (type.Name.StartsWith("<") ? Clean(type.Name) : type.Name);
+        var mn = Clean(method);
+        if (mn == "Main (top-level code)") return mn;
+        return (typeName.Length > 0 ? typeName + "." : "") + mn + "()";
+    }
+
+    private static readonly Regex LineRx = new(@"in (?<file>[^:\n]+?):line (?<line>\d+)", RegexOptions.Compiled);
+
+    private static ExceptionInfo DescribeException(Exception ex, Request req)
+    {
+        while (ex is TargetInvocationException { InnerException: not null } tie) ex = tie.InnerException;
+        if (ex is AggregateException { InnerExceptions.Count: 1 } ae) ex = ae.InnerExceptions[0];
+        var (stack, file, line) = MapStack(ex);
+        return new ExceptionInfo { Type = ex.GetType().FullName ?? ex.GetType().Name, Message = ex.Message, Stack = stack, File = file, Line = line };
+    }
+
+    private static async Task<List<TestResult>> RunTests(Assembly asm, Request req)
+    {
+        var results = new List<TestResult>();
+        var cf = asm.GetType("CodeForge.Testing.CF");
+        cf?.GetField("EntryPoint", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, asm.EntryPoint);
+        cf?.GetField("Source", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null,
+            string.Join("\n", req.Files.Where(f => f.Name.EndsWith(".cs")).Select(f => f.Content)));
+        cf?.GetField("UserAssembly", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, asm);
+
+        var methods = asm.GetTypes()
+            .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            .Select(m => (m, attr: m.GetCustomAttributes().FirstOrDefault(a => a.GetType().FullName == "CodeForge.Testing.TestAttribute")))
+            .Where(x => x.attr != null)
+            .OrderBy(x => x.m.MetadataToken)
+            .ToList();
+
+        var oldOut = Console.Out; var oldErr = Console.Error;
+        foreach (var (m, attr) in methods)
+        {
+            var at = attr!.GetType();
+            var tr = new TestResult
+            {
+                Name = (string?)at.GetProperty("Name")?.GetValue(attr) ?? m.Name,
+                Hidden = (bool)(at.GetProperty("Hidden")?.GetValue(attr) ?? false),
+                Hint = (string?)at.GetProperty("Hint")?.GetValue(attr),
+            };
+            var captured = new StringWriter();
+            Console.SetOut(captured); Console.SetError(captured); Console.SetIn(new StringReader(""));
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var ret = m.Invoke(null, null);
+                if (ret is Task t) await t;
+                tr.Passed = true;
+            }
+            catch (Exception ex)
+            {
+                while (ex is TargetInvocationException { InnerException: not null } tie) ex = tie.InnerException;
+                tr.Passed = false;
+                if (ex.GetType().FullName == "CodeForge.Testing.TestFailure")
+                {
+                    tr.Message = ex.Message;
+                    tr.Expected = (string?)ex.GetType().GetProperty("Expected")?.GetValue(ex);
+                    tr.Actual = (string?)ex.GetType().GetProperty("Actual")?.GetValue(ex);
+                    var inner = ex.InnerException;
+                    if (inner != null) tr.Exception = DescribeException(inner, req);
+                }
+                else
+                {
+                    tr.Exception = DescribeException(ex, req);
+                    tr.Message = $"Your code threw {tr.Exception.Type}: {tr.Exception.Message}";
+                }
+            }
+            finally
+            {
+                Console.SetOut(oldOut); Console.SetError(oldErr); Console.SetIn(TextReader.Null);
+            }
+            tr.Ms = sw.ElapsedMilliseconds;
+            var o = captured.ToString();
+            if (o.Length > 4000) o = o.Substring(0, 4000) + "\n… (output truncated)";
+            tr.Output = o;
+            results.Add(tr);
+        }
+        return results;
+    }
+
+    internal static void Out(string text, bool isError)
+    {
+        if (NativeWrite != null) NativeWrite(text, isError);
+        else Host.Write(text, isError);
+    }
+
+    internal static string? In()
+    {
+        if (NativeReadLine != null) return NativeReadLine();
+        return Host.ReadLine();
+    }
+}
+
+/// <summary>Streams console output to the page, batching writes to keep the worker fast.</summary>
+internal sealed class HostWriter(bool isError) : TextWriter
+{
+    private readonly StringBuilder _buf = new();
+    private readonly Stopwatch _sinceFlush = Stopwatch.StartNew();
+    public override Encoding Encoding => Encoding.UTF8;
+
+    public override void Write(char value)
+    {
+        _buf.Append(value);
+        MaybeFlush(value == '\n');
+    }
+
+    public override void Write(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        _buf.Append(value);
+        MaybeFlush(value.Contains('\n'));
+    }
+
+    public override void Write(char[] buffer, int index, int count)
+    {
+        _buf.Append(buffer, index, count);
+        MaybeFlush(Array.IndexOf(buffer, '\n', index, count) >= 0);
+    }
+
+    private void MaybeFlush(bool newline)
+    {
+        if (_buf.Length > 8192 || (newline && _sinceFlush.ElapsedMilliseconds > 30)) Flush();
+    }
+
+    public override void Flush()
+    {
+        if (_buf.Length == 0) return;
+        Engine.Out(_buf.ToString(), isError);
+        _buf.Clear();
+        _sinceFlush.Restart();
+    }
+}
+
+/// <summary>Reads lines typed by the learner in the console panel.</summary>
+internal sealed class HostReader(HostWriter output) : TextReader
+{
+    private string? _pending;
+    private int _pos;
+    private bool _eof;
+
+    public override string? ReadLine()
+    {
+        if (_pending != null && _pos < _pending.Length)
+        {
+            var rest = _pending.Substring(_pos).TrimEnd('\n');
+            _pending = null;
+            return rest;
+        }
+        _pending = null;
+        if (_eof) return null;
+        output.Flush();
+        var line = Engine.In();
+        if (line == null) _eof = true;
+        return line;
+    }
+
+    public override int Peek()
+    {
+        if (!Fill()) return -1;
+        return _pending![_pos];
+    }
+
+    public override int Read()
+    {
+        if (!Fill()) return -1;
+        return _pending![_pos++];
+    }
+
+    private bool Fill()
+    {
+        if (_pending != null && _pos < _pending.Length) return true;
+        if (_eof) return false;
+        output.Flush();
+        var line = Engine.In();
+        if (line == null) { _eof = true; return false; }
+        _pending = line + "\n";
+        _pos = 0;
+        return true;
+    }
+}
+
+public sealed class SourceFile
+{
+    public string Name { get; set; } = "Program.cs";
+    public string? Content { get; set; }
+}
+
+public sealed class Request
+{
+    public string Mode { get; set; } = "run";
+    public List<SourceFile> Files { get; set; } = [];
+    public string? Tests { get; set; }
+    public string? Stdin { get; set; }
+}
+
+public sealed class Diag
+{
+    public string Id { get; set; } = "";
+    public string Severity { get; set; } = "error";
+    public string Message { get; set; } = "";
+    public string File { get; set; } = "";
+    public int Line { get; set; }
+    public int Column { get; set; }
+    public int EndLine { get; set; }
+    public int EndColumn { get; set; }
+}
+
+public sealed class ExceptionInfo
+{
+    public string Type { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string? Stack { get; set; }
+    public string? File { get; set; }
+    public int? Line { get; set; }
+}
+
+public sealed class TestResult
+{
+    public string Name { get; set; } = "";
+    public bool Passed { get; set; }
+    public bool Hidden { get; set; }
+    public string? Message { get; set; }
+    public string? Expected { get; set; }
+    public string? Actual { get; set; }
+    public string? Hint { get; set; }
+    public string? Output { get; set; }
+    public ExceptionInfo? Exception { get; set; }
+    public long Ms { get; set; }
+}
+
+public sealed class Result
+{
+    public bool Ok { get; set; }
+    public string Phase { get; set; } = "compile";
+    public List<Diag> Diagnostics { get; set; } = [];
+    public List<Diag>? TestCompileErrors { get; set; }
+    public ExceptionInfo? Exception { get; set; }
+    public List<TestResult>? Tests { get; set; }
+    public long CompileMs { get; set; }
+    public long RunMs { get; set; }
+}

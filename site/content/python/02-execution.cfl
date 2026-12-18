@@ -1,0 +1,230 @@
+chapter: py-02
+title: How computers execute code
+level: beginner
+summary: Interpreters, statements, the order of execution and the difference between syntax errors and runtime errors.
+
+=== lesson py-02-01
+title: From text to running program
+type: quiz
+minutes: 5
+skills: interpreter
+--- explain
+A computer's processor (CPU) only understands **machine code**: very simple numeric instructions like "add these two numbers" or "jump to this address". Nobody wants to write that by hand, so we write in a **high-level language** such as Python and let a program translate it.
+
+There are two broad approaches:
+
+- A **compiler** translates the whole program into another form *before* it runs (C# works this way: the C# compiler turns your code into an intermediate language, which .NET then runs).
+- An **interpreter** reads the program and carries out its instructions as it goes. Python is usually run this way: the Python interpreter first converts your file to *bytecode* and then executes that bytecode, statement by statement.
+
+In CodeForge, the real CPython interpreter has been compiled to **WebAssembly**, a format browsers can run very fast. That's why your Python code runs without installing anything.
+--- question
+Which statement about the Python interpreter is true?
+[x] It reads your program and carries out its instructions while the program runs
+[ ] It converts your Python into a picture of the output
+[ ] It only works if you are connected to a server
+> An interpreter executes the program as it goes. In CodeForge it runs entirely inside your browser.
+--- question
+What does a CPU understand directly?
+[ ] Python
+[ ] English instructions
+[x] Machine code — very simple numeric instructions
+> High-level languages exist so humans don't have to write machine code. Translators (compilers and interpreters) bridge the gap.
+--- question
+What is WebAssembly used for in CodeForge?
+[ ] Storing your progress
+[x] Running the real Python interpreter (and the .NET runtime) at near-native speed inside the browser
+[ ] Drawing the user interface
+> Both language runtimes are compiled to WebAssembly so they can run in the browser without any installation.
+
+=== lesson py-02-02
+title: Statements and lines
+type: code
+difficulty: 1
+minutes: 5
+skills: print, sequence
+--- objective
+Recognise statements and predict their output order, including blank lines.
+--- explain
+Calling `print()` with **nothing** inside the brackets prints an empty line. That's useful for spacing output out so it is easier to read.
+
+```python
+print("Section 1")
+print()
+print("Section 2")
+```
+
+prints `Section 1`, then a blank line, then `Section 2`.
+
+Remember: one statement per line, executed top to bottom.
+--- task
+Print this report exactly, including the **blank line** between the two parts:
+
+```
+Diagnostics
+-----------
+
+Battery: 98%
+```
+--- starter
+print("Diagnostics")
+print("Battery: 98%")
+--- solution
+print("Diagnostics")
+print("-----------")
+print()
+print("Battery: 98%")
+--- tests
+@cf.test("prints the report with a blank line")
+def _():
+    out = cf.run()
+    cf.output("Diagnostics\n-----------\n\nBattery: 98%", out)
+--- hints
+- You need four print statements: title, dashes, blank line, battery.
+- `print()` with empty brackets produces a blank line.
+- The dashes line has 11 hyphens: `print("-----------")`.
+--- why
+Each statement produces one line. `print()` prints an empty string followed by a newline, which shows up as a blank line between the separator and the battery reading.
+--- mistakes
+- Using `print(" ")` for the blank line — it prints a space. It looks blank, but it is not empty.
+- Getting the number of dashes wrong. Count them, or copy them from the task.
+
+=== lesson py-02-03
+title: Syntax errors vs runtime errors
+type: debug
+difficulty: 2
+minutes: 6
+skills: syntax-errors, runtime-errors, tracebacks
+--- objective
+Tell the difference between a syntax error and a runtime error, and read a traceback.
+--- explain
+There are two big families of errors:
+
+| | When it happens | What runs? |
+|---|---|---|
+| **Syntax error** | Before the program starts — the grammar is wrong | Nothing |
+| **Runtime error** (exception) | While the program is running | Everything *before* the failing line |
+
+A runtime error produces a **traceback**. Read it from the **bottom up**:
+
+```
+Traceback (most recent call last):
+  File "main.py", line 2, in <module>
+    prnt("Hello")
+NameError: name 'prnt' is not defined
+```
+
+The last line says *what* went wrong (`NameError`: Python doesn't know any name called `prnt`). The line above shows *where*.
+--- task
+This program has a **runtime error**: the first line runs, then the program crashes.
+
+Run it, read the traceback, and fix it so it prints:
+
+```
+Starting
+Loading
+Done
+```
+--- starter
+print("Starting")
+Print("Loading")
+print("Done")
+--- solution
+print("Starting")
+print("Loading")
+print("Done")
+--- tests
+@cf.test("prints all three lines")
+def _():
+    cf.output("Starting\nLoading\nDone", cf.run())
+--- hints
+- The traceback ends with `NameError: name 'Print' is not defined`.
+- Python names are **case-sensitive**: `Print` and `print` are different names.
+- Change `Print` on line 2 to `print`.
+--- why
+`Print` (capital P) is not a built-in name, so Python raises `NameError` when it reaches line 2 — after line 1 has already printed `Starting`. Using the correct lowercase name `print` fixes it.
+--- mistakes
+- Reading only the first line of the traceback. The most useful information is at the bottom.
+- Assuming nothing ran: with a runtime error, everything before the crash has already happened.
+
+=== lesson py-02-04
+title: Fix the launch script
+type: debug
+difficulty: 2
+minutes: 6
+skills: syntax-errors, tracebacks
+--- objective
+Find and fix several small errors, one at a time.
+--- explain
+Real code often has more than one problem. Python reports **the first one it finds**. Fix it, run again, and repeat until the program works.
+
+Common culprits:
+
+- a missing or extra bracket `(` `)`
+- a missing quotation mark
+- a misspelled name such as `pirnt`
+--- task
+This script contains **three** bugs. Fix them so it prints:
+
+```
+T-minus 3
+T-minus 2
+T-minus 1
+Launch!
+```
+--- starter
+print("T-minus 3")
+print("T-minus 2"
+pirnt("T-minus 1")
+print("Launch!)
+--- solution
+print("T-minus 3")
+print("T-minus 2")
+print("T-minus 1")
+print("Launch!")
+--- tests
+@cf.test("prints the launch sequence")
+def _():
+    cf.output("T-minus 3\nT-minus 2\nT-minus 1\nLaunch!", cf.run())
+--- hints
+- Run the code, fix the problem it reports, then run again.
+- Line 2 is missing a closing bracket; line 4 is missing a closing quote.
+- Line 3 has a typo in the function name: it should be `print`.
+--- why
+Each bug blocks the program in a different way: the missing `)` and the missing `"` are syntax errors (nothing runs), and `pirnt` is a runtime `NameError`. Fixing all three gives four valid `print` statements.
+--- mistakes
+- Trying to fix everything at once without re-running. Fix, run, read, repeat.
+- Python sometimes reports an unclosed bracket on the *next* line — always check the line above the reported one too.
+
+=== lesson py-02-05
+title: Chapter exam — execution
+type: exam
+minutes: 6
+skills: interpreter, sequence, syntax-errors, runtime-errors
+--- question
+A program prints `A`, then crashes on line 3 with a `NameError`. What kind of error is this?
+[ ] A syntax error
+[x] A runtime error (exception)
+[ ] A compiler warning
+> Output appeared before the crash, so the program had started running: that is a runtime error.
+--- predict
+What does this program print before it crashes? (Type only the printed lines.)
+```python
+print("one")
+print("two")
+print(three)
+print("four")
+```
+> `one` and `two` print. Line 3 refers to a name `three` that doesn't exist (no quotes), so a `NameError` stops the program before `four`.
+--- question
+How should you read a traceback?
+[x] Start at the bottom: the last line says what went wrong, the lines above say where
+[ ] Start at the top and ignore the bottom line
+[ ] Tracebacks are only useful to experts
+> The final line names the error type and message. The `File ... line ...` entries above it show the path to the failing line.
+--- question
+Which of these lines is a valid Python statement?
+[ ] `print("Hi)`
+[ ] `print "Hi"`
+[x] `print("Hi")`
+[ ] `print(Hi")`
+> A function call needs brackets, and a string needs matching quotes at both ends.

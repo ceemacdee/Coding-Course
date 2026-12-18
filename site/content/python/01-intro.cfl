@@ -1,0 +1,265 @@
+chapter: py-01
+title: Introduction to programming
+level: beginner
+summary: What a program is, how to run one, and how to read what it prints.
+
+=== lesson py-01-01
+title: Your first program
+type: code
+difficulty: 1
+minutes: 4
+skills: print
+--- objective
+Run a real Python program and change what it displays.
+--- explain
+A **program** is a list of instructions that a computer follows exactly, one after another. Python is a *programming language*: a precise way of writing those instructions that both people and computers can read.
+
+The instruction `print(...)` tells Python to display something in the **console** (the panel under the editor). Text that you want to display goes inside quotation marks. Text in quotes is called a **string**.
+
+Press **Run** (or `Ctrl`+`Enter`) to execute the code in the editor. Nothing is faked here: your code runs on a real Python interpreter inside your browser.
+--- example
+```python
+print("Hello, World!")
+```
+Output:
+```
+Hello, World!
+```
+--- task
+The editor already contains a working program. First press **Run** to see what it does.
+
+Then change it so that it prints exactly:
+
+```
+Hello, CodeForge!
+```
+
+When you're happy, press **Submit** to check your work against the automated tests.
+--- expected
+The console shows `Hello, CodeForge!` on a single line.
+--- starter
+print("Hello, World!")
+--- solution
+print("Hello, CodeForge!")
+--- tests
+@cf.test("prints Hello, CodeForge!")
+def _():
+    cf.output("Hello, CodeForge!", cf.run())
+
+@cf.test("uses print()")
+def _():
+    cf.require(cf.calls("print"), "Use the print() function to display the message.")
+--- hints
+- Only the text *inside* the quotation marks needs to change.
+- Replace `World` with `CodeForge`. Keep the comma, the space and the exclamation mark.
+- The line should read `print("Hello, CodeForge!")` — capital H and capital C and F.
+--- why
+`print("Hello, CodeForge!")` hands the string `"Hello, CodeForge!"` to the `print` function, which writes it to the console followed by a new line. The quotation marks are not printed: they only mark where the text starts and ends.
+--- mistakes
+- Removing the quotation marks: `print(Hello, CodeForge!)` makes Python think `Hello` is a name it should look up, which causes an error.
+- Changing the capitalisation. Computers compare text exactly, so `hello` and `Hello` are different.
+- Typing a different number of spaces. `Hello,  CodeForge!` (two spaces) is not the same text.
+
+=== lesson py-01-02
+title: Instructions run in order
+type: code
+difficulty: 1
+minutes: 5
+skills: print, sequence
+--- objective
+Understand that statements execute from top to bottom, one at a time.
+--- explain
+Each line of code here is a **statement**: one complete instruction. Python runs statements **in order, from top to bottom**. It finishes one before starting the next.
+
+Each call to `print` produces its own line in the console, so three `print` statements produce three lines — in the same order as the code.
+
+This simple rule ("top to bottom, one at a time") is called **sequential execution**. Almost everything you will learn later — decisions, loops, functions — is a controlled way of changing which statement runs next.
+--- example
+```python
+print("Boot sequence")
+print("Systems online")
+```
+Output:
+```
+Boot sequence
+Systems online
+```
+--- task
+Write a program that prints this countdown, **one item per line, in this order**:
+
+```
+3
+2
+1
+Liftoff!
+```
+--- expected
+Four lines: `3`, `2`, `1`, `Liftoff!`.
+--- starter
+# Print the countdown here, one print() per line.
+print("3")
+--- solution
+print("3")
+print("2")
+print("1")
+print("Liftoff!")
+--- tests
+@cf.test("prints the full countdown in order")
+def _():
+    cf.output("3\n2\n1\nLiftoff!", cf.run())
+
+@cf.test("uses one print() per line")
+def _():
+    import ast
+    prints = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+    cf.require(len(prints) >= 4, "Use a separate print() statement for each line.")
+--- hints
+- You need four `print(...)` statements, one after another.
+- The order in the code is the order in the output. Start with `print("3")`.
+- The last line is `print("Liftoff!")` — check the capital L and the exclamation mark.
+--- why
+Python executes the four `print` statements one after another. Each one writes its text and then moves to a new line, so the console shows the four items stacked in the same order as the code.
+--- mistakes
+- Putting the lines in a different order — the output follows the code exactly.
+- Writing all four items inside one `print`, such as `print("3 2 1 Liftoff!")`, which prints them on a single line.
+
+=== lesson py-01-03
+title: Comments are for humans
+type: code
+difficulty: 1
+minutes: 4
+skills: comments, print
+--- objective
+Use comments to explain code, and understand that Python ignores them.
+--- explain
+A line that starts with `#` is a **comment**. Python skips comments completely — they exist to explain code to the humans who read it (including future you).
+
+A comment can also appear at the end of a line of code:
+
+```python
+print("Ready")  # tell the user we're ready
+```
+
+Comments are also handy for temporarily switching a line off without deleting it. This is called **commenting out** code.
+--- example
+```python
+# This program greets the crew
+print("Welcome aboard")
+# print("This line is switched off")
+```
+Output:
+```
+Welcome aboard
+```
+--- task
+The program below prints two lines, but only the first one should appear.
+
+**Comment out** the second `print` line so the program prints only:
+
+```
+Engines ready
+```
+
+Do not delete the line — put a `#` at the start of it.
+--- starter
+print("Engines ready")
+print("Self-destruct activated")
+--- solution
+print("Engines ready")
+# print("Self-destruct activated")
+--- tests
+@cf.test("prints only 'Engines ready'")
+def _():
+    cf.output("Engines ready", cf.run())
+
+@cf.test("keeps the second line as a comment")
+def _():
+    cf.require("Self-destruct activated" in cf.source(), "Comment the line out with # instead of deleting it.")
+--- hints
+- Python ignores everything after a `#` on a line.
+- Add `#` at the very beginning of the second line.
+- The second line should look like `# print("Self-destruct activated")`.
+--- why
+With a `#` in front, the whole second line becomes a comment. Python never runs it, so only `Engines ready` is printed — but the code is still there if you want to switch it back on.
+--- mistakes
+- Putting the `#` inside the quotes: `print("# Self-destruct activated")` still runs and prints the text with a `#`.
+- Deleting the line instead of commenting it out (the task asks you to keep it).
+
+=== lesson py-01-04
+title: Your first bug
+type: debug
+difficulty: 1
+minutes: 5
+skills: print, syntax-errors
+--- objective
+Read an error message and fix a missing quotation mark.
+--- explain
+Programmers make mistakes all the time — the skill is **reading the error message** and fixing them.
+
+If code breaks Python's grammar rules, Python refuses to run *any* of it and reports a **SyntaxError**. The message tells you:
+
+- the **file** and **line number** where Python noticed the problem,
+- the line itself, with a `^` pointing near the problem,
+- a short description, such as `unterminated string literal`.
+
+"Unterminated string" means a string was started with `"` but never closed with a matching `"`.
+--- task
+Press **Run** and read the error. Then fix the bug so the program prints:
+
+```
+Status: OK
+All systems nominal
+```
+--- starter
+print("Status: OK")
+print("All systems nominal)
+--- solution
+print("Status: OK")
+print("All systems nominal")
+--- tests
+@cf.test("prints both status lines")
+def _():
+    cf.output("Status: OK\nAll systems nominal", cf.run())
+--- hints
+- Run the code and look at the line number in the error.
+- Every string needs a quotation mark at the start **and** at the end.
+- Line 2 is missing its closing `"` before the `)`.
+--- why
+The second string started with `"` but never ended, so Python reached the end of the line still "inside" the text. Adding the closing quote — `"All systems nominal"` — makes the line valid, and both statements run.
+--- mistakes
+- Adding the quote after the bracket: `print("All systems nominal)"` — the bracket would then be part of the text and the call would never close.
+- Mixing quote types: `"All systems nominal'` — a string must end with the same kind of quote it started with.
+
+=== lesson py-01-05
+title: Checkpoint — programs and output
+type: quiz
+minutes: 4
+skills: print, sequence, comments
+--- question
+What is a computer program?
+[ ] A document that the computer reads and interprets loosely, like a person would
+[x] A precise list of instructions that the computer follows exactly, in order
+[ ] A picture of what should appear on the screen
+> Computers do exactly what the instructions say — no more, no less. That's why spelling, capital letters and punctuation matter.
+--- predict
+What does this program print?
+```python
+print("A")
+# print("B")
+print("C")
+```
+> The middle line is a comment, so Python skips it. Only `A` and `C` are printed, each on its own line.
+--- question
+A program has a SyntaxError on line 5. What happens when you run it?
+[ ] Lines 1–4 run, then it stops at line 5
+[x] Nothing runs: Python checks the whole file's grammar before running any of it
+[ ] Python skips line 5 and runs the rest
+> Python reads (parses) the entire file first. If the grammar is broken anywhere, no statement runs at all.
+--- predict
+What does this program print?
+```python
+print("Hello")
+print("hello")
+print("Hello")
+```
+> Each print produces its own line, in order. Capitalisation is kept exactly as written.
