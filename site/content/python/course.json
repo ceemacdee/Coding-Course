@@ -118,6 +118,22 @@
   {
    "file": "24-classes.cfl",
    "n": 24
+  },
+  {
+   "file": "25-inheritance.cfl",
+   "n": 25
+  },
+  {
+   "file": "26-encapsulation.cfl",
+   "n": 26
+  },
+  {
+   "file": "27-polymorphism.cfl",
+   "n": 27
+  },
+  {
+   "file": "28-recursion.cfl",
+   "n": 28
   }
  ],
  "plan": [

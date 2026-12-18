@@ -1,0 +1,313 @@
+chapter: py-25
+title: Inheritance
+level: intermediate
+summary: Build specialised classes from general ones — subclasses, overriding, super(), isinstance checks and when to prefer composition.
+
+=== lesson py-25-01
+title: Subclasses
+type: code
+difficulty: 2
+minutes: 7
+skills: inheritance, classes
+--- objective
+Create a subclass that inherits attributes and methods from a base class.
+--- explain
+**Inheritance** creates a new class from an existing one. The subclass gets everything from the base class and can add more:
+
+```python
+class Vehicle:
+    def __init__(self, name, wheels):
+        self.name = name
+        self.wheels = wheels
+
+    def describe(self):
+        return f"{self.name} with {self.wheels} wheels"
+
+class Truck(Vehicle):          # Truck inherits from Vehicle
+    def load(self, tonnes):
+        return f"{self.name} carries {tonnes} t"
+```
+
+`Truck("Hauler", 6).describe()` works even though `Truck` doesn't define `describe` — Python looks it up in the base class. Inheritance models an **"is-a"** relationship: a truck *is a* vehicle.
+--- task
+Given the `Device` base class, create `Thermometer(Device)` that adds a method `reading_f(celsius)` returning the Fahrenheit value (rounded to 1 decimal) **and** uses the inherited `label()`:
+
+```python
+t = Thermometer("TH-1", "lab")
+t.label()           # "TH-1 [lab]"
+t.reading_f(21.5)   # 70.7
+isinstance(t, Device)   # True
+```
+--- starter
+class Device:
+    def __init__(self, name, location):
+        self.name = name
+        self.location = location
+
+    def label(self):
+        return f"{self.name} [{self.location}]"
+--- solution
+class Device:
+    def __init__(self, name, location):
+        self.name = name
+        self.location = location
+
+    def label(self):
+        return f"{self.name} [{self.location}]"
+
+
+class Thermometer(Device):
+    def reading_f(self, celsius):
+        return round(celsius * 9 / 5 + 32, 1)
+--- tests
+@cf.test("inherits label()")
+def _():
+    t = cf.guard(cf.cls("Thermometer"), "TH-1", "lab")
+    cf.equal("TH-1 [lab]", cf.guard(t.label), "label()")
+
+@cf.test("adds reading_f()")
+def _():
+    t = cf.guard(cf.cls("Thermometer"), "TH-1", "lab")
+    cf.equal(70.7, cf.guard(t.reading_f, 21.5), "reading_f(21.5)")
+
+@cf.test("is a Device")
+def _():
+    T, D = cf.cls("Thermometer"), cf.cls("Device")
+    cf.true(issubclass(T, D), "Thermometer should inherit from Device: class Thermometer(Device):")
+    cf.true("label" not in T.__dict__, "Don't redefine label() — inherit it.")
+--- hints
+- Write `class Thermometer(Device):` — the base class goes in brackets.
+- You don't need an `__init__`: the inherited one already takes name and location.
+- Add only the new method `reading_f`.
+--- why
+Thermometer reuses Device's initialiser and `label` without copying them, and adds behaviour specific to thermometers.
+--- mistakes
+- Copy-pasting the base class code instead of inheriting.
+- Forgetting the base class in the brackets.
+
+=== lesson py-25-02
+title: Overriding and super()
+type: code
+difficulty: 3
+minutes: 9
+skills: inheritance, classes
+--- objective
+Override inherited methods and extend them with `super()`.
+--- explain
+A subclass can **override** a method by defining one with the same name. To *extend* rather than replace the parent's behaviour, call it with `super()`:
+
+```python
+class Vehicle:
+    def __init__(self, name):
+        self.name = name
+    def describe(self):
+        return self.name
+
+class ElectricCar(Vehicle):
+    def __init__(self, name, battery_kwh):
+        super().__init__(name)              # let Vehicle set up its part
+        self.battery_kwh = battery_kwh
+    def describe(self):
+        return super().describe() + f" ({self.battery_kwh} kWh)"
+```
+
+Always call `super().__init__(...)` in a subclass initialiser so the base class can initialise its attributes.
+--- task
+Given `Motor`, write `ServoMotor(Motor)` that:
+
+- takes an extra `max_angle` parameter (store it) and calls `super().__init__`
+- overrides `status()` to return the parent's status plus `" angle=<angle>/<max_angle>"`
+- adds `rotate(angle)` that sets `self.angle`, clamped to `0..max_angle`
+--- starter
+class Motor:
+    def __init__(self, name):
+        self.name = name
+        self.running = False
+
+    def start(self):
+        self.running = True
+
+    def status(self):
+        state = "running" if self.running else "stopped"
+        return f"{self.name}: {state}"
+--- solution
+class Motor:
+    def __init__(self, name):
+        self.name = name
+        self.running = False
+
+    def start(self):
+        self.running = True
+
+    def status(self):
+        state = "running" if self.running else "stopped"
+        return f"{self.name}: {state}"
+
+
+class ServoMotor(Motor):
+    def __init__(self, name, max_angle):
+        super().__init__(name)
+        self.max_angle = max_angle
+        self.angle = 0
+
+    def rotate(self, angle):
+        self.angle = max(0, min(self.max_angle, angle))
+
+    def status(self):
+        return super().status() + f" angle={self.angle}/{self.max_angle}"
+--- tests
+@cf.test("status extends the parent")
+def _():
+    s = cf.guard(cf.cls("ServoMotor"), "S1", 180)
+    cf.equal("S1: stopped angle=0/180", cf.guard(s.status), "status()")
+    cf.guard(s.start)
+    cf.guard(s.rotate, 90)
+    cf.equal("S1: running angle=90/180", cf.guard(s.status), "status() after start and rotate(90)")
+
+@cf.test("rotation is clamped")
+def _():
+    s = cf.guard(cf.cls("ServoMotor"), "S2", 120)
+    cf.guard(s.rotate, 500)
+    cf.equal(120, s.angle, "angle after rotate(500)")
+    cf.guard(s.rotate, -10)
+    cf.equal(0, s.angle, "angle after rotate(-10)")
+
+@cf.test("uses super()", hidden=True)
+def _():
+    cf.require(cf.calls("super"), "Call super().__init__(name) and super().status().")
+--- hints
+- `def __init__(self, name, max_angle):` then `super().__init__(name)`.
+- Start with `self.angle = 0`.
+- In `status`, return `super().status() + f" angle=..."`.
+--- why
+`super().__init__` sets up `name` and `running` exactly as `Motor` defines them, and `super().status()` reuses the parent's formatting — so a future change to `Motor` automatically applies to servos too.
+--- mistakes
+- Forgetting `super().__init__(name)`, so `self.running` doesn't exist.
+- Duplicating the parent's status logic instead of calling it.
+
+=== lesson py-25-03
+title: isinstance and class hierarchies
+type: code
+difficulty: 3
+minutes: 8
+skills: inheritance, polymorphism
+--- objective
+Work with a hierarchy of classes and check types with `isinstance`.
+--- explain
+`isinstance(obj, Class)` is `True` if `obj` is an instance of `Class` **or any subclass**. `issubclass(A, B)` checks class relationships.
+
+Use them sparingly: if you find yourself writing long `if isinstance(...) elif isinstance(...)` chains, it's usually a sign that the behaviour should be a **method** each subclass overrides (polymorphism — next chapters).
+
+All classes ultimately inherit from `object`.
+--- task
+Create `Shape` with `area()` returning `0` and `describe()` returning `"<ClassName> with area <area rounded to 2>"` (use `type(self).__name__`). Create `Circle(r)`, `Rectangle(w, h)` and `Square(side)`, where **Square inherits from Rectangle**. Each overrides `area()` as needed. Then write `total_area(shapes)` summing areas, rounded to 2 decimals.
+--- starter
+import math
+
+
+class Shape:
+    pass
+--- solution
+import math
+
+
+class Shape:
+    def area(self):
+        return 0
+
+    def describe(self):
+        return f"{type(self).__name__} with area {round(self.area(), 2)}"
+
+
+class Circle(Shape):
+    def __init__(self, r):
+        self.r = r
+
+    def area(self):
+        return math.pi * self.r ** 2
+
+
+class Rectangle(Shape):
+    def __init__(self, w, h):
+        self.w = w
+        self.h = h
+
+    def area(self):
+        return self.w * self.h
+
+
+class Square(Rectangle):
+    def __init__(self, side):
+        super().__init__(side, side)
+
+
+def total_area(shapes):
+    return round(sum(s.area() for s in shapes), 2)
+--- tests
+@cf.test("describe uses the class name")
+def _():
+    cf.equal("Circle with area 3.14", cf.guard(cf.guard(cf.cls("Circle"), 1).describe))
+    cf.equal("Square with area 9", cf.guard(cf.guard(cf.cls("Square"), 3).describe))
+
+@cf.test("hierarchy")
+def _():
+    sq = cf.guard(cf.cls("Square"), 2)
+    cf.true(isinstance(sq, cf.cls("Rectangle")), "A Square should be a Rectangle.")
+    cf.true(isinstance(sq, cf.cls("Shape")), "A Square should be a Shape.")
+
+@cf.test("total area")
+def _():
+    shapes = [cf.guard(cf.cls("Circle"), 1), cf.guard(cf.cls("Rectangle"), 2, 3), cf.guard(cf.cls("Square"), 2)]
+    cf.equal(13.14, cf.call("total_area", shapes))
+    cf.equal(0, cf.call("total_area", []), "no shapes")
+--- hints
+- `describe` in `Shape` calls `self.area()` — subclasses provide the real area.
+- `Square.__init__` only needs to call `super().__init__(side, side)`.
+- `total_area` can use `sum(s.area() for s in shapes)`.
+--- why
+Because `describe` calls `self.area()`, each subclass's own `area` is used automatically. `Square` reuses `Rectangle`'s area formula through inheritance.
+--- mistakes
+- Giving `Square` its own `w`/`h` logic instead of reusing `Rectangle`.
+- Hard-coding the class name string in each `describe`.
+
+=== lesson py-25-04
+title: Composition over inheritance
+type: quiz
+minutes: 5
+skills: inheritance, oop
+--- explain
+Inheritance is powerful but easy to overuse. A useful test: is it genuinely an **"is-a"** relationship?
+
+- A `Truck` **is a** `Vehicle` → inheritance fits.
+- A `Car` **has an** `Engine` → use **composition**: store an `Engine` object as an attribute.
+
+Deep inheritance trees become rigid: a change in a base class ripples through every subclass. Many experienced developers follow the guideline **"favour composition over inheritance"** — build objects out of smaller, focused objects.
+--- question
+Which relationship should be modelled with composition?
+[ ] `Dog` and `Animal`
+[x] `Robot` and `Battery`
+[ ] `Square` and `Shape`
+> A robot *has a* battery; it isn't a kind of battery.
+--- predict
+What does this print?
+```python
+class A:
+    def hello(self):
+        return "A"
+
+class B(A):
+    def hello(self):
+        return "B" + super().hello()
+
+class C(B):
+    pass
+
+print(C().hello(), isinstance(C(), A), issubclass(A, C))
+```
+> C inherits B's hello, which calls A's; C is (indirectly) an A, but A is not a subclass of C.
+--- question
+What does `super().__init__(...)` do in a subclass initialiser?
+[x] Runs the parent class's initialiser so it can set up its attributes
+[ ] Creates a second object
+[ ] Deletes the parent's attributes
+> Skipping it means base-class attributes are never created.
