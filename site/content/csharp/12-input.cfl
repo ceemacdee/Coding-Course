@@ -1,0 +1,433 @@
+chapter: cs-12
+title: User input
+level: beginner
+summary: Read input with Console.ReadLine, handle null and bad input, convert safely with TryParse, and build an interactive calculator.
+
+=== lesson cs-12-01
+title: Console.ReadLine
+type: code
+difficulty: 1
+minutes: 5
+skills: user-input, strings
+--- objective
+Read a line of text typed by the user.
+--- explain
+`Console.ReadLine()` waits for the user to type a line and press Enter, and returns it as a `string`:
+
+```csharp
+Console.Write("Call sign: ");
+string? callSign = Console.ReadLine();
+Console.WriteLine($"Welcome aboard, {callSign}!");
+```
+
+Use `Console.Write` (not `WriteLine`) for the prompt so the user types on the same line.
+
+The `?` in `string?` means the value **might be `null`** — `ReadLine` returns `null` when there's no more input (for example, when input is redirected from a file and runs out). You'll learn about nullable types in depth later; for now, `string?` is the honest type.
+
+In tests, input is simulated and typed text isn't echoed, so the expected output contains the prompt directly followed by your next output.
+--- task
+Prompt with `Call sign: `, read the answer, and print `Welcome aboard, <call sign>!`. For input `Falcon` the test output is:
+
+```
+Call sign: Welcome aboard, Falcon!
+```
+--- starter
+// Ask for the call sign
+--- solution
+Console.Write("Call sign: ");
+string? callSign = Console.ReadLine();
+Console.WriteLine($"Welcome aboard, {callSign}!");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("greets Falcon")]
+    public static void Falcon() => CF.Output("Call sign: Welcome aboard, Falcon!", CF.Run("Falcon"));
+
+    [Test("greets any name", Hidden = true)]
+    public static void Other() => CF.Output("Call sign: Welcome aboard, Nova 7!", CF.Run("Nova 7"));
+}
+--- hints
+- Prompt with `Console.Write("Call sign: ");`.
+- `string? callSign = Console.ReadLine();`
+- Print the greeting with interpolation.
+--- why
+`Write` leaves the cursor after the prompt; `ReadLine` returns the typed line, which is then used in the greeting.
+--- mistakes
+- Using `WriteLine` for the prompt (an extra line break appears).
+- Calling `ReadLine()` twice — each call waits for a new line.
+
+=== lesson cs-12-02
+title: Handling null and empty input
+type: code
+difficulty: 2
+minutes: 6
+skills: user-input, nullable
+--- objective
+Guard against `null` and blank input with `??` and `string.IsNullOrWhiteSpace`.
+--- explain
+Input can be missing (`null`) or blank (`""` or `"   "`). Two tools help:
+
+- The **null-coalescing operator** `??` supplies a fallback when a value is `null`:
+
+  ```csharp
+  string name = Console.ReadLine() ?? "";
+  ```
+
+- `string.IsNullOrWhiteSpace(s)` is `true` for `null`, empty, or whitespace-only strings.
+
+Always `Trim()` user input to remove accidental spaces.
+--- task
+Prompt `Name: `. If the (trimmed) input is null, empty or whitespace, print `Hello, stranger!`; otherwise print `Hello, <name>!`.
+--- starter
+Console.Write("Name: ");
+string? name = Console.ReadLine();
+Console.WriteLine($"Hello, {name}!");
+--- solution
+Console.Write("Name: ");
+string name = (Console.ReadLine() ?? "").Trim();
+if (string.IsNullOrWhiteSpace(name))
+{
+    Console.WriteLine("Hello, stranger!");
+}
+else
+{
+    Console.WriteLine($"Hello, {name}!");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("greets a name")]
+    public static void Named() => CF.Output("Name: Hello, Ada!", CF.Run("Ada"));
+
+    [Test("blank input")]
+    public static void Blank() => CF.Output("Name: Hello, stranger!", CF.Run("   "));
+
+    [Test("no input at all and padded names", Hidden = true)]
+    public static void NoInput()
+    {
+        CF.Output("Name: Hello, stranger!", CF.Run(""), "empty input (ReadLine returns null)");
+        CF.Output("Name: Hello, Grace!", CF.Run("  Grace  "), "padded name");
+    }
+}
+--- hints
+- `Console.ReadLine() ?? ""` replaces null with an empty string.
+- `.Trim()` removes surrounding spaces.
+- `string.IsNullOrWhiteSpace(name)` checks for blank input.
+--- why
+`??` guarantees a non-null string, `Trim` normalises it, and the blank check chooses between the two greetings — so the program never prints an awkward `Hello, !`.
+--- mistakes
+- Calling `.Trim()` directly on `ReadLine()` — it throws `NullReferenceException` when input is null.
+- Checking `name == ""` only, which misses `"   "`.
+
+=== lesson cs-12-03
+title: Reading numbers safely
+type: code
+difficulty: 2
+minutes: 7
+skills: user-input, type-conversion
+--- objective
+Convert input to numbers with `TryParse` and reject bad input.
+--- explain
+Combine `ReadLine` with `TryParse` to read numbers without risking an exception:
+
+```csharp
+Console.Write("Floor: ");
+if (int.TryParse(Console.ReadLine(), out int floor) && floor >= 1 && floor <= 50)
+{
+    Console.WriteLine($"Going to floor {floor}");
+}
+else
+{
+    Console.WriteLine("Invalid floor");
+}
+```
+
+`TryParse` accepts `null` (it just returns `false`) and tolerates surrounding whitespace.
+--- task
+Prompt `Panels: ` and `Watts per panel: `. Panels must be a whole number ≥ 1 and watts a decimal number > 0 (`double.TryParse`). If both are valid print `Total: <panels × watts> W`; otherwise print `Invalid input`.
+
+```
+Panels: Watts per panel: Total: 1200 W
+```
+--- starter
+Console.Write("Panels: ");
+int panels = int.Parse(Console.ReadLine());
+Console.Write("Watts per panel: ");
+double watts = double.Parse(Console.ReadLine());
+Console.WriteLine($"Total: {panels * watts} W");
+--- solution
+Console.Write("Panels: ");
+bool panelsOk = int.TryParse(Console.ReadLine(), out int panels) && panels >= 1;
+Console.Write("Watts per panel: ");
+bool wattsOk = double.TryParse(Console.ReadLine(), out double watts) && watts > 0;
+if (panelsOk && wattsOk)
+{
+    Console.WriteLine($"Total: {panels * watts} W");
+}
+else
+{
+    Console.WriteLine("Invalid input");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string P = "Panels: Watts per panel: ";
+
+    [Test("valid input")]
+    public static void Valid()
+    {
+        CF.Output(P + "Total: 1200 W", CF.Run("4\n300"));
+        CF.Output(P + "Total: 751.5 W", CF.Run("3\n250.5"), "3 panels × 250.5 W");
+    }
+
+    [Test("invalid input doesn't crash")]
+    public static void Invalid()
+    {
+        CF.Output(P + "Invalid input", CF.Run("four\n300"), "panels 'four'");
+        CF.Output(P + "Invalid input", CF.Run("4\n-5"), "negative watts");
+    }
+
+    [Test("zero panels and missing input", Hidden = true)]
+    public static void Edge()
+    {
+        CF.Output(P + "Invalid input", CF.Run("0\n100"));
+        CF.Output(P + "Invalid input", CF.Run("2"), "watts missing");
+    }
+}
+--- hints
+- Replace each `Parse` with `TryParse(..., out ...)` and remember whether it succeeded.
+- Combine the success flag with the range check: `int.TryParse(...) && panels >= 1`.
+- Only print the total when both flags are true.
+--- why
+`TryParse` returns false for text, blanks and even missing input (null), and the range checks reject nonsense values — so every input path produces a sensible message.
+--- mistakes
+- Reading both values with `Parse`, which crashes on `four`.
+- Forgetting the range checks, so 0 panels "succeeds".
+
+=== lesson cs-12-04
+title: Calculator — step 1
+type: project
+difficulty: 2
+minutes: 10
+skills: user-input, switch, arithmetic
+project: cs-calculator
+--- objective
+Build an interactive calculator that reads two numbers and an operator.
+--- explain
+Guided project: an **interactive calculator**. Each step builds on your previous code, which is carried over automatically.
+
+In step 1 you'll read the first number, an operator and the second number, and compute the result with a switch expression.
+--- task
+Prompt `First number: `, `Operator (+ - * /): ` and `Second number: `. Print `<a> <op> <b> = <result>` using the numbers as typed by `double`. Unknown operators print `Error: unknown operator`; dividing by zero prints `Error: division by zero`. (Assume the numbers are valid for now.)
+
+```
+First number: Operator (+ - * /): Second number: 6 * 7 = 42
+```
+--- starter
+// Interactive calculator — step 1
+--- solution
+Console.Write("First number: ");
+double a = double.Parse(Console.ReadLine());
+Console.Write("Operator (+ - * /): ");
+string op = (Console.ReadLine() ?? "").Trim();
+Console.Write("Second number: ");
+double b = double.Parse(Console.ReadLine());
+
+if (op == "/" && b == 0)
+{
+    Console.WriteLine("Error: division by zero");
+}
+else
+{
+    double? result = op switch
+    {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" => a / b,
+        _ => null,
+    };
+    Console.WriteLine(result is null ? "Error: unknown operator" : $"{a} {op} {b} = {result}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string P = "First number: Operator (+ - * /): Second number: ";
+
+    [Test("four operators")]
+    public static void Ops()
+    {
+        CF.Output(P + "6 * 7 = 42", CF.Run("6\n*\n7"), "6 * 7");
+        CF.Output(P + "6 + 2 = 8", CF.Run("6\n+\n2"), "6 + 2");
+        CF.Output(P + "6 - 2 = 4", CF.Run("6\n-\n2"), "6 - 2");
+        CF.Output(P + "7 / 2 = 3.5", CF.Run("7\n/\n2"), "7 / 2");
+    }
+
+    [Test("errors")]
+    public static void Errors()
+    {
+        CF.Output(P + "Error: division by zero", CF.Run("5\n/\n0"));
+        CF.Output(P + "Error: unknown operator", CF.Run("5\n%\n2"));
+    }
+}
+--- hints
+- Read the three values in order with `Console.Write` prompts.
+- Check division by zero before computing.
+- A switch expression on `op` can return the result; use `double?` with `null` for unknown operators.
+--- why
+`double?` (a nullable double) lets the switch expression signal "no result" with `null`, which then selects the unknown-operator message. Division by zero is handled first because `5 / 0.0` would otherwise print `∞`.
+--- mistakes
+- Reading the operator with `double.Parse`.
+- Letting `5 / 0` print `∞` instead of the error.
+
+=== lesson cs-12-05
+title: Calculator — step 2: robust input
+type: project
+difficulty: 3
+minutes: 10
+skills: user-input, type-conversion
+project: cs-calculator
+continues: cs-12-04
+--- objective
+Make the calculator reject bad numbers and format results neatly.
+--- explain
+Your step-1 code is in the editor. Make it robust: bad numbers should never crash it, and results should be rounded to at most 4 decimal places (`Math.Round(x, 4)`).
+--- task
+Update the calculator so that:
+
+1. If either number is invalid, it prints `Error: not a number` (after all three prompts).
+2. Results (and the operands) are rounded to at most 4 decimal places.
+
+```
+First number: Operator (+ - * /): Second number: 10 / 3 = 3.3333
+First number: Operator (+ - * /): Second number: Error: not a number
+```
+--- starter
+Console.Write("First number: ");
+double a = double.Parse(Console.ReadLine());
+Console.Write("Operator (+ - * /): ");
+string op = (Console.ReadLine() ?? "").Trim();
+Console.Write("Second number: ");
+double b = double.Parse(Console.ReadLine());
+
+if (op == "/" && b == 0)
+{
+    Console.WriteLine("Error: division by zero");
+}
+else
+{
+    double? result = op switch
+    {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" => a / b,
+        _ => null,
+    };
+    Console.WriteLine(result is null ? "Error: unknown operator" : $"{a} {op} {b} = {result}");
+}
+--- solution
+Console.Write("First number: ");
+bool okA = double.TryParse(Console.ReadLine(), out double a);
+Console.Write("Operator (+ - * /): ");
+string op = (Console.ReadLine() ?? "").Trim();
+Console.Write("Second number: ");
+bool okB = double.TryParse(Console.ReadLine(), out double b);
+
+if (!okA || !okB)
+{
+    Console.WriteLine("Error: not a number");
+}
+else if (op == "/" && b == 0)
+{
+    Console.WriteLine("Error: division by zero");
+}
+else
+{
+    double? result = op switch
+    {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" => a / b,
+        _ => null,
+    };
+    Console.WriteLine(result is null
+        ? "Error: unknown operator"
+        : $"{Math.Round(a, 4)} {op} {Math.Round(b, 4)} = {Math.Round(result.Value, 4)}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string P = "First number: Operator (+ - * /): Second number: ";
+
+    [Test("rounds results")]
+    public static void Rounds() => CF.Output(P + "10 / 3 = 3.3333", CF.Run("10\n/\n3"));
+
+    [Test("rejects bad numbers")]
+    public static void Bad()
+    {
+        CF.Output(P + "Error: not a number", CF.Run("six\n*\n7"), "first number 'six'");
+        CF.Output(P + "Error: not a number", CF.Run("6\n*\n7x"), "second number '7x'");
+    }
+
+    [Test("still handles other cases", Hidden = true)]
+    public static void Others()
+    {
+        CF.Output(P + "6 * 7 = 42", CF.Run("6\n*\n7"));
+        CF.Output(P + "Error: division by zero", CF.Run("1\n/\n0"));
+        CF.Output(P + "Error: unknown operator", CF.Run("1\n^\n2"));
+        CF.Output(P + "-2.5 + 0.25 = -2.25", CF.Run("-2.5\n+\n0.25"));
+    }
+}
+--- hints
+- Replace both `double.Parse` calls with `double.TryParse(..., out double x)` and keep the bool results.
+- Check `!okA || !okB` before anything else.
+- Use `Math.Round(value, 4)` when printing; `result.Value` gets the double out of `double?`.
+--- why
+Reading everything first keeps the prompts consistent; validation then happens in one place. `result.Value` unwraps the nullable double once we know it isn't null.
+--- mistakes
+- Returning early after a bad first number, which skips the remaining prompts.
+- Rounding before dividing, which changes results.
+
+=== lesson cs-12-06
+title: Chapter exam — user input
+type: exam
+minutes: 5
+skills: user-input
+--- question
+What does `Console.ReadLine()` return when there is no more input?
+[ ] An empty string
+[x] `null`
+[ ] It throws an exception
+> That's why its return type is `string?`.
+--- question
+What does `int.TryParse("12a", out int n)` do?
+[x] Returns false and sets n to 0
+[ ] Throws a FormatException
+[ ] Returns true and sets n to 12
+> TryParse never throws for bad text.
+--- predict
+What does this print?
+```csharp
+string? input = null;
+string text = input ?? "default";
+Console.WriteLine($"{text} {string.IsNullOrWhiteSpace("  ")}");
+```
+> `??` uses the fallback because input is null; a whitespace-only string counts as blank.
+--- question
+Why use `Console.Write` instead of `Console.WriteLine` for a prompt?
+[x] So the user types on the same line as the prompt
+[ ] Because WriteLine can't print strings
+[ ] It reads input faster
+> WriteLine would move the cursor to the next line.

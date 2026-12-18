@@ -66,6 +66,26 @@
   {
    "file": "11-switch.cfl",
    "n": 11
+  },
+  {
+   "file": "12-input.cfl",
+   "n": 12
+  },
+  {
+   "file": "13-loops.cfl",
+   "n": 13
+  },
+  {
+   "file": "14-arrays.cfl",
+   "n": 14
+  },
+  {
+   "file": "15-methods.cfl",
+   "n": 15
+  },
+  {
+   "file": "16-parameters.cfl",
+   "n": 16
   }
  ],
  "plan": [

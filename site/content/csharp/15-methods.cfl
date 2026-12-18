@@ -1,0 +1,355 @@
+chapter: cs-15
+title: Methods
+level: beginner
+summary: Organise code into methods — declare and call them, understand static methods in Program, overloading, expression-bodied members and good method design.
+
+=== lesson cs-15-01
+title: Declaring and calling methods
+type: code
+difficulty: 1
+minutes: 6
+skills: methods
+--- objective
+Declare a method and call it several times.
+--- explain
+A **method** is a named block of code you can call whenever you need it:
+
+```csharp
+PrintBanner();
+PrintBanner();
+
+static void PrintBanner()
+{
+    Console.WriteLine("==========");
+    Console.WriteLine(" CODEFORGE");
+    Console.WriteLine("==========");
+}
+```
+
+- `void` means the method returns nothing.
+- `static` here means it doesn't need an object (methods in classes come later).
+- Method names use **PascalCase**.
+- With top-level statements, declare methods **after** the statements that use them (the compiler finds them anyway).
+--- task
+Declare `static void Beep()` that prints `BEEP`, and call it three times.
+--- starter
+// call Beep() three times here
+
+// declare Beep() here
+--- solution
+Beep();
+Beep();
+Beep();
+
+static void Beep()
+{
+    Console.WriteLine("BEEP");
+}
+--- tests
+using CodeForge.Testing;
+using System.Text.RegularExpressions;
+
+public static class LessonTests
+{
+    [Test("prints BEEP three times")]
+    public static void Output() => CF.Output("BEEP\nBEEP\nBEEP", CF.Run());
+
+    [Test("declares and calls Beep")]
+    public static void Declares()
+    {
+        CF.SourceMatches(@"static\s+void\s+Beep\s*\(\s*\)", "Declare static void Beep().");
+        CF.True(Regex.Matches(CF.Code, @"\bBeep\s*\(\s*\)\s*;").Count == 3, "Call Beep() three times.");
+    }
+}
+--- hints
+- `static void Beep() { Console.WriteLine("BEEP"); }`
+- A call needs brackets and a semicolon: `Beep();`
+- Put the three calls before the method declaration.
+--- why
+The declaration defines what `Beep` does; each call runs the body once.
+--- mistakes
+- Forgetting the brackets in the call.
+- Declaring the method before the top-level statements — with top-level statements, methods must come after them.
+
+=== lesson cs-15-02
+title: Methods that return values
+type: code
+difficulty: 2
+minutes: 7
+skills: methods, return-values
+--- objective
+Return results from methods instead of printing them.
+--- explain
+Replace `void` with a type and use `return` to send a value back:
+
+```csharp
+static double Area(double width, double height)
+{
+    return width * height;
+}
+
+double total = Area(3, 4) + Area(2, 5);
+```
+
+Every path through a non-void method must return a value — otherwise: `CS0161: not all code paths return a value`.
+
+For one-line methods, use an **expression body**:
+
+```csharp
+static double Area(double w, double h) => w * h;
+```
+--- task
+Write `static double CelsiusToFahrenheit(double c)` returning `c * 9 / 5 + 32`, and `static bool IsFreezing(double c)` returning whether `c <= 0`. Don't print inside them.
+--- starter
+static void CelsiusToFahrenheit(double c)
+{
+    Console.WriteLine(c * 9 / 5 + 32);
+}
+--- solution
+static double CelsiusToFahrenheit(double c) => c * 9 / 5 + 32;
+
+static bool IsFreezing(double c) => c <= 0;
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("conversions")]
+    public static void Convert()
+    {
+        CF.Near(212, CF.Call("CelsiusToFahrenheit", 100.0), what: "CelsiusToFahrenheit(100)");
+        CF.Near(-40, CF.Call("CelsiusToFahrenheit", -40.0), what: "CelsiusToFahrenheit(-40)");
+        CF.Near(98.6, CF.Call("CelsiusToFahrenheit", 37.0), 1e-9, "CelsiusToFahrenheit(37)");
+    }
+
+    [Test("IsFreezing")]
+    public static void Freezing()
+    {
+        CF.Equal(true, CF.Call<bool>("IsFreezing", 0.0), "IsFreezing(0)");
+        CF.Equal(true, CF.Call<bool>("IsFreezing", -5.0), "IsFreezing(-5)");
+        CF.Equal(false, CF.Call<bool>("IsFreezing", 0.5), "IsFreezing(0.5)");
+    }
+}
+--- hints
+- Change `void` to `double` and `return` the value.
+- `IsFreezing` returns `bool`: the comparison `c <= 0` is already a bool.
+- Expression bodies (`=>`) make one-line methods concise.
+--- why
+Returning values lets other code (and the tests) use the results; printing would only show them on screen.
+--- mistakes
+- Keeping `void` and printing — callers get nothing back.
+- Writing `if (c <= 0) return true; else return false;` — correct but verbose.
+
+=== lesson cs-15-03
+title: Overloading
+type: code
+difficulty: 2
+minutes: 7
+skills: methods
+--- objective
+Declare several methods with the same name but different parameters.
+--- explain
+**Overloading** lets several methods share a name if their parameter lists differ:
+
+```csharp
+static int Max(int a, int b) => a > b ? a : b;
+static int Max(int a, int b, int c) => Max(Max(a, b), c);
+static double Max(double a, double b) => a > b ? a : b;
+```
+
+The compiler picks the best match from the arguments' number and types. `Console.WriteLine` itself has many overloads (string, int, double, bool…).
+
+**Important detail:** methods written next to top-level statements are technically *local functions*, and local functions **can't** be overloaded. Overloads must live inside a class:
+
+```csharp
+Console.WriteLine(MathUtil.Max(3, 9));
+
+static class MathUtil
+{
+    public static int Max(int a, int b) => a > b ? a : b;
+    public static double Max(double a, double b) => a > b ? a : b;
+}
+```
+
+`public` lets code outside the class call the method (access modifiers get their own chapter).
+--- task
+Inside a `static class Text`, write three `public static` overloads of `Describe`:
+
+- `Describe(int n)` → `"int 42"`
+- `Describe(double d)` → `"double 3.5"`
+- `Describe(string s)` → `"string \"hi\" (2 chars)"` (with the quotes)
+
+Then print `Text.Describe(42)`, `Text.Describe(3.5)` and `Text.Describe("hi")` on separate lines.
+--- starter
+// Write the three Describe overloads
+--- solution
+Console.WriteLine(Text.Describe(42));
+Console.WriteLine(Text.Describe(3.5));
+Console.WriteLine(Text.Describe("hi"));
+
+static class Text
+{
+    public static string Describe(int n) => $"int {n}";
+    public static string Describe(double d) => $"double {d}";
+    public static string Describe(string s) => $"string \"{s}\" ({s.Length} chars)";
+}
+--- tests
+using CodeForge.Testing;
+using System.Text.RegularExpressions;
+
+public static class LessonTests
+{
+    [Test("prints the three descriptions")]
+    public static void Output() => CF.Output("int 42\ndouble 3.5\nstring \"hi\" (2 chars)", CF.Run());
+
+    [Test("declares three overloads")]
+    public static void Overloads() => CF.True(Regex.Matches(CF.Code, @"static\s+string\s+Describe\s*\(").Count == 3, "Declare three methods named Describe with different parameter types inside static class Text.");
+}
+--- hints
+- Declare `static class Text { ... }` after your top-level statements.
+- Each overload is `public static string Describe(...)` with a different parameter type; the string version uses `\"` for quotes.
+- Call them through the class name: `Text.Describe(42)`.
+--- why
+`42` is an `int`, `3.5` a `double` and `"hi"` a `string`, so each call binds to a different overload at compile time.
+--- mistakes
+- Declaring the overloads as top-level local functions — local functions can't be overloaded (CS0128).
+- Overloads that differ only by return type — not allowed (CS0111).
+
+=== lesson cs-15-04
+title: Robot movement simulator
+type: challenge
+difficulty: 3
+minutes: 12
+skills: methods, switch, loops
+--- objective
+Decompose a problem into small static methods.
+--- explain
+A grid robot has a position `(x, y)` and a heading `N`, `E`, `S` or `W`. Commands: `L` (turn left), `R` (turn right), `F` (move forward one cell). North is `y + 1`.
+
+Small methods that each do one job are easy to test and combine.
+--- task
+Write:
+
+- `char TurnLeft(char heading)` and `char TurnRight(char heading)`
+- `(int X, int Y) Move(int x, int y, char heading)`
+- `string Run(string commands)` — start at (0, 0) facing `N`, process the commands (ignore other characters) and return `"x,y,H"`.
+
+```csharp
+Run("FFRFF")   // "2,2,E"
+Run("LLF")     // "0,-1,S"
+```
+--- starter
+static char TurnLeft(char heading) => heading;
+static char TurnRight(char heading) => heading;
+static (int X, int Y) Move(int x, int y, char heading) => (x, y);
+static string Run(string commands) => "";
+--- solution
+const string Directions = "NESW";
+
+static char TurnLeft(char heading) => Directions[(Directions.IndexOf(heading) + 3) % 4];
+
+static char TurnRight(char heading) => Directions[(Directions.IndexOf(heading) + 1) % 4];
+
+static (int X, int Y) Move(int x, int y, char heading) => heading switch
+{
+    'N' => (x, y + 1),
+    'S' => (x, y - 1),
+    'E' => (x + 1, y),
+    _ => (x - 1, y),
+};
+
+static string Run(string commands)
+{
+    int x = 0, y = 0;
+    char heading = 'N';
+    foreach (char c in commands)
+    {
+        if (c == 'L') heading = TurnLeft(heading);
+        else if (c == 'R') heading = TurnRight(heading);
+        else if (c == 'F') (x, y) = Move(x, y, heading);
+    }
+    return $"{x},{y},{heading}";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("turning")]
+    public static void Turning()
+    {
+        CF.Equal('W', CF.Call<char>("TurnLeft", 'N'), "TurnLeft('N')");
+        CF.Equal('N', CF.Call<char>("TurnLeft", 'E'), "TurnLeft('E')");
+        CF.Equal('E', CF.Call<char>("TurnRight", 'N'), "TurnRight('N')");
+        CF.Equal('N', CF.Call<char>("TurnRight", 'W'), "TurnRight('W')");
+    }
+
+    [Test("moving")]
+    public static void Moving()
+    {
+        CF.Equal((0, 1), ((int, int))CF.Call("Move", 0, 0, 'N')!, "Move(0, 0, 'N')");
+        CF.Equal((4, 2), ((int, int))CF.Call("Move", 3, 2, 'E')!, "Move(3, 2, 'E')");
+        CF.Equal((3, 1), ((int, int))CF.Call("Move", 3, 2, 'S')!, "Move(3, 2, 'S')");
+    }
+
+    [Test("routes")]
+    public static void Routes()
+    {
+        CF.Equal("2,2,E", CF.Call<string>("Run", "FFRFF"), "Run(\"FFRFF\")");
+        CF.Equal("0,-1,S", CF.Call<string>("Run", "LLF"), "Run(\"LLF\")");
+    }
+
+    [Test("more routes", Hidden = true)]
+    public static void More()
+    {
+        CF.Equal("0,0,N", CF.Call<string>("Run", ""), "empty");
+        CF.Equal("0,0,N", CF.Call<string>("Run", "RRRR"), "full turn");
+        CF.Equal("-2,1,W", CF.Call<string>("Run", "F L F F x?"), "with noise");
+    }
+}
+--- hints
+- Store the headings clockwise: `"NESW"`. Right is index + 1, left is index + 3 (both `% 4`).
+- `Move` can be a switch expression returning a tuple.
+- In `Run`, loop over the characters and deconstruct: `(x, y) = Move(x, y, heading);`.
+--- why
+Clockwise order turns rotation into modular arithmetic. Each method is tiny and independently testable, and `Run` just composes them.
+--- mistakes
+- `(index - 1) % 4` can be negative in C# — adding 3 instead avoids that.
+- Forgetting to ignore unknown characters.
+
+=== lesson cs-15-05
+title: Chapter exam — methods
+type: exam
+minutes: 5
+skills: methods
+--- predict
+What does this print?
+```csharp
+Console.WriteLine(Twice(Add(2, 3)));
+
+static int Add(int a, int b) => a + b;
+static int Twice(int x) => x * 2;
+```
+> Add(2, 3) is 5, Twice(5) is 10.
+--- question
+Which pair of methods is a valid overload?
+[x] `int F(int x)` and `int F(string s)`
+[ ] `int F(int x)` and `string F(int x)`
+[ ] `int F(int x)` and `int F(int y)`
+> Overloads must differ in parameter types or count; return type and parameter names don't count.
+--- question
+What does compiler error CS0161 mean?
+[ ] A method name is misspelt
+[x] A non-void method has a path that doesn't return a value
+[ ] The method is too long
+> Every possible path must end in a return statement (or throw).
+--- predict
+What does this print?
+```csharp
+int n = 5;
+Bump(n);
+Console.WriteLine(n);
+
+static void Bump(int x) { x++; }
+```
+> Arguments are copied by default: the method changes its own copy, so n stays 5.

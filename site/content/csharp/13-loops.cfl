@@ -1,0 +1,435 @@
+chapter: cs-13
+title: Loops
+level: beginner
+summary: Repeat work with while, do-while, for and foreach loops, control flow with break and continue, and build accumulators and nested loops.
+
+=== lesson cs-13-01
+title: while loops
+type: code
+difficulty: 2
+minutes: 6
+skills: loops
+--- objective
+Repeat a block while a condition holds.
+--- explain
+```csharp
+int countdown = 3;
+while (countdown > 0)
+{
+    Console.WriteLine(countdown);
+    countdown--;
+}
+Console.WriteLine("Ignition!");
+```
+
+The condition is checked **before** each iteration. Make sure something in the body eventually makes it false — otherwise you have an infinite loop (press **Stop**).
+--- task
+Print the powers of 2 that are less than 1000 (1, 2, 4, … 512), one per line, using a `while` loop.
+--- starter
+int power = 1;
+--- solution
+int power = 1;
+while (power < 1000)
+{
+    Console.WriteLine(power);
+    power *= 2;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("powers of two below 1000")]
+    public static void Powers() => CF.Output(string.Join("\n", Enumerable.Range(0, 10).Select(i => 1 << i)), CF.Run());
+
+    [Test("uses while")]
+    public static void UsesWhile() => CF.SourceMatches(@"while\s*\(", "Use a while loop.");
+}
+--- hints
+- Loop `while (power < 1000)`.
+- Print first, then double: `power *= 2;`.
+- Without the doubling the loop never ends.
+--- why
+After printing 512, `power` becomes 1024, the condition fails and the loop ends.
+--- mistakes
+- Doubling before printing (skips 1, prints 1024).
+- Forgetting to update `power`.
+
+=== lesson cs-13-02
+title: for loops
+type: code
+difficulty: 1
+minutes: 5
+skills: loops
+--- objective
+Count with a `for` loop.
+--- explain
+A `for` loop packs initialisation, condition and update into one line:
+
+```csharp
+for (int i = 1; i <= 5; i++)
+{
+    Console.WriteLine(i);
+}
+```
+
+1. `int i = 1` runs once at the start.
+2. `i <= 5` is checked before each iteration.
+3. `i++` runs after each iteration.
+
+The loop variable `i` only exists inside the loop.
+--- task
+Print the 7 times table from `7 x 1 = 7` to `7 x 10 = 70` with a `for` loop.
+--- starter
+// 7 times table
+--- solution
+for (int i = 1; i <= 10; i++)
+{
+    Console.WriteLine($"7 x {i} = {7 * i}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints the table")]
+    public static void Table() => CF.Output(string.Join("\n", Enumerable.Range(1, 10).Select(i => $"7 x {i} = {7 * i}")), CF.Run());
+
+    [Test("uses for")]
+    public static void UsesFor() => CF.SourceMatches(@"for\s*\(", "Use a for loop.");
+}
+--- hints
+- Start at 1 and continue while `i <= 10`.
+- `i++` adds 1 each time.
+- `Console.WriteLine($"7 x {i} = {7 * i}");`
+--- why
+The loop variable takes the values 1 to 10; each iteration prints one line of the table.
+--- mistakes
+- `i < 10` stops at 9.
+- Starting at 0.
+
+=== lesson cs-13-03
+title: foreach and accumulators
+type: code
+difficulty: 2
+minutes: 7
+skills: loops, arithmetic
+--- objective
+Iterate over a collection with `foreach` and accumulate results.
+--- explain
+`foreach` visits every element of a collection (string, array, list…):
+
+```csharp
+foreach (char ch in "CPU")
+{
+    Console.WriteLine(ch);
+}
+```
+
+An **accumulator** builds a result across iterations: initialise before the loop, update inside, use after.
+--- task
+Given the readings string `"19.5,22.0,26.0,18.0,22.0"`, use `Split` and `foreach` to compute the count, total, maximum and average (1 decimal) without LINQ, and print:
+
+```
+count=5 total=107.5 max=26 avg=21.5
+```
+--- starter
+string readings = "19.5,22.0,26.0,18.0,22.0";
+--- solution
+string readings = "19.5,22.0,26.0,18.0,22.0";
+int count = 0;
+double total = 0;
+double max = double.MinValue;
+foreach (string part in readings.Split(','))
+{
+    double value = double.Parse(part);
+    count++;
+    total += value;
+    if (value > max) max = value;
+}
+Console.WriteLine($"count={count} total={total} max={max} avg={Math.Round(total / count, 1)}");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("summarises the readings")]
+    public static void Summary() => CF.Output("count=5 total=107.5 max=26 avg=21.5", CF.Run());
+
+    [Test("uses foreach without LINQ")]
+    public static void Style()
+    {
+        CF.SourceMatches(@"foreach\s*\(", "Use a foreach loop.");
+        CF.False(CF.Code.Contains(".Sum(") || CF.Code.Contains(".Max(") || CF.Code.Contains(".Average("), "Compute the values with accumulators instead of LINQ.");
+    }
+}
+--- hints
+- Initialise `count = 0`, `total = 0` and `max = double.MinValue`.
+- In the loop, parse each part and update all three.
+- Average is `total / count`, rounded with `Math.Round(..., 1)`.
+--- why
+`double.MinValue` is smaller than any reading, so the first value always replaces it — this works even for negative data.
+--- mistakes
+- Starting `max` at 0, which fails for all-negative readings.
+- Computing the average inside the loop.
+
+=== lesson cs-13-04
+title: break, continue and do-while
+type: code
+difficulty: 2
+minutes: 7
+skills: loops
+--- objective
+Exit early with `break`, skip with `continue`, and use `do`-`while` for at-least-once loops.
+--- explain
+- `break` exits the loop immediately.
+- `continue` skips to the next iteration.
+- A `do { ... } while (condition);` loop checks its condition **after** the body, so it always runs at least once — handy for "ask until valid" input loops.
+
+```csharp
+int n;
+do
+{
+    Console.Write("Pick 1-3: ");
+} while (!int.TryParse(Console.ReadLine(), out n) || n < 1 || n > 3);
+```
+--- task
+Process the log `"42,57,ERR,88,103,60"`: skip `ERR` entries (`continue`), print `ok <value>` for readings up to 100, and on the first reading above 100 print `ALERT at <value>` and stop (`break`).
+
+```
+ok 42
+ok 57
+ok 88
+ALERT at 103
+```
+--- starter
+string log = "42,57,ERR,88,103,60";
+foreach (string item in log.Split(','))
+{
+    Console.WriteLine(item);
+}
+--- solution
+string log = "42,57,ERR,88,103,60";
+foreach (string item in log.Split(','))
+{
+    if (item == "ERR") continue;
+    int value = int.Parse(item);
+    if (value > 100)
+    {
+        Console.WriteLine($"ALERT at {value}");
+        break;
+    }
+    Console.WriteLine($"ok {value}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("processes the log")]
+    public static void Log() => CF.Output("ok 42\nok 57\nok 88\nALERT at 103", CF.Run());
+
+    [Test("uses break and continue")]
+    public static void Keywords()
+    {
+        CF.SourceMatches(@"\bbreak\s*;", "Use break.");
+        CF.SourceMatches(@"\bcontinue\s*;", "Use continue.");
+    }
+}
+--- hints
+- Check `item == "ERR"` first and `continue`.
+- Parse, then `if (value > 100)` print the alert and `break`.
+- The `ok` line comes last in the loop body.
+--- why
+`continue` avoids parsing the non-numeric marker; `break` ends the loop at the first dangerous value so later readings are ignored.
+--- mistakes
+- Parsing before the ERR check (FormatException).
+- Printing `ok 103` before the alert.
+
+=== lesson cs-13-05
+title: Nested loops
+type: code
+difficulty: 3
+minutes: 8
+skills: loops
+--- objective
+Use loops inside loops to draw patterns.
+--- explain
+The inner loop runs completely for each iteration of the outer loop — ideal for rows and columns.
+--- task
+Read a height (int) and print a right-angled triangle of `*` followed by a line of `-` the width of the base. For height 4:
+
+```
+*
+**
+***
+****
+----
+```
+
+Use nested `for` loops for the triangle.
+--- starter
+int height = int.Parse(Console.ReadLine());
+--- solution
+int height = int.Parse(Console.ReadLine());
+for (int row = 1; row <= height; row++)
+{
+    for (int col = 0; col < row; col++)
+    {
+        Console.Write("*");
+    }
+    Console.WriteLine();
+}
+Console.WriteLine(new string('-', height));
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static string Tri(int n) => string.Join("\n", Enumerable.Range(1, n).Select(i => new string('*', i))) + "\n" + new string('-', n);
+
+    [Test("height 4")]
+    public static void Four() => CF.Output(Tri(4), CF.Run("4"));
+
+    [Test("other heights", Hidden = true)]
+    public static void Others()
+    {
+        CF.Output(Tri(1), CF.Run("1"), "height 1");
+        CF.Output(Tri(7), CF.Run("7"), "height 7");
+    }
+
+    [Test("nested loops")]
+    public static void Nested() => CF.True(System.Text.RegularExpressions.Regex.Matches(CF.Code, @"\bfor\s*\(").Count >= 2, "Use a for loop inside another for loop.");
+}
+--- hints
+- The outer loop counts rows from 1 to `height`.
+- The inner loop writes `row` stars with `Console.Write`.
+- After the inner loop, `Console.WriteLine()` ends the row.
+--- why
+Row *r* gets *r* stars because the inner loop's bound depends on the outer variable.
+--- mistakes
+- Using `WriteLine` inside the inner loop.
+- Placing the divider inside the outer loop.
+
+=== lesson cs-13-06
+title: Guessing game
+type: project
+difficulty: 3
+minutes: 12
+skills: loops, user-input, conditionals
+project: cs-guessing
+--- objective
+Build a complete number guessing game loop.
+--- explain
+`Random` generates random numbers: `new Random(seed).Next(1, 101)` returns 1–100 (the upper bound is exclusive). Passing a **seed** makes the sequence repeatable — the tests rely on this.
+
+The first line of input is the seed (so the tests can control the secret); then the player's guesses follow.
+--- task
+Read a seed (int), create `new Random(seed)` and pick `secret = rng.Next(1, 101)`. Then loop: prompt `Guess: `, read an int, print `Too low` / `Too high`, and when correct print `Correct! You took N guesses.` (use `guess` for exactly 1). Ignore invalid guesses with the message `Not a number` (they don't count as guesses).
+--- starter
+int seed = int.Parse(Console.ReadLine());
+var rng = new Random(seed);
+int secret = rng.Next(1, 101);
+--- solution
+int seed = int.Parse(Console.ReadLine());
+var rng = new Random(seed);
+int secret = rng.Next(1, 101);
+int attempts = 0;
+while (true)
+{
+    Console.Write("Guess: ");
+    if (!int.TryParse(Console.ReadLine(), out int guess))
+    {
+        Console.WriteLine("Not a number");
+        continue;
+    }
+    attempts++;
+    if (guess < secret) Console.WriteLine("Too low");
+    else if (guess > secret) Console.WriteLine("Too high");
+    else
+    {
+        string word = attempts == 1 ? "guess" : "guesses";
+        Console.WriteLine($"Correct! You took {attempts} {word}.");
+        break;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static int Secret(int seed) => new Random(seed).Next(1, 101);
+
+    [Test("three guesses")]
+    public static void Three()
+    {
+        int s = Secret(42);
+        string input = $"42\n{s + 10}\n{s - 5}\n{s}";
+        CF.Output("Guess: Too high\nGuess: Too low\nGuess: Correct! You took 3 guesses.", CF.Run(input));
+    }
+
+    [Test("first-try win")]
+    public static void First() => CF.Output("Guess: Correct! You took 1 guess.", CF.Run($"7\n{Secret(7)}"));
+
+    [Test("invalid guesses don't count", Hidden = true)]
+    public static void Invalid()
+    {
+        int s = Secret(3);
+        CF.Output("Guess: Not a number\nGuess: Correct! You took 1 guess.", CF.Run($"3\nabc\n{s}"));
+    }
+}
+--- hints
+- Use `while (true)` and `break` when the guess is correct.
+- `int.TryParse` with `continue` handles invalid guesses without counting them.
+- Count valid guesses with `attempts++`.
+--- why
+The seeded `Random` produces the same secret for the same seed, which makes the game testable. The loop only ends through `break` on a correct guess.
+--- mistakes
+- Creating a new `Random` inside the loop (the secret would change).
+- Incrementing `attempts` before validating the input.
+
+=== lesson cs-13-07
+title: Chapter exam — loops
+type: exam
+minutes: 5
+skills: loops
+--- predict
+What does this print?
+```csharp
+for (int i = 10; i > 0; i -= 3)
+{
+    Console.Write(i + " ");
+}
+Console.WriteLine();
+```
+> 10, 7, 4, 1 — then i becomes −2 and the loop stops.
+--- question
+What's special about a `do`-`while` loop?
+[x] Its body always runs at least once
+[ ] It can't use break
+[ ] It runs backwards
+> The condition is checked after the body.
+--- predict
+What does this print?
+```csharp
+int total = 0;
+foreach (char c in "a1b2c3")
+{
+    if (!char.IsDigit(c)) continue;
+    total += c - '0';
+}
+Console.WriteLine(total);
+```
+> Only the digits are added: 1 + 2 + 3. `c - '0'` converts a digit char to its number.
+--- predict
+What does this print?
+```csharp
+int n = 0;
+while (true)
+{
+    n++;
+    if (n * n > 20) break;
+}
+Console.WriteLine(n);
+```
+> 4² = 16 isn't above 20, but 5² = 25 is, so the loop stops at 5.
