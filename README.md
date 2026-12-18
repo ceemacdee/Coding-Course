@@ -1,1 +1,155 @@
-# Coding-Course
+# CodeForge
+
+**Learn Python and C# from zero to advanced, by writing real code in your browser.**
+
+CodeForge is a free, gamified, hands-on programming course platform. Every lesson follows the same loop:
+read a short explanation → study an example → write code → **Run** it → read the console → debug → **Submit** →
+pass automated tests → earn XP and unlock the next lesson.
+
+- **Real execution, no servers.** Python runs on [Pyodide](https://pyodide.org) (CPython 3.14 compiled to WebAssembly).
+  C# is compiled by **Roslyn** (the official C# compiler) and executed on **.NET 10 for WebAssembly**. Both run in
+  Web Workers inside your browser. Nothing is faked, translated or pattern-matched.
+- **No accounts, no API keys, no paid services.** Progress is saved locally in IndexedDB, with export/import.
+- **Works on Chromebooks, Windows and macOS**, installs as a PWA, and works offline once the runtimes are cached.
+- **Deploys for free to GitHub Pages** via GitHub Actions — you never run a build on your own computer.
+
+---
+
+## Deploying to GitHub Pages (step by step)
+
+You only need a GitHub account and a web browser.
+
+1. **Put the code in a GitHub repository.** If you're reading this on GitHub, it already is. (To use your own copy,
+   click **Fork**, or create a new repository and upload the project files.)
+2. **Merge the work into `main`.** The deploy job only runs for the `main` branch. If this code is on another branch,
+   open a pull request into `main` and merge it.
+3. **Turn on GitHub Pages with GitHub Actions:**
+   1. Open the repository on github.com.
+   2. Go to **Settings → Pages** (left sidebar, under "Code and automation").
+   3. Under **Build and deployment → Source**, choose **GitHub Actions**.
+4. **Run the workflow.** Go to the **Actions** tab. A run named **"Build, validate & deploy"** starts automatically
+   after every push to `main`. To start one manually, choose the workflow and click **Run workflow** (branch `main`).
+5. **Wait about 5–10 minutes.** The workflow:
+   - installs Node.js and the .NET 10 SDK on GitHub's machines,
+   - bundles the editor and copies the Python runtime,
+   - compiles the C# runtime (Roslyn + .NET) to WebAssembly,
+   - **validates the entire curriculum** (every reference solution must pass its tests, every starter must fail them),
+   - publishes the site to GitHub Pages.
+6. **Open your site.** When the run turns green, the deploy job shows the URL — normally
+   `https://<your-user-name>.github.io/<repository-name>/`. It's also shown under **Settings → Pages**.
+
+**Downloadable ZIP:** every workflow run also uploads the complete built site as an artifact named `codeforge-site`
+(open the run in the **Actions** tab and scroll to **Artifacts**). You can host that folder on any static web host.
+
+> **First visit:** the page reloads itself once. The service worker adds the security headers (COOP/COEP) that GitHub
+> Pages can't set itself; they unlock interactive console input and instant Stop for Python. Each runtime downloads
+> the first time it's used (Python ≈ 13 MB, C# ≈ 43 MB uncompressed) and is cached after that.
+
+---
+
+## Features
+
+| Area | What you get |
+|---|---|
+| Lesson types | Coding exercises, debugging, fill-in, multiple choice, code reading, predict-the-output (checked by actually running the code), challenges, chapter exams, boss challenges, guided and independent projects |
+| Editor | CodeMirror 6: syntax highlighting, line numbers, auto-indent, bracket matching, autocomplete, inline error underlines, undo/redo, find, font size, multiple files, fullscreen, autosave, reset, copy, download (.py/.cs or .zip) |
+| Console | Live streaming output, interactive `input()` / `Console.ReadLine()`, optional pre-filled input, runtime status, clear |
+| Buttons | **Run**, **Submit**, **Hint** (three progressive hints), **Solution** (after confirmation), **Reset**, **Stop** |
+| Safety | Web Workers, execution time limits, output limits, Stop button, automatic runtime restart after crashes or stack overflows |
+| Marking | Output comparison, function return values, unit tests, multiple and hidden test cases, edge cases, class/object behaviour, structural checks; failures show the test, expected vs actual, the error, a plain-English explanation and an optional hint |
+| Gamification | XP and levels, Flux currency, daily streaks with streak shields, first-try bonuses and perfect-run streaks, daily quests, daily challenge, 39 achievements, milestone rewards, cosmetic rewards (accents, avatar frames, titles), certificates |
+| Learning science | Skill mastery tracking, spaced-repetition reviews, weakness-based practice, previously-failed exercises, timed challenges, unlimited practice |
+| Forge Guide | Offline, **rule-based** assistant (clearly labelled, not an AI): explains Python errors and C# compiler/runtime errors, suggests likely fixes ("did you mean…"), explains failed tests, checks code for common beginner mistakes, searches a glossary, and links back to relevant lessons |
+| Pages | Dashboard, Courses, Roadmap, Lesson workspace, Practice, Projects, Playground, Profile, Workshop, Settings, Certificates |
+| Accessibility | Keyboard shortcuts (`?` lists them), focus styles, screen-reader labels, light/dark/system themes, high contrast, reduced motion, wider text spacing, adjustable interface and editor size |
+
+There is **no energy system**: attempts are unlimited and every lesson is free. Lessons unlock in order by default
+(you can open any locked lesson with **Open anyway**, or turn locking off in Settings).
+
+---
+
+## Project structure
+
+```
+site/                      ← the static web app (deployed as-is)
+  index.html, css/app.css   app shell and design system
+  js/app.js                 router, shell, settings
+  js/views/                 dashboard, courses, roadmap, lesson, practice, projects, playground, profile, shop, settings, certificate
+  js/ui/                    workspace (editor + console), overlays, charts
+  js/runtime/               runtime manager + Web Workers for Python and C#
+  js/runtime/python/        cf_runtime.py (harness) and cf.py (Python test helpers)
+  js/store/                 IndexedDB storage and the progression engine
+  js/assistant/             Forge Guide knowledge base and rules
+  js/content/               lesson-file parser and course loader
+  content/python|csharp/    curriculum (*.cfl lesson files + course.json)
+  vendor/codemirror.js      bundled editor (generated by npm run build:editor)
+  sw.js, manifest.webmanifest
+runtimes/csharp/CodeForge.Runner/   .NET WebAssembly project: Roslyn compiler host + C# test helpers
+tools/                     build-index, validate, csharp-validator, e2e test, editor bundle entry
+.github/workflows/deploy.yml
+```
+
+## Writing lessons
+
+Curriculum lives in plain-text `.cfl` files, separate from the app code. A chapter file has a header, then lessons:
+
+```
+chapter: py-03
+title: Printing and comments
+level: beginner
+summary: One-line description.
+
+=== lesson py-03-01
+title: Printing several values
+type: code            # code | debug | fill | quiz | exam | challenge | boss | project
+difficulty: 1         # 1–5
+minutes: 5
+skills: print, strings
+--- objective
+--- explain            (Markdown)
+--- example
+--- task
+--- expected
+--- starter            (one per file: "--- starter: helpers.py")
+--- solution
+--- tests              (Python: @cf.test functions; C#: [Test] methods using CF.*)
+--- hints              ("- " list, three hints)
+--- why                (explanation of the solution)
+--- mistakes           ("- " list)
+```
+
+Quizzes use `--- question` blocks (`[x]` correct option, `[ ]` wrong, `> explanation`) and `--- predict` blocks
+(a code block whose real output the learner predicts). Add the chapter file to `course.json` under `chapters`.
+
+Validate locally (optional — CI does this for you): `npm ci && npm run validate` (needs Node 22 and the .NET 10 SDK).
+Each lesson's IDs, required fields and prerequisites are checked, its reference solution must pass every test and its
+starter code must fail at least one.
+
+### Test helpers
+
+**Python (`cf`)**: `cf.run(stdin)`, `cf.call(name, *args)`, `cf.fn(name)`, `cf.cls(name)`, `cf.module()`,
+`cf.equal(expected, actual)`, `cf.output(expected, actual)`, `cf.near`, `cf.contains`, `cf.raises`, `cf.true`,
+`cf.uses(ast.For)`, `cf.calls("print")`, `cf.source()`, `@cf.test("name", hidden=True, hint="…")`.
+
+**C# (`CF`)**: `CF.Run(input)`, `CF.RunAsync`, `CF.Call<T>(name, args…)`, `CF.New(type, args…)`, `CF.Invoke(obj, method, args…)`,
+`CF.Get/Set(obj, member)`, `CF.Type(name)`, `CF.Equal`, `CF.Output`, `CF.Near`, `CF.Sequence`, `CF.Throws<T>`,
+`CF.SourceContains/SourceMatches`, `[Test("name", Hidden = true, Hint = "…")]`.
+
+---
+
+## Honest notes and limitations
+
+- **.NET in the browser is single-threaded.** `async`/`await`, `Task.Delay`, `Task.WhenAll` and `Task.Run` work;
+  blocking calls such as `Thread.Sleep` with real threads, `new Thread(...)`, `.Wait()` or `.Result` on unfinished tasks
+  are not supported. The multithreading lessons explain this and use browser-compatible exercises.
+- **Python `asyncio`** runs on the standard library's own event loop. Real sockets/HTTP aren't available in the
+  sandbox, so API lessons use mock data, as the curriculum states.
+- **Databases** use Python's real `sqlite3` (in-memory). C# database lessons use in-memory data structures/LINQ to
+  model the same concepts (no database server can run in a browser).
+- **Curriculum status** is tracked in [`PROGRESS.md`](PROGRESS.md). The roadmap shows chapters that aren't written
+  yet as **"In development"** — nothing is advertised as finished before it exists and passes validation.
+
+## License
+
+Lesson content, code and artwork in this repository are original to CodeForge. Pyodide (MPL-2.0), .NET and Roslyn
+(MIT) and CodeMirror (MIT) are used under their respective licences.

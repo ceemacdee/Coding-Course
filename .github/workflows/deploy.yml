@@ -1,0 +1,83 @@
+# Builds CodeForge (C# WebAssembly runtime, self-hosted Pyodide, course index), validates every
+# lesson against its reference solution, and deploys the static site to GitHub Pages.
+# Nothing needs to be installed on your own computer: GitHub runs all of this for you.
+name: Build, validate & deploy
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install JavaScript build dependencies
+        run: npm ci
+
+      - name: Bundle the code editor (CodeMirror 6)
+        run: npm run build:editor
+
+      - name: Copy the Python runtime (Pyodide) into the site
+        run: npm run build:pyodide
+
+      - name: Build the C# runtime (.NET WebAssembly + Roslyn compiler)
+        run: |
+          dotnet publish runtimes/csharp/CodeForge.Runner -c Release -o build/dotnet
+          mkdir -p site/runtime/dotnet
+          cp -r build/dotnet/wwwroot/_framework site/runtime/dotnet/
+
+      - name: Validate the curriculum (every solution must pass, every starter must fail)
+        run: npm run validate
+
+      - name: Generate offline manifests
+        run: BUILD_ID=${{ github.sha }} node tools/build-site-meta.mjs
+
+      - name: Prepare Pages artifact
+        run: touch site/.nojekyll
+
+      - name: Upload downloadable ZIP of the built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeforge-site
+          path: site
+          retention-days: 30
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

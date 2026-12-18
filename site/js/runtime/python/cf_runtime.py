@@ -377,7 +377,6 @@ def run_snippet(code):
         exec(compile(code, "snippet.py", "exec"), {"__name__": "__main__", "__builtins__": builtins})
     except BaseException as e:  # noqa: BLE001
         error = f"{type(e).__name__}: {e}"
-        buf.write(error + "\n")
     finally:
         sys.stdout, sys.stderr, sys.stdin = old
     return json.dumps({"output": buf.getvalue(), "error": error})

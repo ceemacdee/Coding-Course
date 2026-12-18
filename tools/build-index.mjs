@@ -28,7 +28,7 @@ export function buildIndex(courseId) {
     const ls = ch.lessons.map(lessonMeta);
     lessons += ls.length;
     for (const l of ls) { minutes += l.minutes; xp += l.xp; if (l.type === 'project') projects++; }
-    return { id: ch.id, file: ch.file, title: ch.title, level: ch.level, summary: ch.summary, lessons: ls };
+    return { id: ch.id, n: ch.n, file: ch.file, title: ch.title, level: ch.level, summary: ch.summary, lessons: ls };
   });
   const index = { ...course, chapters: outChapters, totals: { lessons, minutes, xp, projects, chapters: outChapters.length } };
   fs.writeFileSync(path.join(contentDir, courseId, 'index.json'), JSON.stringify(index));
