@@ -19,8 +19,10 @@ _Last updated: 2026-12-18_
 
 | Course | Chapters | Lessons | Projects | Validated (Node/native) | Validated (browser runtime) |
 |---|---|---|---|---|---|
-| Python | 57 / 57 | 251 | 17 | ✅ | see below |
-| C# | 65 / 65 | 233 | 21 | ✅ | see below |
+| Python | 57 / 57 | 251 | 17 | ✅ 494/494 checks | ✅ 202/202 code lessons (Pyodide) |
+| C# | 65 / 65 | 233 | 21 | ✅ 431/431 checks | ✅ 181/181 code lessons (.NET WebAssembly) |
+
+Quiz and exam lessons have no code to submit; their predict-the-output snippets are run by `validate.mjs`.
 
 ## Verified behaviour (automated)
 
@@ -31,7 +33,7 @@ _Last updated: 2026-12-18_
 - `node tools/e2e.mjs <url>` — dashboard; cross-origin isolation via service worker; Python run/submit (fail then pass);
   diff view; syntax error traceback; stopping an infinite loop and reusing the runtime; autosave across reload;
   progress persistence; locked lesson panel; predict-the-output graded by running code; quiz completion;
-  C# run, compiler error (CS1002) and passing submission; all main pages render without errors.
+  C# run, compiler error (CS1002) and passing submission; XP awarded; all main pages render without errors.
 
 ## Outstanding tasks
 
