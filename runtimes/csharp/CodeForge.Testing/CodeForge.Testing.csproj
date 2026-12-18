@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The CF test helpers used by every lesson's tests. Built once here and referenced by the runner (browser) and
+       the native validator, instead of being compiled at runtime in the browser on every session start. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CA1416;CS8600;CS8602;CS8603;CS8604;CS8618;CS8625</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../CodeForge.Runner/Embedded/CodeForgeTesting.cs" Link="CodeForgeTesting.cs" />
+  </ItemGroup>
+</Project>

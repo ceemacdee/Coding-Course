@@ -18,7 +18,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Embedded/**" />
-    <EmbeddedResource Include="Embedded/CodeForgeTesting.cs" LogicalName="CodeForgeTesting.cs" />
+    <ProjectReference Include="../CodeForge.Testing/CodeForge.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
@@ -27,6 +27,12 @@
   <Target Name="EmbedFrameworkRefs" AfterTargets="ResolveTargetingPackAssets">
     <ItemGroup>
       <EmbeddedResource Include="@(Reference)" Condition="'%(Reference.FrameworkReferenceName)' == 'Microsoft.NETCore.App' And '%(Extension)' == '.dll'" LogicalName="ref/%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+    </ItemGroup>
+  </Target>
+  <!-- Embed the compiled test-helper assembly so Roslyn can compile lesson tests against it. -->
+  <Target Name="EmbedTestingLibrary" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferencePath)" Condition="'%(Filename)' == 'CodeForge.Testing'" LogicalName="testing.dll" WithCulture="false" Type="Non-Resx" />
     </ItemGroup>
   </Target>
 </Project>

@@ -39,6 +39,24 @@ Quiz and exam lessons have no code to submit; their predict-the-output snippets 
 
 - Confirm the first GitHub Actions run on `main` deploys successfully (needs Pages source set to "GitHub Actions").
 
+## Performance (measured in headless Chromium)
+
+| Measure | Before | After |
+|---|---|---|
+| C# Run/Submit, typical lesson (runtime already started) | ~1.3–2 s | ~0.06–0.5 s, depending on the lesson's size |
+| C# runtime start (local server; download + start + warm-up) | ~4.7 s | ~3 s |
+| Browser validation of all 181 C# lessons (solution + starter each) | 571 s | 179 s |
+| Python Submit (runtime already started) | 2–8 ms | unchanged |
+
+What changed: a submission compiles the learner's code and the tests in **one** compilation (previously two); the
+shared syntax trees are parsed once; and the CF test helpers are a prebuilt assembly (`runtimes/csharp/CodeForge.Testing`)
+instead of being recompiled with every submission. The Playground now preloads its runtime (lessons already did), and
+the service worker is registered at the start of loading.
+
+Measured but not changed: GitHub Pages already serves the WebAssembly runtime files gzip-compressed (about 35–40% of
+their raw size). .NET ahead-of-time compilation would make C# code run faster but makes the download much larger, so
+it was not adopted.
+
 ## Known issues / limitations
 
 - .NET on WebAssembly is single-threaded: `new Thread` and blocking waits are unsupported; `Task.Run`/`Parallel`

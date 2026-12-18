@@ -21,7 +21,6 @@ public static class Engine
         "global using System.Linq;\nglobal using System.Net.Http;\nglobal using System.Threading;\nglobal using System.Threading.Tasks;\n";
 
     private static List<MetadataReference>? _refs;
-    private static string? _testingSource;
     private static int _counter;
 
     /// <summary>Optional output sink used when running natively (validator). In the browser output goes to JS.</summary>
@@ -49,25 +48,21 @@ public static class Engine
         }
     }
 
-    public static string TestingSource
-    {
-        get
-        {
-            if (_testingSource != null) return _testingSource;
-            using var s = typeof(Engine).Assembly.GetManifestResourceStream("CodeForgeTesting.cs")!;
-            using var r = new StreamReader(s);
-            return _testingSource = r.ReadToEnd();
-        }
-    }
-
     // Everything runs inside a thread-pool work item. On single-threaded WebAssembly this matters:
     // code that does Task.Run(...).Result (Roslyn's PDB writer does, and so might learner code) can then
     // have the inner task inlined from the local queue instead of failing with "Cannot wait on monitors".
     public static Task<string> Warmup() => Task.Run(() =>
     {
         var sw = Stopwatch.StartNew();
-        var req = new Request { Mode = "check", Files = [new SourceFile { Name = "Warmup.cs", Content = "Console.WriteLine(\"warm\");" }] };
-        var (_, diags, _) = Compile(req, includeTests: false);
+        // Warm up the same path a SUBMIT takes (learner code + test helpers + a test), so the first real
+        // submission doesn't pay for parsing the helpers and warming up the compiler.
+        var req = new Request
+        {
+            Mode = "check",
+            Files = [new SourceFile { Name = "Warmup.cs", Content = "Console.WriteLine(\"warm\");" }],
+            Tests = "using CodeForge.Testing;\npublic static class LessonTests { [Test(\"warm\")] public static void T() => CF.Equal(1, 1); }\n",
+        };
+        var (_, diags, _) = Compile(req, includeTests: true);
         return JsonSerializer.Serialize(new { ms = sw.ElapsedMilliseconds, errors = diags.Where(d => d.Severity == "error").Select(d => d.Message).ToList() });
     });
 
@@ -102,6 +97,23 @@ public static class Engine
         var result = new Result();
         if (req.Mode != "check") FreshWorkingDirectory();
         var sw = Stopwatch.StartNew();
+
+        // Fast path for SUBMIT: one compilation of learner code + test helpers + lesson tests. Only when that fails
+        // do we compile the learner's files alone, to tell their own errors apart from "something the tests use is
+        // missing". This halves the compile work of a typical submission.
+        if (req.Mode == "test")
+        {
+            var (fastAsm, fastDiags, _) = Compile(req, includeTests: true);
+            if (fastAsm != null)
+            {
+                result.Diagnostics = fastDiags.Where(d => d.File is not ("CodeForgeTesting.cs" or "LessonTests.cs")).ToList();
+                result.CompileMs = sw.ElapsedMilliseconds;
+                result.Phase = "test";
+                result.Tests = await RunTests(fastAsm, req);
+                result.Ok = result.Tests.Count > 0 && result.Tests.All(t => t.Passed);
+                return result;
+            }
+        }
 
         // 1. Compile the learner's own files so that their errors are reported against their code.
         var (userAsm, userDiags, userIsLibrary) = Compile(req, includeTests: false);
@@ -155,19 +167,11 @@ public static class Engine
             return result;
         }
 
-        // 2. Test mode: compile learner code + testing helpers + lesson tests together.
-        result.Phase = "test";
-        var (testAsm, testDiags, _) = Compile(req, includeTests: true);
-        if (testAsm == null)
-        {
-            // The learner's code compiles alone but not with the tests: something the tests use is missing.
-            result.Ok = false;
-            result.Phase = "test-compile";
-            result.TestCompileErrors = testDiags.Where(d => d.Severity == "error").ToList();
-            return result;
-        }
-        result.Tests = await RunTests(testAsm, req);
-        result.Ok = result.Tests.Count > 0 && result.Tests.All(t => t.Passed);
+        // 2. Test mode, after the combined compile failed: the learner's code compiles alone but not with the tests,
+        //    so something the tests use is missing. Report the combined compiler errors.
+        result.Phase = "test-compile";
+        result.Ok = false;
+        result.TestCompileErrors = Compile(req, includeTests: true).diags.Where(d => d.Severity == "error").ToList();
         return result;
     }
 
@@ -198,18 +202,31 @@ public static class Engine
         if (ret is Task t) await t;
     }
 
+    // Syntax trees are immutable, so the shared sources are parsed once and reused by every compilation.
+    private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
+    private static readonly Lazy<SyntaxTree> GlobalUsingsTree = new(() =>
+        CSharpSyntaxTree.ParseText(SourceText.From(GlobalUsings, Encoding.UTF8), ParseOptions, path: "GlobalUsings.g.cs"));
+
+    // The test helpers (CodeForge.Testing) are a normal assembly built with the runner. Roslyn compiles each lesson's
+    // tests against its metadata, embedded as the resource "testing.dll". Their static state (EntryPoint,
+    // UserAssembly, Source) is reset by RunTests before every run.
+    private static readonly Lazy<(Assembly Asm, MetadataReference Ref)> TestingLibrary = new(() =>
+    {
+        using var s = typeof(Engine).Assembly.GetManifestResourceStream("testing.dll")
+            ?? throw new InvalidOperationException("The CodeForge test helpers are missing from the build.");
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return (typeof(CodeForge.Testing.CF).Assembly, MetadataReference.CreateFromImage(ms.ToArray(), filePath: "CodeForge.Testing.dll"));
+    });
+
     public static (Assembly? asm, List<Diag> diags, bool isLibrary) Compile(Request req, bool includeTests)
     {
-        var parse = new CSharpParseOptions(LanguageVersion.Latest);
-        var trees = new List<SyntaxTree>
-        {
-            CSharpSyntaxTree.ParseText(SourceText.From(GlobalUsings, Encoding.UTF8), parse, path: "GlobalUsings.g.cs")
-        };
+        var parse = ParseOptions;
+        var trees = new List<SyntaxTree> { GlobalUsingsTree.Value };
         foreach (var f in req.Files.Where(f => f.Name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(f.Content ?? "", Encoding.UTF8), parse, path: f.Name));
         if (includeTests)
         {
-            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(TestingSource, Encoding.UTF8), parse, path: "CodeForgeTesting.cs"));
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(req.Tests ?? "", Encoding.UTF8), parse, path: "LessonTests.cs"));
         }
 
@@ -220,13 +237,14 @@ public static class Engine
             .WithAllowUnsafe(true)
             .WithConcurrentBuild(false);
 
-        var compilation = CSharpCompilation.Create(name, trees, References, Options(OutputKind.ConsoleApplication));
+        var references = includeTests ? References.Append(TestingLibrary.Value.Ref).ToList() : References;
+        var compilation = CSharpCompilation.Create(name, trees, references, Options(OutputKind.ConsoleApplication));
         var all = compilation.GetDiagnostics();
         bool isLibrary = false;
         // No Main and no top-level statements: build as a class library instead (e.g. "write a class" lessons).
         if (all.Any(d => d.Id == "CS5001"))
         {
-            compilation = CSharpCompilation.Create(name, trees, References, Options(OutputKind.DynamicallyLinkedLibrary));
+            compilation = CSharpCompilation.Create(name, trees, references, Options(OutputKind.DynamicallyLinkedLibrary));
             isLibrary = true;
         }
 
@@ -352,7 +370,7 @@ public static class Engine
     private static async Task<List<TestResult>> RunTests(Assembly asm, Request req)
     {
         var results = new List<TestResult>();
-        var cf = asm.GetType("CodeForge.Testing.CF");
+        var cf = TestingLibrary.Value.Asm.GetType("CodeForge.Testing.CF");
         cf?.GetField("EntryPoint", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, asm.EntryPoint);
         cf?.GetField("Source", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null,
             string.Join("\n", req.Files.Where(f => f.Name.EndsWith(".cs")).Select(f => f.Content)));
