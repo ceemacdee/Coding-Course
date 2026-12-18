@@ -50,6 +50,22 @@
   {
    "file": "07-arithmetic.cfl",
    "n": 7
+  },
+  {
+   "file": "08-strings.cfl",
+   "n": 8
+  },
+  {
+   "file": "09-booleans.cfl",
+   "n": 9
+  },
+  {
+   "file": "10-conditionals.cfl",
+   "n": 10
+  },
+  {
+   "file": "11-switch.cfl",
+   "n": 11
   }
  ],
  "plan": [

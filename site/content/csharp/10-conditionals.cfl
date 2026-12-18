@@ -1,0 +1,396 @@
+chapter: cs-10
+title: Conditional statements
+level: beginner
+summary: Branch with if, else if and else, nest decisions, use the conditional operator, and debug logic errors in condition chains.
+
+=== lesson cs-10-01
+title: if and else
+type: code
+difficulty: 1
+minutes: 6
+skills: conditionals
+--- objective
+Run code conditionally with `if` and `else`.
+--- explain
+```csharp
+if (pressure > 120)
+{
+    Console.WriteLine("ALERT: pressure high");
+}
+else
+{
+    Console.WriteLine("Pressure normal");
+}
+Console.WriteLine("Check done");
+```
+
+- The condition goes in **brackets** and must be a `bool`.
+- The block in `{ }` runs only when the condition is true; the `else` block runs otherwise.
+- Braces are optional for a single statement, but **always using them** prevents a classic bug where a second line looks like it's inside the `if` but isn't.
+--- task
+Read `pressure` (provided). Print `ALERT: pressure high` if it's **above 120**, otherwise `Pressure normal`. Then always print `Check done`.
+--- starter
+int pressure = int.Parse(Console.ReadLine());
+--- solution
+int pressure = int.Parse(Console.ReadLine());
+if (pressure > 120)
+{
+    Console.WriteLine("ALERT: pressure high");
+}
+else
+{
+    Console.WriteLine("Pressure normal");
+}
+Console.WriteLine("Check done");
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("high pressure")]
+    public static void High() => CF.Output("ALERT: pressure high\nCheck done", CF.Run("135"));
+
+    [Test("normal pressure")]
+    public static void Normal() => CF.Output("Pressure normal\nCheck done", CF.Run("100"));
+
+    [Test("exactly 120 is normal", Hidden = true)]
+    public static void Boundary() => CF.Output("Pressure normal\nCheck done", CF.Run("120"));
+}
+--- hints
+- `if (pressure > 120) { ... } else { ... }`
+- The condition must be in brackets.
+- Put `Console.WriteLine("Check done");` after the whole if/else.
+--- why
+Exactly one of the two blocks runs; the final statement is outside both, so it always runs.
+--- mistakes
+- `if pressure > 120` without brackets — a syntax error in C#.
+- Putting `Check done` inside the `else`.
+
+=== lesson cs-10-02
+title: else if chains
+type: code
+difficulty: 2
+minutes: 7
+skills: conditionals
+--- objective
+Choose among several mutually exclusive cases.
+--- explain
+Chain conditions with `else if`. C# checks them **top to bottom** and runs only the **first** matching block:
+
+```csharp
+if (speed > 100) Console.WriteLine("too fast");
+else if (speed > 60) Console.WriteLine("cruising");
+else if (speed > 0) Console.WriteLine("slow");
+else Console.WriteLine("stopped");
+```
+
+Order the checks so that earlier conditions don't swallow later cases.
+--- task
+Classify a battery `charge` (0–100) read from input:
+
+| charge | print |
+|---|---|
+| 80 or more | `FULL` |
+| 40–79 | `GOOD` |
+| 15–39 | `LOW` |
+| below 15 | `CRITICAL` |
+--- starter
+int charge = int.Parse(Console.ReadLine());
+--- solution
+int charge = int.Parse(Console.ReadLine());
+if (charge >= 80)
+{
+    Console.WriteLine("FULL");
+}
+else if (charge >= 40)
+{
+    Console.WriteLine("GOOD");
+}
+else if (charge >= 15)
+{
+    Console.WriteLine("LOW");
+}
+else
+{
+    Console.WriteLine("CRITICAL");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("typical values")]
+    public static void Typical()
+    {
+        CF.Output("GOOD", CF.Run("55"), "charge 55");
+        CF.Output("FULL", CF.Run("90"), "charge 90");
+        CF.Output("LOW", CF.Run("20"), "charge 20");
+        CF.Output("CRITICAL", CF.Run("5"), "charge 5");
+    }
+
+    [Test("boundaries", Hidden = true)]
+    public static void Boundaries()
+    {
+        foreach (var (v, label) in new[] { (80, "FULL"), (79, "GOOD"), (40, "GOOD"), (39, "LOW"), (15, "LOW"), (14, "CRITICAL"), (0, "CRITICAL"), (100, "FULL") })
+            CF.Output(label, CF.Run(v.ToString()), $"charge {v}");
+    }
+}
+--- hints
+- Start with the highest band: `if (charge >= 80)`.
+- Each `else if` only runs when the previous checks failed.
+- Finish with `else` for below 15.
+--- why
+Checking from the top band down means each later condition only needs a lower bound, and exactly one label prints.
+--- mistakes
+- Using separate `if` statements, so a high charge prints several labels.
+- Checking the lowest band first.
+
+=== lesson cs-10-03
+title: Nested conditions and the conditional operator
+type: code
+difficulty: 2
+minutes: 7
+skills: conditionals, booleans
+--- objective
+Nest decisions and choose values with `? :`.
+--- explain
+An `if` can contain another `if`. When the inner decision only makes sense after the outer one, nesting is natural.
+
+To choose between two **values**, use the **conditional operator**:
+
+```csharp
+string status = ping < 200 ? "ONLINE" : "LAGGING";
+```
+
+Read: "if `ping < 200` then `"ONLINE"` else `"LAGGING"`". Both branches must produce compatible types.
+--- task
+Read `hasBadge` (a bool) and `clearance` (an int) from input. Print:
+
+- `ACCESS DENIED: no badge` without a badge
+- otherwise `ACCESS GRANTED: lab` for clearance 3+, else `ACCESS GRANTED: lobby`
+
+Use the conditional operator to choose between `lab` and `lobby`.
+--- starter
+bool hasBadge = bool.Parse(Console.ReadLine());
+int clearance = int.Parse(Console.ReadLine());
+--- solution
+bool hasBadge = bool.Parse(Console.ReadLine());
+int clearance = int.Parse(Console.ReadLine());
+if (!hasBadge)
+{
+    Console.WriteLine("ACCESS DENIED: no badge");
+}
+else
+{
+    string area = clearance >= 3 ? "lab" : "lobby";
+    Console.WriteLine($"ACCESS GRANTED: {area}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("badge holders")]
+    public static void Badge()
+    {
+        CF.Output("ACCESS GRANTED: lab", CF.Run("true\n4"), "badge, clearance 4");
+        CF.Output("ACCESS GRANTED: lobby", CF.Run("true\n1"), "badge, clearance 1");
+    }
+
+    [Test("no badge")]
+    public static void NoBadge() => CF.Output("ACCESS DENIED: no badge", CF.Run("false\n5"));
+
+    [Test("clearance 3 and the ?: operator", Hidden = true)]
+    public static void Three()
+    {
+        CF.Output("ACCESS GRANTED: lab", CF.Run("true\n3"));
+        CF.True(CF.Code.Contains("?") && CF.Code.Contains(":"), "Choose the area with the conditional operator ?:");
+    }
+}
+--- hints
+- Check the badge first: `if (!hasBadge)`.
+- In the `else` block, choose the area with `clearance >= 3 ? "lab" : "lobby"`.
+- Print `$"ACCESS GRANTED: {area}"`.
+--- why
+The outer `if` filters out visitors without a badge; the conditional operator then picks the area in a single expression.
+--- mistakes
+- Checking clearance before the badge.
+- Mixing value types in the two branches of `?:`.
+
+=== lesson cs-10-04
+title: Fix the thermostat
+type: debug
+difficulty: 2
+minutes: 7
+skills: conditionals, debugging
+--- objective
+Find logic errors by testing boundary values.
+--- explain
+Logic errors don't crash — they just give wrong answers. Test values on and around every **boundary** and trace which branch runs.
+--- task
+The thermostat should print `HEAT` below 18, `COOL` above 24 and `IDLE` from 18 to 24 inclusive. Fix the bugs.
+--- starter
+int temp = int.Parse(Console.ReadLine());
+if (temp < 18)
+{
+    Console.WriteLine("HEAT");
+}
+else if (temp > 18)
+{
+    Console.WriteLine("IDLE");
+}
+else if (temp >= 24)
+{
+    Console.WriteLine("COOL");
+}
+else
+{
+    Console.WriteLine("IDLE");
+}
+--- solution
+int temp = int.Parse(Console.ReadLine());
+if (temp < 18)
+{
+    Console.WriteLine("HEAT");
+}
+else if (temp > 24)
+{
+    Console.WriteLine("COOL");
+}
+else
+{
+    Console.WriteLine("IDLE");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("30 → COOL")]
+    public static void Cool() => CF.Output("COOL", CF.Run("30"));
+
+    [Test("10 → HEAT, 20 → IDLE")]
+    public static void Others()
+    {
+        CF.Output("HEAT", CF.Run("10"), "temp 10");
+        CF.Output("IDLE", CF.Run("20"), "temp 20");
+    }
+
+    [Test("boundaries", Hidden = true)]
+    public static void Boundaries()
+    {
+        foreach (var (t, label) in new[] { (18, "IDLE"), (24, "IDLE"), (25, "COOL"), (17, "HEAT") })
+            CF.Output(label, CF.Run(t.ToString()), $"temp {t}");
+    }
+}
+--- hints
+- Trace `temp = 30`: which condition matches first?
+- `else if (temp > 18)` catches every warm temperature before COOL is checked.
+- Order the checks HEAT, COOL, then IDLE in the `else`, and make COOL `> 24`.
+--- why
+With HEAT and COOL checked first using the right comparisons, everything between 18 and 24 falls through to `else`.
+--- mistakes
+- Fixing the example value without checking 18, 24 and 25.
+- Using `>= 24` for COOL, which makes 24 cool instead of idle.
+
+=== lesson cs-10-05
+title: Grade calculator
+type: challenge
+difficulty: 3
+minutes: 10
+skills: conditionals, booleans
+--- objective
+Validate input and classify it, with a single output statement.
+--- task
+Read an integer `score`. Print `Invalid score` if it's below 0 or above 100. Otherwise print `Score 87: B` style output with the grades A (90–100), B (80–89), C (70–79), D (60–69), F (below 60). Append ` (distinction)` for exactly 100.
+--- explain
+Validate first, then decide, and build the output in one place so its format is consistent for every grade.
+--- starter
+int score = int.Parse(Console.ReadLine());
+--- solution
+int score = int.Parse(Console.ReadLine());
+if (score < 0 || score > 100)
+{
+    Console.WriteLine("Invalid score");
+}
+else
+{
+    string grade;
+    if (score >= 90) grade = "A";
+    else if (score >= 80) grade = "B";
+    else if (score >= 70) grade = "C";
+    else if (score >= 60) grade = "D";
+    else grade = "F";
+    string extra = score == 100 ? " (distinction)" : "";
+    Console.WriteLine($"Score {score}: {grade}{extra}");
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("grades")]
+    public static void Grades()
+    {
+        foreach (var (s, g) in new[] { (87, "B"), (95, "A"), (72, "C"), (60, "D"), (12, "F") })
+            CF.Output($"Score {s}: {g}", CF.Run(s.ToString()), $"score {s}");
+    }
+
+    [Test("invalid scores")]
+    public static void Invalid()
+    {
+        foreach (var s in new[] { -1, 101 })
+            CF.Output("Invalid score", CF.Run(s.ToString()), $"score {s}");
+    }
+
+    [Test("distinction and boundaries", Hidden = true)]
+    public static void Edge()
+    {
+        CF.Output("Score 100: A (distinction)", CF.Run("100"));
+        CF.Output("Score 0: F", CF.Run("0"));
+        CF.Output("Score 90: A", CF.Run("90"));
+    }
+}
+--- hints
+- Validate with `score < 0 || score > 100`.
+- Declare `string grade;` and assign it in an `if`/`else if` chain — the compiler checks every path assigns it.
+- Use `?:` for the distinction suffix and print once.
+--- why
+C#'s definite-assignment rules guarantee `grade` is set on every path before it's printed. One `WriteLine` keeps the format identical for all grades.
+--- mistakes
+- Using `&&` in the validation (a score can't be both below 0 and above 100).
+- Treating 100 as invalid.
+
+=== lesson cs-10-06
+title: Chapter exam — conditionals
+type: exam
+minutes: 5
+skills: conditionals
+--- predict
+What does this print?
+```csharp
+int x = 15;
+if (x > 10) Console.WriteLine("big");
+if (x > 5) Console.WriteLine("medium");
+else Console.WriteLine("small");
+```
+> Two separate ifs: both conditions are checked, so both "big" and "medium" print.
+--- predict
+What does this print?
+```csharp
+int age = 16;
+Console.WriteLine(age >= 18 ? "adult" : "minor");
+```
+> The condition is false, so the second value is chosen.
+--- question
+Why is it good practice to always use braces `{ }` with `if`?
+[x] Without them, only the first statement belongs to the if — extra lines can look included but aren't
+[ ] The compiler requires them
+[ ] Braces make the code faster
+> Always using braces avoids an entire class of indentation-related bugs.
+--- question
+What must the expression inside `if ( )` be?
+[ ] Any number
+[x] A bool
+[ ] A string
+> C# doesn't treat numbers or strings as true/false — the condition must be a `bool`.
