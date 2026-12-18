@@ -1,0 +1,196 @@
+chapter: cs-23
+title: Static members
+level: intermediate
+summary: Members that belong to the type itself — static fields, methods and properties, static classes, constants and readonly fields.
+
+=== lesson cs-23-01
+title: Static fields and methods
+type: code
+difficulty: 2
+minutes: 7
+skills: static-members, classes
+--- objective
+Share state across all instances and write utility methods with `static`.
+--- explain
+A **static** member belongs to the **type**, not to any object:
+
+```csharp
+class Sensor
+{
+    private static int _nextId = 1;      // shared by all sensors
+    public int Id { get; }
+
+    public Sensor() { Id = _nextId++; }
+
+    public static double CToF(double c) => c * 9 / 5 + 32;   // no instance needed
+}
+
+double f = Sensor.CToF(21);   // called on the type
+```
+
+Static methods can't use instance members (there's no `this`) — calling them from a static context gives `CS0120: An object reference is required`.
+--- task
+Write `class Ticket` where each new ticket gets a sequential `Number` (starting at 1) from a private static counter, plus:
+
+- `static int Issued` — a read-only static property returning how many tickets exist
+- `static string Format(int number)` returning `"T-0001"` style (4-digit padding)
+- instance method `string Code()` returning `Format(Number)`
+--- starter
+class Ticket
+{
+    public int Number { get; }
+}
+--- solution
+class Ticket
+{
+    private static int _count;
+
+    public int Number { get; }
+
+    public Ticket()
+    {
+        _count++;
+        Number = _count;
+    }
+
+    public static int Issued => _count;
+
+    public static string Format(int number) => $"T-{number:D4}";
+
+    public string Code() => Format(Number);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("sequential numbers")]
+    public static void Sequential()
+    {
+        var a = CF.New("Ticket");
+        var b = CF.New("Ticket");
+        int na = (int)CF.Get(a, "Number")!, nb = (int)CF.Get(b, "Number")!;
+        CF.Equal(na + 1, nb, "second ticket number");
+        CF.Equal(nb, CF.Get(CF.Type("Ticket"), "Issued"), "Ticket.Issued");
+    }
+
+    [Test("formatting")]
+    public static void Formatting()
+    {
+        CF.Equal("T-0042", CF.CallOn("Ticket", "Format", 42), "Ticket.Format(42)");
+        var t = CF.New("Ticket");
+        CF.Equal(CF.CallOn("Ticket", "Format", (int)CF.Get(t, "Number")!), CF.Invoke(t, "Code"), "Code()");
+    }
+}
+--- hints
+- `private static int _count;` is shared by every ticket.
+- In the constructor, increment the counter and assign `Number`.
+- `$"T-{number:D4}"` pads to four digits.
+--- why
+The static counter lives once for the whole program, so every constructor call sees and advances the same value.
+--- mistakes
+- Making the counter an instance field — every ticket would get number 1.
+- Trying to use `Number` inside the static `Format` method (CS0120).
+
+=== lesson cs-23-02
+title: Static classes, const and readonly
+type: code
+difficulty: 2
+minutes: 7
+skills: static-members
+--- objective
+Group utilities in a static class and use `const` vs `readonly` correctly.
+--- explain
+A **static class** can't be instantiated and contains only static members — ideal for utilities (`Math`, `Console`, `File` are static classes).
+
+- `const` — a compile-time constant (numbers, strings, bools). Implicitly static.
+- `readonly` — a field assigned once (at declaration or in the constructor), possibly computed at runtime.
+- `static readonly` — one shared value computed at runtime, e.g. `public static readonly DateTime Started = DateTime.Now;`.
+
+```csharp
+static class Physics
+{
+    public const double G = 9.80665;
+    public static double FallTime(double h) => Math.Sqrt(2 * h / G);
+}
+```
+--- task
+Write `static class Units` with `const double InchToCm = 2.54`, `const double MileToKm = 1.609344`, and static methods `double CmFromInches(double inches)` and `double KmFromMiles(double miles)` (both rounded to 3 decimals). Then print `Units.KmFromMiles(26.2)` → `42.165`.
+--- starter
+class Units
+{
+}
+--- solution
+Console.WriteLine(Units.KmFromMiles(26.2));
+
+static class Units
+{
+    public const double InchToCm = 2.54;
+    public const double MileToKm = 1.609344;
+
+    public static double CmFromInches(double inches) => Math.Round(inches * InchToCm, 3);
+    public static double KmFromMiles(double miles) => Math.Round(miles * MileToKm, 3);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("prints a marathon in km")]
+    public static void Output() => CF.Output("42.165", CF.Run());
+
+    [Test("conversions")]
+    public static void Conversions()
+    {
+        CF.Near(25.4, CF.CallOn("Units", "CmFromInches", 10.0), what: "CmFromInches(10)");
+        CF.Near(1.609, CF.CallOn("Units", "KmFromMiles", 1.0), what: "KmFromMiles(1)");
+    }
+
+    [Test("is a static class with constants", Hidden = true)]
+    public static void Static()
+    {
+        var t = CF.Type("Units");
+        CF.True(t.IsAbstract && t.IsSealed, "Declare Units as a static class.");
+        CF.True(t.GetField("InchToCm")?.IsLiteral == true, "InchToCm should be a const.");
+    }
+}
+--- hints
+- `static class Units { ... }` — every member must be static.
+- `public const double InchToCm = 2.54;`
+- Round with `Math.Round(value, 3)`.
+--- why
+A static class signals "this is a collection of related functions"; constants document the conversion factors and can't be changed by accident.
+--- mistakes
+- Adding an instance member to a static class (compile error CS0708).
+- Writing `static const` — `const` is already static.
+
+=== lesson cs-23-03
+title: Chapter exam — static members
+type: exam
+minutes: 4
+skills: static-members
+--- predict
+What does this print?
+```csharp
+new Widget(); new Widget(); new Widget();
+Console.WriteLine(Widget.Count);
+
+class Widget
+{
+    public static int Count;
+    public Widget() => Count++;
+}
+```
+> One shared counter incremented by each constructor call.
+--- question
+Why can't a static method use an instance field directly?
+[x] A static method isn't called on any particular object, so there is no `this`
+[ ] Static methods can't read any fields
+[ ] It's only a style rule
+> Which object's field would it use?
+--- question
+What's the difference between `const` and `readonly`?
+[x] const is fixed at compile time; readonly can be assigned once at runtime (e.g. in a constructor)
+[ ] They're identical
+[ ] readonly values can change at any time
+> Use readonly for values only known when the program runs.

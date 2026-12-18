@@ -1,0 +1,261 @@
+chapter: cs-20
+title: Constructors
+level: intermediate
+summary: Initialise objects correctly with constructors — parameters, overloading and chaining with this(...), validation, primary constructors and object initializers.
+
+=== lesson cs-20-01
+title: Writing a constructor
+type: code
+difficulty: 2
+minutes: 7
+skills: constructors, classes
+--- objective
+Guarantee that every object starts in a valid state.
+--- explain
+A **constructor** runs when an object is created. It has the class's name and no return type:
+
+```csharp
+class Battery
+{
+    public int CapacityWh;
+    public int ChargeWh;
+
+    public Battery(int capacityWh)
+    {
+        if (capacityWh <= 0) throw new ArgumentOutOfRangeException(nameof(capacityWh));
+        CapacityWh = capacityWh;
+        ChargeWh = capacityWh;   // start fully charged
+    }
+}
+
+var b = new Battery(500);
+```
+
+Once you declare a constructor with parameters, the free parameterless one disappears — callers **must** supply a capacity, so an object can never exist without one.
+--- task
+Write class `Resistor` with a constructor `Resistor(double ohms, double tolerancePercent = 5)`. Reject `ohms <= 0` and tolerance outside 0–20 with `ArgumentOutOfRangeException`. Store them in public fields `Ohms` and `TolerancePercent`, and add `double MinOhms()` / `double MaxOhms()`.
+
+`new Resistor(1000).MaxOhms()` → `1050`.
+--- starter
+class Resistor
+{
+    public double Ohms;
+    public double TolerancePercent;
+}
+--- solution
+class Resistor
+{
+    public double Ohms;
+    public double TolerancePercent;
+
+    public Resistor(double ohms, double tolerancePercent = 5)
+    {
+        if (ohms <= 0) throw new ArgumentOutOfRangeException(nameof(ohms));
+        if (tolerancePercent < 0 || tolerancePercent > 20) throw new ArgumentOutOfRangeException(nameof(tolerancePercent));
+        Ohms = ohms;
+        TolerancePercent = tolerancePercent;
+    }
+
+    public double MinOhms() => Ohms * (1 - TolerancePercent / 100);
+    public double MaxOhms() => Ohms * (1 + TolerancePercent / 100);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("min and max with tolerance")]
+    public static void Range()
+    {
+        var r = CF.New("Resistor", 1000.0, 5.0);
+        CF.Near(950, CF.Invoke(r, "MinOhms"), what: "MinOhms()");
+        CF.Near(1050, CF.Invoke(r, "MaxOhms"), what: "MaxOhms()");
+        var r2 = CF.New("Resistor", 220.0, 10.0);
+        CF.Near(242, CF.Invoke(r2, "MaxOhms"), what: "MaxOhms() at 10%");
+    }
+
+    [Test("invalid values are rejected")]
+    public static void Invalid()
+    {
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Resistor", 0.0, 5.0), "new Resistor(0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Resistor", 100.0, 25.0), "new Resistor(100, 25)");
+    }
+
+    [Test("tolerance defaults to 5", Hidden = true)]
+    public static void Default()
+    {
+        var ctor = CF.Type("Resistor").GetConstructors()[0];
+        CF.True(ctor.GetParameters().Length == 2 && ctor.GetParameters()[1].HasDefaultValue && (double)ctor.GetParameters()[1].DefaultValue! == 5, "The tolerance parameter should default to 5.");
+    }
+}
+--- hints
+- A constructor is `public Resistor(double ohms, double tolerancePercent = 5) { ... }`.
+- Validate first, then assign the fields.
+- `MaxOhms` is `Ohms * (1 + TolerancePercent / 100)`.
+--- why
+The constructor is the single entry point for creating a resistor, so validating there guarantees no invalid resistor can ever exist.
+--- mistakes
+- Giving the constructor a return type (`public void Resistor`) — that makes it an ordinary method.
+- Validating after assigning.
+
+=== lesson cs-20-02
+title: Overloading and chaining
+type: code
+difficulty: 3
+minutes: 8
+skills: constructors
+--- objective
+Offer several constructors and chain them with `this(...)` to avoid duplication.
+--- explain
+Classes can have several **overloaded** constructors. Chain them with `: this(...)` so the real work lives in one place:
+
+```csharp
+class Color
+{
+    public byte R, G, B;
+
+    public Color(byte r, byte g, byte b) { R = r; G = g; B = b; }
+    public Color(byte gray) : this(gray, gray, gray) { }          // delegate
+    public Color(string hex) : this(Convert.ToByte(hex[1..3], 16),
+                                    Convert.ToByte(hex[3..5], 16),
+                                    Convert.ToByte(hex[5..7], 16)) { }
+}
+```
+
+**Object initializers** set public members after construction: `new Color(0) { B = 255 }`.
+--- task
+Write `TimeSpan2` (a tiny time class) with a public field `int TotalSeconds` and constructors:
+
+- `TimeSpan2(int totalSeconds)` — rejects negatives with `ArgumentOutOfRangeException`
+- `TimeSpan2(int hours, int minutes, int seconds)` — chains to the first
+- `TimeSpan2(string text)` — parses `"HH:MM:SS"` and chains to the second
+
+Add `public override string ToString()` returning `"H:MM:SS"` (hours not padded, minutes/seconds 2 digits).
+--- starter
+class TimeSpan2
+{
+    public int TotalSeconds;
+}
+--- solution
+class TimeSpan2
+{
+    public int TotalSeconds;
+
+    public TimeSpan2(int totalSeconds)
+    {
+        if (totalSeconds < 0) throw new ArgumentOutOfRangeException(nameof(totalSeconds));
+        TotalSeconds = totalSeconds;
+    }
+
+    public TimeSpan2(int hours, int minutes, int seconds) : this(hours * 3600 + minutes * 60 + seconds) { }
+
+    public TimeSpan2(string text) : this(int.Parse(text.Split(':')[0]), int.Parse(text.Split(':')[1]), int.Parse(text.Split(':')[2])) { }
+
+    public override string ToString() => $"{TotalSeconds / 3600}:{TotalSeconds % 3600 / 60:D2}:{TotalSeconds % 60:D2}";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("three constructors")]
+    public static void Ctors()
+    {
+        CF.Equal(3725, CF.Get(CF.New("TimeSpan2", 3725), "TotalSeconds"), "new TimeSpan2(3725)");
+        CF.Equal(3725, CF.Get(CF.New("TimeSpan2", 1, 2, 5), "TotalSeconds"), "new TimeSpan2(1, 2, 5)");
+        CF.Equal(3725, CF.Get(CF.New("TimeSpan2", "01:02:05"), "TotalSeconds"), "new TimeSpan2(\"01:02:05\")");
+    }
+
+    [Test("ToString")]
+    public static void Format()
+    {
+        CF.Equal("1:02:05", CF.New("TimeSpan2", 3725).ToString(), "ToString()");
+        CF.Equal("27:46:40", CF.New("TimeSpan2", 100000).ToString(), "ToString() for 100000 s");
+    }
+
+    [Test("validation and chaining", Hidden = true)]
+    public static void Validation()
+    {
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("TimeSpan2", -1), "negative seconds");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("TimeSpan2", 0, 0, -5), "negative via the h/m/s constructor");
+        CF.SourceMatches(@":\s*this\s*\(", "Chain constructors with : this(...).");
+    }
+}
+--- hints
+- Put validation only in the `(int totalSeconds)` constructor.
+- `public TimeSpan2(int h, int m, int s) : this(h * 3600 + m * 60 + s) { }`.
+- `:D2` pads numbers to two digits in `ToString`.
+--- why
+Chaining sends every constructor through the one that validates, so the rule "no negative durations" is enforced in exactly one place.
+--- mistakes
+- Copying the validation into every constructor (easy to get out of sync).
+- Forgetting `override` on `ToString`, which hides rather than overrides `object.ToString` (warning CS0114).
+
+=== lesson cs-20-03
+title: Primary constructors
+type: code
+difficulty: 3
+minutes: 7
+skills: constructors, classes
+--- objective
+Use C# 12 primary constructors for concise classes.
+--- explain
+C# 12 added **primary constructors**: parameters written directly after the class name are available throughout the class body:
+
+```csharp
+class Sensor(string name, double offset)
+{
+    public string Name { get; } = name;
+    public double Calibrate(double raw) => raw + offset;   // parameter captured
+}
+```
+
+This removes boilerplate for simple classes. Validation can still happen in an initializer:
+
+```csharp
+public string Name { get; } = string.IsNullOrWhiteSpace(name)
+    ? throw new ArgumentException("name required") : name;
+```
+
+(`{ get; }` declares a read-only **property** — the next chapter covers properties.)
+--- task
+Using a primary constructor, write `class Thermocouple(string id, double gain, double offset)` with a read-only property `Id` and a method `double ToCelsius(double millivolts)` returning `millivolts * gain + offset`, rounded to 2 decimals. Reject an empty or whitespace `id` with `ArgumentException`.
+--- starter
+class Thermocouple
+{
+}
+--- solution
+class Thermocouple(string id, double gain, double offset)
+{
+    public string Id { get; } = string.IsNullOrWhiteSpace(id) ? throw new ArgumentException("id is required", nameof(id)) : id;
+
+    public double ToCelsius(double millivolts) => Math.Round(millivolts * gain + offset, 2);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("converts readings")]
+    public static void Convert()
+    {
+        var t = CF.New("Thermocouple", "TC-1", 24.4, 0.5);
+        CF.Equal("TC-1", CF.Get(t, "Id"), "Id");
+        CF.Near(49.3, CF.Invoke(t, "ToCelsius", 2.0), 1e-9, "ToCelsius(2.0)");
+    }
+
+    [Test("rejects empty id")]
+    public static void EmptyId() => CF.Throws<ArgumentException>(() => CF.New("Thermocouple", "  ", 1.0, 0.0), "new Thermocouple(\"  \", ...)");
+
+    [Test("uses a primary constructor", Hidden = true)]
+    public static void Primary() => CF.SourceMatches(@"class\s+Thermocouple\s*\(", "Declare the constructor parameters after the class name.");
+}
+--- hints
+- Write the parameters in brackets after the class name.
+- `public string Id { get; } = ...;` initialises a read-only property from the parameter.
+- A `throw` expression works inside `?:`.
+--- why
+Primary constructor parameters are in scope for the whole class, so `ToCelsius` can use `gain` and `offset` directly with no fields or assignments.
+--- mistakes
+- Trying to declare the class body before the parameter list.
+- Forgetting that primary constructor parameters aren't automatically public properties.

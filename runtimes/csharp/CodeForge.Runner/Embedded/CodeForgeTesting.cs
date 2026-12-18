@@ -150,7 +150,7 @@ namespace CodeForge.Testing
                 if (args.Length == 0 && t.IsValueType) return Activator.CreateInstance(t)!;
                 throw new TestFailure($"'{typeName}' needs a constructor that takes {args.Length} argument(s).");
             }
-            foreach (var c in ctors)
+            foreach (var c in ctors.OrderBy(c => ConversionCost(c.GetParameters(), args)))
             {
                 var converted = TryConvertArgs(c.GetParameters(), args);
                 if (converted == null) continue;
@@ -164,7 +164,8 @@ namespace CodeForge.Testing
         {
             if (target == null) throw new TestFailure($"Tried to call '{methodName}' on null.");
             var t = target.GetType();
-            var methods = t.GetMethods(All).Where(m => m.Name == methodName && m.GetParameters().Length == args.Length).ToList();
+            var methods = t.GetMethods(All).Where(m => m.Name == methodName && m.GetParameters().Length == args.Length)
+                .OrderBy(m => ConversionCost(m.GetParameters(), args)).ToList();
             if (methods.Count == 0) throw new TestFailure($"'{t.Name}' needs a method named '{methodName}' that takes {args.Length} argument(s).");
             return Invoke(target, methods[0], args);
         }
@@ -234,6 +235,19 @@ namespace CodeForge.Testing
             return t.GetMember(member, All).Length > 0;
         }
 
+        /// <summary>How many arguments would need converting (exact matches are preferred; impossible = large).</summary>
+        private static int ConversionCost(ParameterInfo[] ps, object?[] args)
+        {
+            int cost = 0;
+            for (int i = 0; i < ps.Length && i < args.Length; i++)
+            {
+                var to = ps[i].ParameterType.IsByRef ? ps[i].ParameterType.GetElementType()! : ps[i].ParameterType;
+                if (args[i] == null || to.IsInstanceOfType(args[i])) continue;
+                try { Convert(args[i], to); cost += 1; } catch { cost += 1000; }
+            }
+            return cost;
+        }
+
         private static object?[]? TryConvertArgs(ParameterInfo[] ps, object?[] args)
         {
             if (ps.Length != args.Length) return null;
@@ -253,6 +267,8 @@ namespace CodeForge.Testing
             if (to.IsInstanceOfType(value)) return value;
             var under = Nullable.GetUnderlyingType(to) ?? to;
             if (under.IsEnum && value is string s) return Enum.Parse(under, s);
+            if (under == typeof(string) || value is string) throw new InvalidCastException();
+            if (under == typeof(char) || value is char) throw new InvalidCastException();
             if (value is IConvertible && typeof(IConvertible).IsAssignableFrom(under))
                 return System.Convert.ChangeType(value, under, CultureInfo.InvariantCulture);
             throw new InvalidCastException();

@@ -94,6 +94,26 @@
   {
    "file": "18-exceptions.cfl",
    "n": 18
+  },
+  {
+   "file": "19-classes.cfl",
+   "n": 19
+  },
+  {
+   "file": "20-constructors.cfl",
+   "n": 20
+  },
+  {
+   "file": "21-properties.cfl",
+   "n": 21
+  },
+  {
+   "file": "22-access.cfl",
+   "n": 22
+  },
+  {
+   "file": "23-static.cfl",
+   "n": 23
   }
  ],
  "plan": [

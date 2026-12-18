@@ -1,0 +1,290 @@
+chapter: cs-19
+title: Classes and objects
+level: intermediate
+summary: Define your own types with classes — fields, methods, creating objects with new, references, and objects that work together.
+
+=== lesson cs-19-01
+title: Your first class
+type: code
+difficulty: 2
+minutes: 8
+skills: classes, oop
+--- objective
+Declare a class with fields and methods, and create objects with `new`.
+--- explain
+A **class** is a blueprint for objects: it bundles **data** (fields) with **behaviour** (methods).
+
+```csharp
+var lamp = new Lamp();
+lamp.Toggle();
+Console.WriteLine(lamp.IsOn);   // True
+
+class Lamp
+{
+    public bool IsOn;            // a field
+
+    public void Toggle()         // a method
+    {
+        IsOn = !IsOn;
+    }
+}
+```
+
+- `new Lamp()` creates an **instance** (an object) of the class.
+- Each object has its **own copy** of the fields.
+- `public` lets code outside the class use the member (more on access modifiers soon).
+- With top-level statements, put class declarations **after** the statements.
+--- task
+Write a class `Battery` with public fields `int CapacityWh` and `int ChargeWh`, and methods:
+
+- `void Charge(int wh)` — adds charge, never above capacity
+- `void Drain(int wh)` — removes charge, never below 0
+- `int Percent()` — returns the charge as a whole percentage (rounded down)
+
+In the top-level code, create a battery with capacity 500, charge it by 600, drain 420 and print `Percent()` → `16`.
+--- starter
+// create and use a Battery here
+
+class Battery
+{
+}
+--- solution
+var battery = new Battery();
+battery.CapacityWh = 500;
+battery.Charge(600);
+battery.Drain(420);
+Console.WriteLine(battery.Percent());
+
+class Battery
+{
+    public int CapacityWh;
+    public int ChargeWh;
+
+    public void Charge(int wh)
+    {
+        ChargeWh = Math.Min(CapacityWh, ChargeWh + wh);
+    }
+
+    public void Drain(int wh)
+    {
+        ChargeWh = Math.Max(0, ChargeWh - wh);
+    }
+
+    public int Percent()
+    {
+        return ChargeWh * 100 / CapacityWh;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object Make(int capacity)
+    {
+        var b = CF.New("Battery");
+        CF.Set(b, "CapacityWh", capacity);
+        return b;
+    }
+
+    [Test("program prints 16")]
+    public static void Output() => CF.Output("16", CF.Run());
+
+    [Test("charge is capped at capacity")]
+    public static void Cap()
+    {
+        var b = Make(200);
+        CF.Invoke(b, "Charge", 500);
+        CF.Equal(200, CF.Get(b, "ChargeWh"), "ChargeWh after over-charging");
+        CF.Equal(100, CF.Invoke(b, "Percent"), "Percent()");
+    }
+
+    [Test("never below zero, objects independent", Hidden = true)]
+    public static void Floor()
+    {
+        var a = Make(100); var c = Make(100);
+        CF.Invoke(a, "Charge", 30);
+        CF.Invoke(a, "Drain", 999);
+        CF.Equal(0, CF.Get(a, "ChargeWh"), "ChargeWh after over-draining");
+        CF.Invoke(c, "Charge", 50);
+        CF.Equal(50, CF.Invoke(c, "Percent"), "second battery unaffected");
+    }
+}
+--- hints
+- Declare the fields inside the class: `public int CapacityWh;`.
+- Use `Math.Min` / `Math.Max` to keep the charge in range.
+- In the top-level code: `var battery = new Battery(); battery.CapacityWh = 500;` then call the methods.
+--- why
+Each `Battery` object stores its own capacity and charge; the methods are the only code that changes the charge, and they keep it within bounds.
+--- mistakes
+- Declaring the class before the top-level statements (CS8803).
+- `ChargeWh / CapacityWh * 100` — integer division gives 0; multiply first.
+
+=== lesson cs-19-02
+title: Objects are references
+type: quiz
+minutes: 5
+skills: classes, reference-types
+--- explain
+Class instances live on the **heap**; a variable of a class type holds a **reference** (like an address) to the object:
+
+```csharp
+var a = new Lamp();
+var b = a;         // copies the reference, not the object
+b.Toggle();
+Console.WriteLine(a.IsOn);   // True — same object!
+```
+
+- Assigning or passing a class object never copies it.
+- A variable can hold `null` — no object. Using a member of `null` throws `NullReferenceException`.
+- `==` on two class references (by default) checks whether they're the **same object**.
+--- predict
+What does this print?
+```csharp
+var p1 = new Point { X = 1 };
+var p2 = p1;
+p2.X = 5;
+var p3 = new Point { X = 5 };
+Console.WriteLine($"{p1.X} {p1 == p2} {p1 == p3}");
+
+class Point { public int X; }
+```
+> p2 refers to the same object as p1; p3 is a different object with equal data, so == is False.
+--- predict
+What does this print?
+```csharp
+var c = new Counter();
+Increment(c);
+Increment(c);
+Console.WriteLine(c.Value);
+
+static void Increment(Counter counter) => counter.Value++;
+
+class Counter { public int Value; }
+```
+> The method receives a copy of the reference, which points at the same object.
+--- question
+What does `new` do?
+[x] Creates a new object and returns a reference to it
+[ ] Copies an existing object
+[ ] Declares a new class
+> The constructor runs and the reference is returned.
+
+=== lesson cs-19-03
+title: Composing objects
+type: code
+difficulty: 3
+minutes: 10
+skills: classes, oop
+--- objective
+Build an object that contains and delegates to another object.
+--- explain
+Objects often **contain** other objects — a "has-a" relationship called **composition**. A `Rover` *has a* `Battery`:
+
+```csharp
+class Rover
+{
+    public string Name = "";
+    public Battery Battery = new Battery();
+}
+```
+
+The rover delegates energy bookkeeping to its battery instead of duplicating that logic.
+--- task
+Using the provided `Battery`, write `Rover` with public fields `string Name`, `int X` and `Battery Battery`, a `List<string> Log`, and methods:
+
+- `bool Drive(int metres)` — costs 2 Wh per metre; if the battery can't cover it, log `"<Name>: insufficient charge"` and return `false`; otherwise drain, move and log `"<Name>: drove <metres> m"`.
+- `string Status()` → `"<Name> at x=<X> (<percent>%)"`.
+
+Create the battery in a method `void Init(string name, int capacityWh)` that sets the name and a fully charged battery.
+--- starter
+class Battery
+{
+    public int CapacityWh;
+    public int ChargeWh;
+
+    public void Drain(int wh) => ChargeWh = Math.Max(0, ChargeWh - wh);
+    public int Percent() => ChargeWh * 100 / CapacityWh;
+}
+
+class Rover
+{
+}
+--- solution
+class Battery
+{
+    public int CapacityWh;
+    public int ChargeWh;
+
+    public void Drain(int wh) => ChargeWh = Math.Max(0, ChargeWh - wh);
+    public int Percent() => ChargeWh * 100 / CapacityWh;
+}
+
+class Rover
+{
+    public string Name = "";
+    public int X;
+    public Battery Battery = new Battery();
+    public List<string> Log = new List<string>();
+
+    public void Init(string name, int capacityWh)
+    {
+        Name = name;
+        Battery = new Battery { CapacityWh = capacityWh, ChargeWh = capacityWh };
+    }
+
+    public bool Drive(int metres)
+    {
+        int cost = metres * 2;
+        if (cost > Battery.ChargeWh)
+        {
+            Log.Add($"{Name}: insufficient charge");
+            return false;
+        }
+        Battery.Drain(cost);
+        X += metres;
+        Log.Add($"{Name}: drove {metres} m");
+        return true;
+    }
+
+    public string Status() => $"{Name} at x={X} ({Battery.Percent()}%)";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object Make(string name, int cap)
+    {
+        var r = CF.New("Rover");
+        CF.Invoke(r, "Init", name, cap);
+        return r;
+    }
+
+    [Test("drives and reports")]
+    public static void Drive()
+    {
+        var r = Make("Kestrel", 200);
+        CF.Equal(true, CF.Invoke(r, "Drive", 30), "Drive(30)");
+        CF.Equal("Kestrel at x=30 (70%)", CF.Invoke(r, "Status"), "Status()");
+    }
+
+    [Test("refuses when too low")]
+    public static void Refuse()
+    {
+        var r = Make("Osprey", 100);
+        CF.Invoke(r, "Drive", 40);
+        CF.Equal(false, CF.Invoke(r, "Drive", 20), "Drive(20) with 20 Wh left");
+        CF.Sequence(new[] { "Osprey: drove 40 m", "Osprey: insufficient charge" }, (IEnumerable<string>)CF.Get(r, "Log")!, "Log");
+        CF.Equal("Osprey at x=40 (20%)", CF.Invoke(r, "Status"), "Status()");
+    }
+}
+--- hints
+- Fields can have initial values: `public List<string> Log = new List<string>();`.
+- In `Init`, create a battery with an **object initializer**: `new Battery { CapacityWh = c, ChargeWh = c }`.
+- Check the cost against `Battery.ChargeWh` before moving.
+--- why
+The rover owns a battery object and asks it for its state; checking before draining means a failed drive changes nothing except the log.
+--- mistakes
+- Forgetting to initialise `Log`, causing `NullReferenceException` on `Log.Add`.
+- Draining first, then checking.

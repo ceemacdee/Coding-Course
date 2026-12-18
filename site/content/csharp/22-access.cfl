@@ -1,0 +1,142 @@
+chapter: cs-22
+title: Access modifiers
+level: intermediate
+summary: Control visibility with public, private, protected and internal, and design small public surfaces that hide implementation details.
+
+=== lesson cs-22-01
+title: public and private
+type: debug
+difficulty: 2
+minutes: 7
+skills: access-modifiers, classes
+--- objective
+Choose the right visibility for each member and read CS0122 errors.
+--- explain
+Access modifiers decide **who can use** a member:
+
+| Modifier | Accessible from |
+|---|---|
+| `public` | anywhere |
+| `private` | only inside the same class (the **default** for class members) |
+| `protected` | the class and its subclasses |
+| `internal` | anywhere in the same assembly (project) — the default for classes |
+| `protected internal` / `private protected` | combinations |
+
+Using an inaccessible member gives `CS0122: 'X' is inaccessible due to its protection level`.
+
+Good design: make members **private by default**, and expose only what callers genuinely need. A small public surface is easier to use correctly and easier to change later.
+--- task
+The program doesn't compile. `Vault`'s balance must stay private, but code outside needs to **deposit** and **read** the balance. Fix the class (don't make `_balance` public): make the necessary members public, and keep `Audit` private. It should print:
+
+```
+Balance: 150
+```
+--- starter
+var vault = new Vault();
+vault.Deposit(100);
+vault.Deposit(50);
+Console.WriteLine($"Balance: {vault.Balance}");
+
+class Vault
+{
+    private decimal _balance;
+
+    void Deposit(decimal amount)
+    {
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        _balance += amount;
+        Audit(amount);
+    }
+
+    decimal Balance => _balance;
+
+    private void Audit(decimal amount) { }
+}
+--- solution
+var vault = new Vault();
+vault.Deposit(100);
+vault.Deposit(50);
+Console.WriteLine($"Balance: {vault.Balance}");
+
+class Vault
+{
+    private decimal _balance;
+
+    public void Deposit(decimal amount)
+    {
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        _balance += amount;
+        Audit(amount);
+    }
+
+    public decimal Balance => _balance;
+
+    private void Audit(decimal amount) { }
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+public static class LessonTests
+{
+    [Test("prints the balance")]
+    public static void Output() => CF.Output("Balance: 150", CF.Run());
+
+    [Test("only the right members are public")]
+    public static void Visibility()
+    {
+        var t = CF.Type("Vault");
+        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        CF.True(t.GetField("_balance", flags)?.IsPrivate == true, "_balance must stay private.");
+        CF.True(t.GetMethod("Audit", flags)?.IsPrivate == true, "Audit should stay private.");
+        CF.True(t.GetMethod("Deposit", flags)?.IsPublic == true, "Deposit should be public.");
+    }
+}
+--- hints
+- Read the error: `CS0122: 'Vault.Deposit(decimal)' is inaccessible`.
+- Members without a modifier are private — add `public` to `Deposit` and `Balance`.
+- Leave `_balance` and `Audit` private.
+--- why
+Only the operations callers need are public; the balance field and internal auditing stay hidden, so the only way to change the balance is through the validated `Deposit`.
+--- mistakes
+- Making `_balance` public "to fix the error" — that lets anyone set any balance.
+- Forgetting that the default for class members is private.
+
+=== lesson cs-22-02
+title: protected and internal
+type: quiz
+minutes: 5
+skills: access-modifiers, inheritance
+--- explain
+`protected` members are visible to **subclasses** (inheritance is covered in a few chapters):
+
+```csharp
+class Device
+{
+    protected string SerialNumber = "SN-001";
+}
+class Drone : Device
+{
+    public string Label() => $"Drone {SerialNumber}";   // allowed: Drone is a subclass
+}
+```
+
+`internal` members are visible to all code in the same **assembly** (one compiled project, like a `.dll`) but not to other assemblies that reference it — useful for helpers shared inside a library but not part of its public API.
+--- question
+Which modifier allows access only from the class itself and its subclasses?
+[ ] internal
+[x] protected
+[ ] private
+> private excludes subclasses; internal is about assemblies, not inheritance.
+--- question
+What is the default access level of a member declared inside a class without a modifier?
+[x] private
+[ ] public
+[ ] internal
+> And a top-level class without a modifier is internal.
+--- question
+A library exposes `public class Parser` with an `internal` helper method. Who can call the helper?
+[x] Code inside the same library assembly
+[ ] Any program that references the library
+[ ] Only subclasses of Parser
+> internal = "visible within this assembly only".
