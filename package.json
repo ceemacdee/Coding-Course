@@ -2,7 +2,7 @@
   "name": "codeforge",
   "version": "1.0.0",
   "private": true,
-  "description": "CodeForge — learn Python and C# in the browser with real compilers and automated tests.",
+  "description": "CodeForge \u2014 learn Python and C# in the browser with real compilers and automated tests.",
   "type": "module",
   "scripts": {
     "build:editor": "esbuild tools/editor-entry.js --bundle --format=esm --minify --target=es2020 --outfile=site/vendor/codemirror.js",
@@ -10,7 +10,9 @@
     "build:index": "node tools/build-index.mjs",
     "validate": "node tools/validate.mjs",
     "test:e2e": "node tools/e2e.mjs",
-    "validate:browser": "node tools/browser-validate.mjs"
+    "validate:browser": "node tools/browser-validate.mjs",
+    "build:webllm": "esbuild tools/webllm-entry.js --bundle --format=esm --minify --target=es2020 --outfile=site/vendor/webllm.js",
+    "test:tutor": "node tools/tutor-guard.test.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.18.0",
@@ -23,6 +25,7 @@
     "@codemirror/state": "^6.4.1",
     "@codemirror/view": "^6.34.1",
     "@lezer/highlight": "^1.2.1",
+    "@mlc-ai/web-llm": "^0.2.89",
     "esbuild": "^0.24.0",
     "pyodide": "314.0.8"
   }

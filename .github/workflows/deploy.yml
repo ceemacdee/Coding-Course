@@ -39,6 +39,9 @@ jobs:
       - name: Bundle the code editor (CodeMirror 6)
         run: npm run build:editor
 
+      - name: Bundle the AI tutor library (WebLLM, loaded only when the tutor is used)
+        run: npm run build:webllm
+
       - name: Copy the Python runtime (Pyodide) into the site
         run: npm run build:pyodide
 
@@ -50,6 +53,9 @@ jobs:
 
       - name: Validate the curriculum (every solution must pass, every starter must fail)
         run: npm run validate
+
+      - name: Test the AI tutor's answer-leak guard
+        run: npm run test:tutor
 
       - name: Generate offline manifests
         run: BUILD_ID=${{ github.sha }} node tools/build-site-meta.mjs

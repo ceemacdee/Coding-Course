@@ -39,6 +39,20 @@ Quiz and exam lessons have no code to submit; their predict-the-output snippets 
 
 - Confirm the first GitHub Actions run on `main` deploys successfully (needs Pages source set to "GitHub Actions").
 
+## Feedback, AI tutor and look (latest)
+
+- **Wrong answers reveal nothing**: a failed submission says only "Not correct yet". No test names, messages,
+  expected values or diffs are shown. Learners read their program's output (Run) and any errors in the console. The
+  rule-based guide no longer explains failed tests.
+- **AI tutor** (Tutor tab): after a failed submission, a learner can unlock an AI tutor for that lesson at the cost of
+  half its XP (confirmed first; free on completed lessons). It runs Qwen2.5-Coder (0.5B or 1.5B, chosen by device)
+  in the browser with WebLLM/WebGPU. It is given the task, the learner's code and the private check results, never the
+  reference solution. `redactLeaks()` strips solution code, expected values and reference-solution lines from every
+  reply (`npm run test:tutor`, run in CI). Without WebGPU it explains why it can't run and charges nothing.
+- **Look**: VS Code's Dark High Contrast is the default theme, with colours taken from VS Code's own definitions
+  (`hc_black.json` and the workbench's hcDark colour defaults). The editor uses a highlighter that maps syntax to VS
+  Code's scopes (control-flow keywords, functions, types, variables, …).
+
 ## Performance (measured in headless Chromium)
 
 | Measure | Before | After |

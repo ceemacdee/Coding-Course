@@ -8,9 +8,9 @@ const STATE_KEY = 'state';
 const SCHEMA = 3;
 
 export const DEFAULT_SETTINGS = {
-  theme: 'dark', accent: 'cyan', contrast: 'normal', motion: 'auto', spacing: 'normal', uiScale: 1,
+  theme: 'hc-dark', themeVersion: 2, accent: 'cyan', contrast: 'normal', motion: 'auto', spacing: 'normal', uiScale: 1,
   editorFontSize: 14, sound: true, volume: 0.5, celebrations: true, allowSkip: false, autoRunHint: true,
-  consoleInteractive: true, wsLeft: 430, wsConsole: 230, showHiddenTests: false,
+  consoleInteractive: true, wsLeft: 430, wsConsole: 230, tutorModel: 'auto',
 };
 
 function freshState() {
@@ -21,7 +21,7 @@ function freshState() {
     activeCourse: 'python',
     xp: 0,
     flux: 0,
-    lessons: {},            // lessonId -> { status, completedAt, attempts, firstTry, xp, bestScore, usedSolution, hintsUsed, srs }
+    lessons: {},            // lessonId -> { status, completedAt, attempts, firstTry, xp, bestScore, usedSolution, usedTutor, hintsUsed, srs }
     attempts: {},           // lessonId -> failed submissions before completing
     skills: {},             // "course:skill" -> { score, n, last }
     streak: { current: 0, best: 0, lastDay: null, shields: 0, saved: 0 },
@@ -80,6 +80,8 @@ function migrate(stored) {
   merged.streak = { ...base.streak, ...(stored.streak || {}) };
   merged.perfect = { ...base.perfect, ...(stored.perfect || {}) };
   merged.settings = { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
+  // v2 made VS Code's Dark High Contrast the default look: move existing learners onto it once (they can switch back).
+  if ((merged.settings.themeVersion || 1) < 2) { if (merged.settings.theme === 'dark') merged.settings.theme = 'hc-dark'; merged.settings.themeVersion = 2; }
   merged.cosmetics = { ...base.cosmetics, ...(stored.cosmetics || {}), equipped: { ...base.cosmetics.equipped, ...(stored.cosmetics?.equipped || {}) } };
   merged.schema = SCHEMA;
   return merged;
@@ -346,6 +348,15 @@ export function recordSolutionViewed(lessonId) {
   save();
 }
 
+/** The learner unlocked the AI tutor for a lesson they haven't completed: that lesson then awards half XP. */
+export function recordTutorUsed(lessonId) {
+  const rec = (state.lessons[lessonId] ||= {});
+  if (rec.status !== 'completed') rec.usedTutor = true;
+  save();
+}
+
+export const tutorUnlocked = (lessonId) => !!state.lessons[lessonId]?.usedTutor;
+
 export function recordQuizAnswer(firstTryCorrect) {
   state.stats.quizAnswers++;
   if (firstTryCorrect) state.stats.quizFirstTry++;
@@ -373,13 +384,13 @@ export function completeLesson(lesson, opts = {}) {
   let xp = 0;
   if (!already && mode === 'lesson') {
     xp = lesson.xp;
-    if (rec.usedSolution) { xp = Math.ceil(xp / 2); out.bonuses.push('Solution viewed: half XP'); }
+    if (rec.usedSolution || rec.usedTutor) { xp = Math.ceil(xp / 2); out.bonuses.push(rec.usedSolution ? 'Solution viewed: half XP' : 'AI tutor used: half XP'); }
     else if (firstTry) { const b = Math.max(2, Math.round(lesson.xp * 0.25)); xp += b; out.bonuses.push(`First-try bonus +${b} XP`); }
     if (state.streak.current >= 3) { const b = Math.max(1, Math.round(xp * 0.1)); xp += b; out.bonuses.push(`Streak bonus +${b} XP`); }
     rec.status = 'completed';
     rec.completedAt = Date.now();
     rec.type = lesson.type;
-    rec.firstTry = firstTry && !rec.usedSolution;
+    rec.firstTry = firstTry && !rec.usedSolution && !rec.usedTutor;
     rec.attempts = failed + 1;
     if (failed >= 5) state.stats.comebacks++;
     const hour = new Date().getHours();
