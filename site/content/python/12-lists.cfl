@@ -1,0 +1,519 @@
+chapter: py-12
+title: Lists
+level: beginner
+summary: Store ordered collections in lists — create, index, slice, modify, loop over, sort and search them, and build lists of lists.
+
+=== lesson py-12-01
+title: Creating and indexing lists
+type: code
+difficulty: 1
+minutes: 6
+skills: lists, indexing
+--- objective
+Create lists and read items by index.
+--- explain
+A **list** holds an ordered collection of values in square brackets:
+
+```python
+planets = ["Mercury", "Venus", "Earth", "Mars"]
+readings = [21.5, 22.0, 19.8]
+mixed = ["R2", 2, True]       # any types are allowed
+empty = []
+```
+
+Lists use the **same indexing and slicing** as strings:
+
+```python
+planets[0]     # "Mercury"
+planets[-1]    # "Mars"
+planets[1:3]   # ["Venus", "Earth"]
+len(planets)   # 4
+```
+
+The big difference from strings: lists are **mutable** — you can change them after creating them.
+--- task
+Write `summarize(items)` that returns a string describing a non-empty list:
+
+```python
+summarize(["bolt", "nut", "gear"])   # "3 items: first=bolt, last=gear"
+summarize([7])                       # "1 items: first=7, last=7"
+```
+--- starter
+def summarize(items):
+    pass
+--- solution
+def summarize(items):
+    return f"{len(items)} items: first={items[0]}, last={items[-1]}"
+--- tests
+@cf.test("three parts")
+def _():
+    cf.equal("3 items: first=bolt, last=gear", cf.call("summarize", ["bolt", "nut", "gear"]))
+
+@cf.test("single item and numbers", hidden=True)
+def _():
+    cf.equal("1 items: first=7, last=7", cf.call("summarize", [7]))
+    cf.equal("4 items: first=1.5, last=False", cf.call("summarize", [1.5, "x", None, False]))
+--- hints
+- `len(items)` gives the number of items.
+- `items[0]` is the first item and `items[-1]` the last.
+- Build the result with an f-string and `return` it.
+--- why
+Indexing works on lists just like on strings: 0 is the first position and −1 the last, whatever the list length.
+--- mistakes
+- Using `items[len(items)]` for the last item — off by one (`IndexError`).
+- Printing instead of returning.
+
+=== lesson py-12-02
+title: Changing lists
+type: code
+difficulty: 2
+minutes: 7
+skills: lists, methods
+--- objective
+Add, insert, remove and replace list items.
+--- explain
+Because lists are mutable, they have methods that change them **in place**:
+
+| Operation | Effect |
+|---|---|
+| `items.append(x)` | add `x` to the end |
+| `items.insert(i, x)` | insert `x` at index `i` |
+| `items.remove(x)` | remove the first `x` (error if absent) |
+| `items.pop()` / `items.pop(i)` | remove **and return** the last / item `i` |
+| `items[i] = x` | replace the item at `i` |
+| `x in items` | True if `x` is in the list |
+
+```python
+queue = ["scan", "move"]
+queue.append("report")      # ['scan', 'move', 'report']
+first = queue.pop(0)        # 'scan'; queue is ['move', 'report']
+```
+--- task
+A rover keeps a list of `tasks`. Write `apply_command(tasks, command)` that changes the list **in place** according to the command string and returns nothing:
+
+| command | effect |
+|---|---|
+| `"add X"` | append `X` |
+| `"urgent X"` | insert `X` at the front |
+| `"done"` | remove the first task (do nothing if the list is empty) |
+| `"drop X"` | remove `X` if it's in the list |
+--- starter
+def apply_command(tasks, command):
+    pass
+--- solution
+def apply_command(tasks, command):
+    if command == "done":
+        if tasks:
+            tasks.pop(0)
+        return
+    action, name = command.split(" ", 1)
+    if action == "add":
+        tasks.append(name)
+    elif action == "urgent":
+        tasks.insert(0, name)
+    elif action == "drop":
+        if name in tasks:
+            tasks.remove(name)
+--- tests
+def apply(tasks, *commands):
+    f = cf.fn("apply_command")
+    for c in commands:
+        result = cf.guard(f, tasks, c, what=f"apply_command(tasks, {c!r})")
+        cf.true(result is None, "apply_command should change the list in place and return nothing.")
+    return tasks
+
+@cf.test("add and urgent")
+def _():
+    cf.equal(["charge", "scan", "drill"], apply(["scan"], "add drill", "urgent charge"))
+
+@cf.test("done removes the first task")
+def _():
+    cf.equal(["drill"], apply(["scan", "drill"], "done"))
+    cf.equal([], apply([], "done"), "done on an empty list")
+
+@cf.test("drop removes a named task", hidden=True)
+def _():
+    cf.equal(["scan"], apply(["scan", "photo"], "drop photo"))
+    cf.equal(["scan"], apply(["scan"], "drop missing"), "drop of a task that isn't there")
+    cf.equal(["take photo"], apply([], "add take photo"), "task names with spaces")
+--- hints
+- Handle `"done"` first; for the others, split into action and name with `command.split(" ", 1)`.
+- `split(" ", 1)` splits only at the first space, so task names can contain spaces.
+- Check `if tasks:` before popping, and `if name in tasks:` before removing.
+--- why
+The methods modify the list object that was passed in, so the caller sees the changes without anything being returned. Guarding `pop` and `remove` prevents errors on empty lists or missing names.
+--- mistakes
+- Writing `tasks = tasks + [name]`, which creates a new list instead of changing the caller's list.
+- Calling `remove` on a missing item → `ValueError`.
+
+=== lesson py-12-03
+title: Looping over lists
+type: code
+difficulty: 2
+minutes: 7
+skills: lists, loops
+--- objective
+Loop over list items, and use `enumerate` when you need positions too.
+--- explain
+A `for` loop visits each item of a list:
+
+```python
+for name in ["Ada", "Grace", "Alan"]:
+    print(name)
+```
+
+When you also need the **index**, use `enumerate`:
+
+```python
+for i, name in enumerate(["Ada", "Grace"]):
+    print(i, name)        # 0 Ada / 1 Grace
+```
+
+To **build a new list** from an existing one, start with an empty list and `append` inside the loop.
+--- task
+Write `flag_outliers(values, limit)` that returns a **new list** of the **indexes** of values whose absolute value is greater than `limit`.
+
+```python
+flag_outliers([0.2, -3.5, 1.0, 4.2], 3)   # [1, 3]
+```
+--- starter
+def flag_outliers(values, limit):
+    flagged = []
+    return flagged
+--- solution
+def flag_outliers(values, limit):
+    flagged = []
+    for i, v in enumerate(values):
+        if abs(v) > limit:
+            flagged.append(i)
+    return flagged
+--- tests
+@cf.test("example")
+def _():
+    cf.equal([1, 3], cf.call("flag_outliers", [0.2, -3.5, 1.0, 4.2], 3))
+
+@cf.test("edge cases", hidden=True)
+def _():
+    cf.equal([], cf.call("flag_outliers", [], 1), "empty list")
+    cf.equal([], cf.call("flag_outliers", [3, -3], 3), "values equal to the limit")
+    cf.equal([0, 1, 2], cf.call("flag_outliers", [9, -9, 10], 0), "all flagged")
+
+@cf.test("does not modify the input", hidden=True)
+def _():
+    data = [5, 1, -7]
+    cf.call("flag_outliers", data, 2)
+    cf.equal([5, 1, -7], data, "the original list")
+--- hints
+- Loop with `for i, v in enumerate(values):`.
+- Check `abs(v) > limit`.
+- Append `i` (the index), not `v`.
+--- why
+`enumerate` yields `(index, value)` pairs; the condition uses the value and the result collects the index. Building a separate list leaves the input untouched.
+--- mistakes
+- Appending the value instead of the index.
+- Using `>=`, which flags values equal to the limit.
+
+=== lesson py-12-04
+title: Sorting and built-ins
+type: code
+difficulty: 2
+minutes: 7
+skills: lists, functions
+--- objective
+Use `sorted`, `sum`, `min`, `max` and `len` with lists.
+--- explain
+Python's built-ins work beautifully with lists:
+
+```python
+scores = [72, 95, 88, 60]
+sum(scores)                     # 315
+min(scores), max(scores)        # 60, 95
+sorted(scores)                  # [60, 72, 88, 95]  (new list)
+sorted(scores, reverse=True)    # [95, 88, 72, 60]
+```
+
+Two ways to sort:
+
+- `sorted(items)` returns a **new** sorted list and leaves the original alone.
+- `items.sort()` sorts the list **in place** and returns `None` — so `x = items.sort()` sets `x` to `None`!
+--- task
+Write `podium(times)` that takes a list of race times (seconds) and returns a **new list** of the **three fastest** times, fastest first. If there are fewer than three times, return them all sorted. Also write `average(times)` that returns the mean rounded to 2 decimals (or `0` for an empty list).
+--- starter
+def podium(times):
+    pass
+
+
+def average(times):
+    pass
+--- solution
+def podium(times):
+    return sorted(times)[:3]
+
+
+def average(times):
+    if not times:
+        return 0
+    return round(sum(times) / len(times), 2)
+--- tests
+@cf.test("podium picks the three fastest")
+def _():
+    cf.equal([9.8, 10.1, 10.4], cf.call("podium", [10.4, 11.0, 9.8, 10.1, 12.3]))
+
+@cf.test("average")
+def _():
+    cf.equal(10.72, cf.call("average", [10.4, 11.0, 9.8, 10.1, 12.3]))
+
+@cf.test("short and empty lists", hidden=True)
+def _():
+    cf.equal([5, 7], cf.call("podium", [7, 5]), "podium([7, 5])")
+    cf.equal([], cf.call("podium", []), "podium([])")
+    cf.equal(0, cf.call("average", []), "average([])")
+
+@cf.test("input list is not changed", hidden=True)
+def _():
+    data = [3, 1, 2]
+    cf.call("podium", data)
+    cf.equal([3, 1, 2], data, "the original list after podium()")
+--- hints
+- `sorted(times)` gives a new ascending list; slice the first three with `[:3]`.
+- Slicing never fails on short lists, so no special case is needed for podium.
+- For the average, check for an empty list first to avoid dividing by zero.
+--- why
+`sorted` doesn't touch the caller's list and slicing safely handles lists shorter than three. The empty check in `average` prevents `ZeroDivisionError`.
+--- mistakes
+- Using `times.sort()`, which reorders the caller's list (a hidden test checks this).
+- `return times.sort()[:3]` — `.sort()` returns `None`.
+
+=== lesson py-12-05
+title: Lists of lists
+type: code
+difficulty: 3
+minutes: 9
+skills: lists, loops
+--- objective
+Represent grids as lists of lists and walk them with nested loops.
+--- explain
+A list can contain other lists — perfect for **grids** like game boards, images or sensor arrays:
+
+```python
+grid = [
+    [1, 2, 3],
+    [4, 5, 6],
+]
+grid[1][2]     # row 1, column 2 → 6
+len(grid)      # 2 rows
+len(grid[0])   # 3 columns
+```
+
+Use nested loops to visit every cell:
+
+```python
+for row in grid:
+    for value in row:
+        print(value)
+```
+--- task
+A thermal camera returns a grid of temperatures. Write:
+
+- `hottest(grid)` — returns `(row, col)` of the hottest cell (the first one if tied).
+- `row_averages(grid)` — returns a list with each row's average, rounded to 1 decimal.
+--- starter
+def hottest(grid):
+    pass
+
+
+def row_averages(grid):
+    pass
+--- solution
+def hottest(grid):
+    best = None
+    position = None
+    for r, row in enumerate(grid):
+        for c, value in enumerate(row):
+            if best is None or value > best:
+                best = value
+                position = (r, c)
+    return position
+
+
+def row_averages(grid):
+    result = []
+    for row in grid:
+        result.append(round(sum(row) / len(row), 1))
+    return result
+--- tests
+GRID = [[20.5, 21.0, 22.5], [23.0, 35.5, 21.0], [19.0, 18.5, 35.5]]
+
+@cf.test("hottest cell")
+def _():
+    cf.equal((1, 1), cf.call("hottest", GRID))
+
+@cf.test("row averages")
+def _():
+    cf.equal([21.3, 26.5, 24.3], cf.call("row_averages", GRID))
+
+@cf.test("negative temperatures and single cells", hidden=True)
+def _():
+    cf.equal((0, 1), cf.call("hottest", [[-5, -1], [-3, -2]]), "all negative")
+    cf.equal((0, 0), cf.call("hottest", [[7]]), "single cell")
+    cf.equal([7.0], cf.call("row_averages", [[7]]), "single cell averages")
+--- hints
+- Use `enumerate` on both the grid (rows) and each row (columns) to know the position.
+- Start the best value at `None` so negative grids work.
+- For averages, loop over rows and append `round(sum(row) / len(row), 1)`.
+--- why
+Nested `enumerate` loops give both coordinates of every cell. Replacing only on a strictly greater value keeps the first of tied maxima.
+--- mistakes
+- Starting `best` at 0, which breaks all-negative grids.
+- Mixing up row and column in the returned tuple.
+
+=== lesson py-12-06
+title: List aliasing
+type: quiz
+minutes: 5
+skills: lists
+--- explain
+Assigning a list to a new variable does **not** copy it — both names refer to the **same** list object:
+
+```python
+a = [1, 2]
+b = a          # b is another name for the same list
+b.append(3)
+print(a)       # [1, 2, 3]
+```
+
+To get an independent copy, use `a.copy()`, `list(a)` or `a[:]`. This "aliasing" behaviour explains many surprising bugs — especially when a function modifies a list it was given.
+--- predict
+What does this print?
+```python
+a = [1, 2, 3]
+b = a
+c = a.copy()
+b.append(4)
+print(a, c)
+```
+> `b` is an alias of `a`, so appending through `b` changes `a`. `c` is an independent copy.
+--- predict
+What does this print?
+```python
+nums = [3, 1, 2]
+result = nums.sort()
+print(result, nums)
+```
+> `.sort()` sorts in place and returns `None`.
+--- predict
+What does this print?
+```python
+items = ["a", "b", "c", "d"]
+print(items[1:3], items[::-1], "c" in items, items.index("d"))
+```
+> Slicing, reversing with a step of −1, membership with `in`, and `index` finding the position of `"d"`.
+--- question
+Which statement creates an independent copy of `data`?
+[ ] `copy = data`
+[x] `copy = data[:]`
+[ ] `copy = data.sort()`
+> A full slice builds a new list with the same items.
+
+=== lesson py-12-07
+title: Inventory report
+type: challenge
+difficulty: 3
+minutes: 12
+skills: lists, loops, functions, formatting
+--- objective
+Process parallel lists and produce a formatted report.
+--- explain
+Sometimes related data arrives as **parallel lists** — the item at index `i` in one list belongs with the item at index `i` in another. `zip()` pairs them up:
+
+```python
+for name, qty in zip(["bolt", "nut"], [40, 12]):
+    print(name, qty)
+```
+--- task
+Write `restock_report(names, quantities, minimum)` that returns a **list of strings**, one per item whose quantity is **below** `minimum`, in the original order, formatted as:
+
+```
+"<name>: <qty> (order <minimum - qty>)"
+```
+
+Items with quantity 0 should say `OUT OF STOCK` instead: `"<name>: OUT OF STOCK (order <minimum>)"`.
+
+```python
+restock_report(["bolt", "gear", "fuse"], [40, 3, 0], 10)
+# ["gear: 3 (order 7)", "fuse: OUT OF STOCK (order 10)"]
+```
+--- starter
+def restock_report(names, quantities, minimum):
+    pass
+--- solution
+def restock_report(names, quantities, minimum):
+    lines = []
+    for name, qty in zip(names, quantities):
+        if qty >= minimum:
+            continue
+        if qty == 0:
+            lines.append(f"{name}: OUT OF STOCK (order {minimum})")
+        else:
+            lines.append(f"{name}: {qty} (order {minimum - qty})")
+    return lines
+--- tests
+@cf.test("example")
+def _():
+    cf.equal(["gear: 3 (order 7)", "fuse: OUT OF STOCK (order 10)"], cf.call("restock_report", ["bolt", "gear", "fuse"], [40, 3, 0], 10))
+
+@cf.test("nothing to restock")
+def _():
+    cf.equal([], cf.call("restock_report", ["a", "b"], [5, 9], 5))
+
+@cf.test("order is preserved and empty lists work", hidden=True)
+def _():
+    cf.equal(["x: 1 (order 1)", "y: OUT OF STOCK (order 2)", "z: 1 (order 1)"], cf.call("restock_report", ["x", "y", "z"], [1, 0, 1], 2))
+    cf.equal([], cf.call("restock_report", [], [], 3), "empty lists")
+--- hints
+- `zip(names, quantities)` gives `(name, qty)` pairs.
+- Skip items with `qty >= minimum`.
+- Handle `qty == 0` separately before the normal format.
+--- why
+`zip` keeps each name aligned with its quantity. Building a list of strings (instead of printing) makes the function testable and lets callers decide how to display the report.
+--- mistakes
+- Using `<=` for "below minimum", which wrongly includes items exactly at the minimum.
+- Looping over indexes with `range(len(names))` — it works, but `zip` is clearer.
+
+=== lesson py-12-08
+title: Chapter exam — lists
+type: exam
+minutes: 6
+skills: lists
+--- predict
+What does this print?
+```python
+stack = [1, 2, 3]
+stack.append(4)
+top = stack.pop()
+stack.insert(0, 0)
+print(stack, top)
+```
+> append adds 4, pop removes and returns it, insert puts 0 at the front.
+--- question
+What's the difference between `sorted(x)` and `x.sort()`?
+[x] `sorted` returns a new list; `.sort()` changes `x` in place and returns `None`
+[ ] They are identical
+[ ] `.sort()` returns a new list; `sorted` changes `x`
+> Use `sorted` when you need to keep the original order too.
+--- predict
+What does this print?
+```python
+grid = [[1, 2], [3, 4], [5, 6]]
+print(len(grid), grid[2][0], grid[-1][-1])
+```
+> Three rows; row 2 column 0 is 5; the last row's last item is 6.
+--- predict
+What does this print?
+```python
+total = 0
+for i, v in enumerate([10, 20, 30]):
+    total += i * v
+print(total)
+```
+> 0·10 + 1·20 + 2·30 = 80.

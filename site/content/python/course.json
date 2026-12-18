@@ -62,6 +62,34 @@
   {
    "file": "10-loops.cfl",
    "n": 10
+  },
+  {
+   "file": "11-functions.cfl",
+   "n": 11
+  },
+  {
+   "file": "12-lists.cfl",
+   "n": 12
+  },
+  {
+   "file": "13-tuples.cfl",
+   "n": 13
+  },
+  {
+   "file": "14-dictionaries.cfl",
+   "n": 14
+  },
+  {
+   "file": "15-sets.cfl",
+   "n": 15
+  },
+  {
+   "file": "16-errors.cfl",
+   "n": 16
+  },
+  {
+   "file": "17-debugging.cfl",
+   "n": 17
   }
  ],
  "plan": [
@@ -349,6 +377,77 @@
    "n": 57,
    "title": "Final capstone project",
    "level": "advanced"
+  }
+ ],
+ "projects": [
+  {
+   "id": "py-calculator",
+   "title": "Interactive calculator",
+   "kind": "guided",
+   "tags": [
+    "input",
+    "conditionals"
+   ],
+   "description": "Read numbers and an operator from the user, handle division by zero and bad input, and format results neatly.",
+   "lessons": [
+    "py-09-04",
+    "py-09-05",
+    "py-09-06"
+   ]
+  },
+  {
+   "id": "py-guessing",
+   "title": "Number guessing game",
+   "kind": "guided",
+   "tags": [
+    "loops",
+    "random"
+   ],
+   "description": "A complete game loop with random secrets, hints and attempt counting.",
+   "lessons": [
+    "py-10-07",
+    "py-10-08"
+   ]
+  },
+  {
+   "id": "py-contacts",
+   "title": "Contact management system",
+   "kind": "guided",
+   "tags": [
+    "dictionaries",
+    "error handling"
+   ],
+   "description": "Store, search and delete contacts in nested dictionaries, then drive it from a robust command-line interface.",
+   "lessons": [
+    "py-14-06",
+    "py-16-05"
+   ]
+  },
+  {
+   "id": "py-robot",
+   "title": "Robot movement simulator",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "functions"
+   ],
+   "description": "Model a grid robot's heading and position with small, testable functions.",
+   "lessons": [
+    "py-11-07"
+   ]
+  },
+  {
+   "id": "py-mission-control",
+   "title": "Drone mission control",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "boss"
+   ],
+   "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
+   "lessons": [
+    "py-17-06"
+   ]
   }
  ]
 }

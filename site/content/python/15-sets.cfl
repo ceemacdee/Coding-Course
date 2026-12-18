@@ -1,0 +1,210 @@
+chapter: py-15
+title: Sets
+level: beginner
+summary: Store unique items in sets, test membership quickly, and combine collections with union, intersection and difference.
+
+=== lesson py-15-01
+title: Unique collections
+type: code
+difficulty: 1
+minutes: 5
+skills: sets
+--- objective
+Create sets and use them to remove duplicates.
+--- explain
+A **set** is an unordered collection of **unique** items, written with curly braces:
+
+```python
+tags = {"python", "robotics", "python"}
+print(tags)          # {'python', 'robotics'} — duplicates vanish
+print(len(tags))     # 2
+```
+
+Key facts:
+
+- **No duplicates**: adding an existing item does nothing.
+- **No order**: there's no `tags[0]`. Print order may vary.
+- Membership tests with `in` are **very fast**, even for huge sets.
+- `set(some_list)` removes duplicates from a list. An empty set is `set()` — `{}` is an empty *dict*.
+--- task
+Write `unique_visitors(log)` that takes a list of visitor IDs (with repeats) and returns how many **different** visitors there were.
+
+```python
+unique_visitors(["u1", "u2", "u1", "u3", "u2"])   # 3
+```
+--- starter
+def unique_visitors(log):
+    return len(log)
+--- solution
+def unique_visitors(log):
+    return len(set(log))
+--- tests
+@cf.test("example")
+def _():
+    cf.equal(3, cf.call("unique_visitors", ["u1", "u2", "u1", "u3", "u2"]))
+
+@cf.test("edge cases", hidden=True)
+def _():
+    cf.equal(0, cf.call("unique_visitors", []), "empty log")
+    cf.equal(1, cf.call("unique_visitors", ["a"] * 50), "one visitor, many visits")
+--- hints
+- A set keeps only one copy of each item.
+- `set(log)` converts the list to a set.
+- Return the `len` of that set.
+--- why
+Converting to a set discards duplicates automatically, so its length is the number of distinct visitors.
+--- mistakes
+- Writing `{log}` — that tries to put the whole list inside a set (and fails, because lists aren't hashable).
+- Counting with nested loops — it works, but is slow and complicated compared to a set.
+
+=== lesson py-15-02
+title: Adding, removing and membership
+type: code
+difficulty: 2
+minutes: 6
+skills: sets
+--- objective
+Modify sets and use them for fast membership checks.
+--- explain
+```python
+seen = set()
+seen.add("A12")        # add an item
+seen.discard("Z99")    # remove if present (no error if missing)
+seen.remove("A12")     # remove (KeyError if missing)
+"A12" in seen          # membership
+```
+
+A set of things you've **already seen** is a classic tool — for example, to detect the first repeated value in a stream.
+--- task
+Write `first_repeat(readings)` that returns the first value that appears **for the second time** while scanning the list from left to right, or `None` if every value is unique.
+
+```python
+first_repeat([4, 8, 15, 8, 4])   # 8   (8 repeats before 4 does)
+```
+--- starter
+def first_repeat(readings):
+    pass
+--- solution
+def first_repeat(readings):
+    seen = set()
+    for r in readings:
+        if r in seen:
+            return r
+        seen.add(r)
+    return None
+--- tests
+@cf.test("example")
+def _():
+    cf.equal(8, cf.call("first_repeat", [4, 8, 15, 8, 4]))
+
+@cf.test("no repeats → None")
+def _():
+    cf.equal(None, cf.call("first_repeat", [1, 2, 3]))
+
+@cf.test("strings and immediate repeats", hidden=True)
+def _():
+    cf.equal("x", cf.call("first_repeat", ["x", "x", "y", "y"]))
+    cf.equal(None, cf.call("first_repeat", []), "empty list")
+--- hints
+- Keep a `seen` set, starting empty.
+- For each reading: if it's already in `seen`, return it; otherwise add it.
+- After the loop, return `None`.
+--- why
+Each value is checked against everything seen so far in constant time, so the first repeat is found in a single pass.
+--- mistakes
+- Returning the first value that appears twice *anywhere* (4 here) rather than the first to repeat while scanning.
+- Using a list for `seen`, which works but gets slow for large inputs.
+
+=== lesson py-15-03
+title: Set operations
+type: code
+difficulty: 2
+minutes: 7
+skills: sets
+--- objective
+Combine sets with union, intersection, difference and symmetric difference.
+--- explain
+Sets support the operations from mathematics:
+
+| Operation | Operator | Result |
+|---|---|---|
+| union | `a \| b` | items in either |
+| intersection | `a & b` | items in both |
+| difference | `a - b` | items in `a` but not `b` |
+| symmetric difference | `a ^ b` | items in exactly one |
+
+```python
+python_devs = {"Ada", "Grace", "Alan"}
+cs_devs = {"Grace", "Linus"}
+python_devs & cs_devs    # {'Grace'}
+python_devs - cs_devs    # {'Ada', 'Alan'}
+```
+
+There are method versions too: `a.union(b)`, `a.intersection(b)`, `a.difference(b)`.
+--- task
+Two network scans report the sets of device IDs online yesterday and today. Write `compare_scans(yesterday, today)` that returns a tuple of three **sorted lists**: `(new_devices, missing_devices, stable_devices)`.
+
+```python
+compare_scans({"A", "B", "C"}, {"B", "C", "D"})
+# (["D"], ["A"], ["B", "C"])
+```
+--- starter
+def compare_scans(yesterday, today):
+    pass
+--- solution
+def compare_scans(yesterday, today):
+    new = sorted(today - yesterday)
+    missing = sorted(yesterday - today)
+    stable = sorted(yesterday & today)
+    return new, missing, stable
+--- tests
+@cf.test("example")
+def _():
+    cf.equal((["D"], ["A"], ["B", "C"]), cf.call("compare_scans", {"A", "B", "C"}, {"B", "C", "D"}))
+
+@cf.test("identical and disjoint scans", hidden=True)
+def _():
+    cf.equal(([], [], ["x", "y"]), cf.call("compare_scans", {"x", "y"}, {"y", "x"}))
+    cf.equal((["c"], ["a", "b"], []), cf.call("compare_scans", {"a", "b"}, {"c"}))
+--- hints
+- New devices are in today but not yesterday: `today - yesterday`.
+- Missing devices: `yesterday - today`; stable: `yesterday & today`.
+- `sorted()` turns each set into a sorted list.
+--- why
+Set difference and intersection express "new", "missing" and "stable" directly, and `sorted` gives a predictable order for display and testing.
+--- mistakes
+- Returning sets instead of sorted lists (sets have no reliable order).
+- Getting the difference backwards.
+
+=== lesson py-15-04
+title: Chapter exam — sets
+type: exam
+minutes: 5
+skills: sets
+--- predict
+What does this print?
+```python
+s = {3, 1, 3, 2, 1}
+print(len(s), sorted(s))
+```
+> Duplicates are removed, leaving three unique numbers.
+--- question
+What does `{}` create?
+[ ] An empty set
+[x] An empty dictionary
+[ ] A syntax error
+> Use `set()` for an empty set.
+--- predict
+What does this print?
+```python
+a = {1, 2, 3, 4}
+b = {3, 4, 5}
+print(sorted(a & b), sorted(a | b), sorted(a ^ b))
+```
+> Intersection keeps shared items; union keeps all; symmetric difference keeps items in exactly one set.
+--- question
+Why is `x in my_set` usually faster than `x in my_list` for large collections?
+[x] Sets use hashing to jump straight to where an item would be
+[ ] Sets are always smaller
+[ ] Lists can't use `in`
+> A list must be scanned item by item; a set checks a hash bucket — roughly constant time.

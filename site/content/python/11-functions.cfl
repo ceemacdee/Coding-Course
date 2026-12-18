@@ -1,0 +1,548 @@
+chapter: py-11
+title: Functions
+level: beginner
+summary: Package logic into reusable functions with parameters and return values, defaults and keyword arguments, and document them with docstrings.
+
+=== lesson py-11-01
+title: Defining and calling functions
+type: code
+difficulty: 1
+minutes: 6
+skills: functions
+--- objective
+Define a function with `def` and call it several times.
+--- explain
+A **function** is a named block of code you can run whenever you like. You've already used built-in ones (`print`, `len`, `input`). Now you'll write your own:
+
+```python
+def show_banner():
+    print("=" * 12)
+    print("  CODEFORGE")
+    print("=" * 12)
+
+show_banner()   # call it
+show_banner()   # and again
+```
+
+- `def` starts the **definition**; the name follows the same rules as variables.
+- The indented body doesn't run when Python reads the `def` — it runs each time the function is **called** with `()`.
+
+Functions let you write something once and reuse it, and give a meaningful name to a chunk of logic.
+--- task
+Define a function `beep()` that prints `BEEP`. Then call it **three** times so the program prints:
+
+```
+BEEP
+BEEP
+BEEP
+```
+--- starter
+# define beep() here
+
+--- solution
+def beep():
+    print("BEEP")
+
+beep()
+beep()
+beep()
+--- tests
+@cf.test("prints BEEP three times")
+def _():
+    cf.output("BEEP\nBEEP\nBEEP", cf.run())
+
+@cf.test("defines beep()")
+def _():
+    cf.require(cf.defines("beep"), "Define a function named beep with def beep():")
+    import ast
+    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "beep"]
+    cf.require(len(calls) == 3, "Call beep() three times.")
+
+@cf.test("beep() prints one line per call", hidden=True)
+def _():
+    m = cf.module()
+    import io, sys
+    out = io.StringIO(); old = sys.stdout; sys.stdout = out
+    try:
+        m.beep()
+    finally:
+        sys.stdout = old
+    cf.output("BEEP", out.getvalue(), "Output of one beep() call")
+--- hints
+- Write `def beep():` followed by an indented `print("BEEP")`.
+- Calling a function needs brackets: `beep()`.
+- Put the three calls at the left edge, after the definition.
+--- why
+The definition teaches Python what `beep` means; each call runs the body once, so three calls print three lines.
+--- mistakes
+- Writing `beep` without brackets — that refers to the function but doesn't call it.
+- Indenting the calls so they become part of the function body.
+
+=== lesson py-11-02
+title: Parameters
+type: code
+difficulty: 2
+minutes: 6
+skills: functions
+--- objective
+Pass values into a function through parameters.
+--- explain
+**Parameters** let a function work with different values each time it's called:
+
+```python
+def greet(name, times):
+    for _ in range(times):
+        print(f"Hello, {name}!")
+
+greet("Ada", 2)
+```
+
+- `name` and `times` are **parameters** — variables that exist inside the function.
+- `"Ada"` and `2` are **arguments** — the actual values passed in the call. They're matched to parameters by position.
+
+(By convention `_` is used as a loop variable you don't need.)
+--- task
+Define `print_box(width, height)` that prints a rectangle of `#` characters. `print_box(4, 2)` prints:
+
+```
+####
+####
+```
+
+At the bottom of your file, call `print_box(5, 3)`.
+--- starter
+def print_box(width, height):
+    pass
+--- solution
+def print_box(width, height):
+    for _ in range(height):
+        print("#" * width)
+
+print_box(5, 3)
+--- tests
+import io, sys
+
+def captured(fn, *args):
+    out = io.StringIO(); old = sys.stdout; sys.stdout = out
+    try:
+        cf.guard(fn, *args)
+    finally:
+        sys.stdout = old
+    return out.getvalue()
+
+@cf.test("program prints a 5 x 3 box")
+def _():
+    cf.output("#####\n#####\n#####", cf.run())
+
+@cf.test("print_box(4, 2)")
+def _():
+    cf.output("####\n####", captured(cf.fn("print_box"), 4, 2), "print_box(4, 2)")
+
+@cf.test("print_box(1, 4)", hidden=True)
+def _():
+    cf.output("#\n#\n#\n#", captured(cf.fn("print_box"), 1, 4), "print_box(1, 4)")
+--- hints
+- Loop `height` times; each iteration prints one row.
+- A row is `"#" * width`.
+- Remove `pass` (a placeholder that does nothing) and call `print_box(5, 3)` at the bottom.
+--- why
+`height` controls how many rows are printed and `width` how long each row is, so one function draws any size of box.
+--- mistakes
+- Swapping the parameters: `print_box(5, 3)` should be 5 wide and 3 tall.
+- Using `input()` inside the function instead of the parameters.
+
+=== lesson py-11-03
+title: Returning values
+type: code
+difficulty: 2
+minutes: 7
+skills: functions, return-values
+--- objective
+Send results back to the caller with `return`.
+--- explain
+Printing shows a value to a human. **Returning** hands a value back to the code that called the function, so it can be stored, compared or used in further calculations:
+
+```python
+def area(width, height):
+    return width * height
+
+total = area(3, 4) + area(2, 5)   # 12 + 10
+```
+
+`return` also **ends** the function immediately. A function without a `return` gives back `None`.
+
+Most useful functions **return** rather than print — that makes them reusable and testable.
+--- task
+Write `celsius_to_fahrenheit(c)` that **returns** the Fahrenheit temperature using `F = C × 9/5 + 32`.
+
+Also write `is_freezing(c)` that **returns** `True` when the Celsius temperature is 0 or below, otherwise `False`.
+
+Don't print anything inside the functions.
+--- starter
+def celsius_to_fahrenheit(c):
+    print(c * 9 / 5 + 32)
+
+
+def is_freezing(c):
+    pass
+--- solution
+def celsius_to_fahrenheit(c):
+    return c * 9 / 5 + 32
+
+
+def is_freezing(c):
+    return c <= 0
+--- tests
+@cf.test("celsius_to_fahrenheit(100) returns 212")
+def _():
+    cf.near(212.0, cf.call("celsius_to_fahrenheit", 100))
+
+@cf.test("other conversions")
+def _():
+    cf.near(32.0, cf.call("celsius_to_fahrenheit", 0), what="celsius_to_fahrenheit(0)")
+    cf.near(-40.0, cf.call("celsius_to_fahrenheit", -40), what="celsius_to_fahrenheit(-40)")
+    cf.near(98.6, cf.call("celsius_to_fahrenheit", 37), what="celsius_to_fahrenheit(37)")
+
+@cf.test("is_freezing returns booleans")
+def _():
+    cf.equal(True, cf.call("is_freezing", -5), "is_freezing(-5)")
+    cf.equal(True, cf.call("is_freezing", 0), "is_freezing(0)")
+    cf.equal(False, cf.call("is_freezing", 0.5), "is_freezing(0.5)")
+--- hints
+- Replace `print(...)` with `return ...`.
+- A comparison already produces `True`/`False`, so `return c <= 0` is enough.
+- No `if` statement is needed in `is_freezing`.
+--- why
+Returning the number lets callers use it (the tests compare it). `c <= 0` evaluates to a boolean, which can be returned directly — writing `if c <= 0: return True else: return False` would be longer but equivalent.
+--- mistakes
+- Printing instead of returning — the caller receives `None`.
+- Returning the string `"True"` instead of the boolean `True`.
+
+=== lesson py-11-04
+title: Default and keyword arguments
+type: code
+difficulty: 2
+minutes: 7
+skills: functions
+--- objective
+Give parameters default values and call functions with keyword arguments.
+--- explain
+A parameter can have a **default value**, used when the caller leaves it out:
+
+```python
+def power(base, exponent=2):
+    return base ** exponent
+
+power(5)        # 25  (exponent defaults to 2)
+power(2, 10)    # 1024
+```
+
+Callers can also name arguments — **keyword arguments** — which makes calls readable and lets you skip or reorder optional ones:
+
+```python
+power(exponent=3, base=4)   # 64
+```
+
+Parameters with defaults must come **after** those without.
+--- task
+Write `format_reading(value, unit="V", decimals=2)` that returns a string like `"3.30 V"` — the value rounded/formatted to `decimals` places, a space, then the unit.
+
+```python
+format_reading(3.3)                  # "3.30 V"
+format_reading(0.12345, "A", 3)      # "0.123 A"
+format_reading(12, decimals=0)       # "12 V"
+```
+--- starter
+def format_reading(value):
+    return str(value)
+--- solution
+def format_reading(value, unit="V", decimals=2):
+    return f"{value:.{decimals}f} {unit}"
+--- tests
+@cf.test("defaults: format_reading(3.3)")
+def _():
+    cf.equal("3.30 V", cf.call("format_reading", 3.3))
+
+@cf.test("all arguments")
+def _():
+    cf.equal("0.123 A", cf.call("format_reading", 0.12345, "A", 3))
+
+@cf.test("keyword argument")
+def _():
+    f = cf.fn("format_reading")
+    cf.equal("12 V", cf.guard(f, 12, decimals=0), "format_reading(12, decimals=0)")
+    cf.equal("1.50 W", cf.guard(f, 1.5, unit="W"), "format_reading(1.5, unit='W')")
+--- hints
+- Add the parameters with defaults: `def format_reading(value, unit="V", decimals=2):`.
+- Format specifiers can be nested: `f"{value:.{decimals}f}"` uses the `decimals` variable.
+- Return the formatted number, a space, and the unit.
+--- why
+Defaults make the common case short (`format_reading(3.3)`) while still allowing full control. The nested `{decimals}` inside the format spec builds the specifier `.2f`, `.3f`, … at runtime.
+--- mistakes
+- Putting a defaulted parameter before a required one (`SyntaxError`).
+- Using `round(value, decimals)`, which drops trailing zeros (`3.3` instead of `3.30`).
+
+=== lesson py-11-05
+title: Returning several values
+type: code
+difficulty: 2
+minutes: 6
+skills: functions, tuples
+--- objective
+Return more than one value and unpack them in the caller.
+--- explain
+A function can return several values separated by commas. Python packs them into a **tuple**, and the caller can **unpack** them into separate variables:
+
+```python
+def min_max(a, b, c):
+    return min(a, b, c), max(a, b, c)
+
+low, high = min_max(4, 9, 1)   # low = 1, high = 9
+```
+
+You'll learn more about tuples in their own chapter; for now, "comma-separated return + unpacking" is all you need.
+--- task
+Write `split_time(total_seconds)` that returns **three** values: hours, minutes and seconds.
+
+```python
+h, m, s = split_time(3725)   # 1, 2, 5
+```
+--- starter
+def split_time(total_seconds):
+    hours = total_seconds // 3600
+    return hours
+--- solution
+def split_time(total_seconds):
+    hours = total_seconds // 3600
+    minutes = (total_seconds % 3600) // 60
+    seconds = total_seconds % 60
+    return hours, minutes, seconds
+--- tests
+@cf.test("split_time(3725) → (1, 2, 5)")
+def _():
+    cf.equal((1, 2, 5), cf.call("split_time", 3725))
+
+@cf.test("other durations")
+def _():
+    cf.equal((0, 0, 59), cf.call("split_time", 59), "split_time(59)")
+    cf.equal((27, 46, 40), cf.call("split_time", 100000), "split_time(100000)")
+    cf.equal((0, 0, 0), cf.call("split_time", 0), "split_time(0)")
+--- hints
+- Reuse the `//` and `%` technique from the arithmetic chapter.
+- Return all three values: `return hours, minutes, seconds`.
+- The caller unpacks them: `h, m, s = split_time(...)`.
+--- why
+`return hours, minutes, seconds` returns a tuple `(hours, minutes, seconds)`. Unpacking assigns each element to its own variable in order.
+--- mistakes
+- Returning a string like `"1:2:5"` — the test expects three separate numbers.
+- Using `/` and getting floats.
+
+=== lesson py-11-06
+title: Docstrings and good function design
+type: quiz
+minutes: 5
+skills: functions
+--- explain
+A **docstring** is a string literal placed first inside a function. It documents what the function does, and tools (and `help()`) can display it:
+
+```python
+def kinetic_energy(mass, velocity):
+    """Return kinetic energy in joules for mass in kg and velocity in m/s."""
+    return 0.5 * mass * velocity ** 2
+```
+
+Good functions:
+
+- do **one** job, described by a verb-based name (`calculate_total`, `is_valid`),
+- take their inputs as **parameters** rather than reading global variables or calling `input()`,
+- **return** results rather than printing them, so other code can use them.
+--- predict
+What does this print?
+```python
+def double(x):
+    x = x * 2
+    return x
+
+n = 5
+result = double(n)
+print(n, result)
+```
+> The function works on its own copy of the value; `n` outside is unchanged.
+--- predict
+What does this print?
+```python
+def check(n):
+    if n > 0:
+        return "positive"
+    print("not positive")
+
+print(check(3))
+print(check(-1))
+```
+> `return` ends the function early. For −1 there's no return, so after printing "not positive" the function returns `None`.
+--- question
+Which function is the most reusable?
+[ ] `def area(): w = float(input()); h = float(input()); print(w * h)`
+[x] `def area(w, h): return w * h`
+[ ] `def area(w, h): print(w * h)`
+> It takes inputs as parameters and returns its result, so any code — including tests — can use it.
+--- question
+Where must a docstring be placed?
+[ ] Anywhere in the function
+[x] As the first statement inside the function body
+[ ] Above the `def` line
+> Only a string that is the very first statement is treated as the docstring.
+
+=== lesson py-11-07
+title: Robot movement simulator
+type: challenge
+difficulty: 3
+minutes: 12
+skills: functions, conditionals, loops
+--- objective
+Design several small functions that work together.
+--- explain
+Larger programs are built from small functions that each do one job. A robot that moves on a grid is a classic example used in robotics: you track its **position** (x, y) and **heading** (N, E, S, W), and process commands one at a time.
+
+```
+        N (y+1)
+W (x-1)   +   E (x+1)
+        S (y-1)
+```
+--- task
+Write these functions:
+
+- `turn_left(heading)` and `turn_right(heading)` — return the new heading (`"N"`, `"E"`, `"S"` or `"W"`).
+- `move(x, y, heading)` — return the new `(x, y)` after one step forward.
+- `run(commands)` — start at `(0, 0)` facing `"N"`, process a string of commands (`L`, `R`, `F`), and return `(x, y, heading)`. Ignore any other characters.
+
+```python
+run("FFRFF")   # (2, 2, "E")
+run("LLF")     # (0, -1, "S")
+```
+--- starter
+def turn_left(heading):
+    pass
+
+
+def turn_right(heading):
+    pass
+
+
+def move(x, y, heading):
+    pass
+
+
+def run(commands):
+    pass
+--- solution
+DIRECTIONS = "NESW"
+
+
+def turn_left(heading):
+    return DIRECTIONS[(DIRECTIONS.index(heading) - 1) % 4]
+
+
+def turn_right(heading):
+    return DIRECTIONS[(DIRECTIONS.index(heading) + 1) % 4]
+
+
+def move(x, y, heading):
+    if heading == "N":
+        return x, y + 1
+    if heading == "S":
+        return x, y - 1
+    if heading == "E":
+        return x + 1, y
+    return x - 1, y
+
+
+def run(commands):
+    x, y, heading = 0, 0, "N"
+    for c in commands:
+        if c == "L":
+            heading = turn_left(heading)
+        elif c == "R":
+            heading = turn_right(heading)
+        elif c == "F":
+            x, y = move(x, y, heading)
+    return x, y, heading
+--- tests
+@cf.test("turning")
+def _():
+    cf.equal("W", cf.call("turn_left", "N"), "turn_left('N')")
+    cf.equal("N", cf.call("turn_left", "E"), "turn_left('E')")
+    cf.equal("E", cf.call("turn_right", "N"), "turn_right('N')")
+    cf.equal("N", cf.call("turn_right", "W"), "turn_right('W')")
+
+@cf.test("moving")
+def _():
+    cf.equal((0, 1), cf.call("move", 0, 0, "N"), "move(0, 0, 'N')")
+    cf.equal((4, 2), cf.call("move", 3, 2, "E"), "move(3, 2, 'E')")
+    cf.equal((3, 1), cf.call("move", 3, 2, "S"), "move(3, 2, 'S')")
+    cf.equal((2, 2), cf.call("move", 3, 2, "W"), "move(3, 2, 'W')")
+
+@cf.test("run('FFRFF') → (2, 2, 'E')")
+def _():
+    cf.equal((2, 2, "E"), cf.call("run", "FFRFF"))
+
+@cf.test("more routes", hidden=True)
+def _():
+    cf.equal((0, -1, "S"), cf.call("run", "LLF"), "run('LLF')")
+    cf.equal((0, 0, "N"), cf.call("run", ""), "run('')")
+    cf.equal((0, 0, "N"), cf.call("run", "RRRR"), "run('RRRR')")
+    cf.equal((-2, 1, "W"), cf.call("run", "F L F F x?"), "run('F L F F x?')")
+--- hints
+- The headings in clockwise order are `"NESW"`. Turning right moves one step along that string; left moves one step back (wrap around with `% 4`).
+- `move` returns two values: `return x, y + 1` for north, and so on.
+- In `run`, loop over the characters and update `heading` or `(x, y)` with your helper functions.
+--- why
+Each function has one job and can be tested alone; `run` simply combines them. Storing the headings in clockwise order turns rotation into arithmetic: index ± 1, wrapped with `% 4`.
+--- mistakes
+- Forgetting to wrap around: turning right from `"W"` must give `"N"`.
+- Not unpacking the result of `move` (`x, y = move(...)`).
+
+=== lesson py-11-08
+title: Chapter exam — functions
+type: exam
+minutes: 6
+skills: functions, return-values
+--- predict
+What does this print?
+```python
+def add(a, b=10):
+    return a + b
+
+print(add(1), add(1, 2), add(b=5, a=1))
+```
+> The default b=10 is used only when b is omitted; keyword arguments can come in any order.
+--- question
+What does a function return if it has no `return` statement?
+[ ] 0
+[ ] An empty string
+[x] `None`
+> Every function returns something; without an explicit `return`, it's `None`.
+--- predict
+What does this print?
+```python
+def f():
+    print("A")
+    return "B"
+    print("C")
+
+x = f()
+print(x)
+```
+> `return` ends the function, so "C" is never printed. The returned "B" is printed afterwards.
+--- question
+In `def greet(name):` and the call `greet("Ada")`, which is the argument?
+[ ] `name`
+[x] `"Ada"`
+[ ] `greet`
+> The parameter is the name in the definition; the argument is the value passed in the call.
+--- question
+Which definition is invalid?
+[ ] `def f(a, b=1):`
+[x] `def f(a=1, b):`
+[ ] `def f():`
+> Parameters with default values must come after parameters without them.
