@@ -7,18 +7,27 @@
 const VERSION = '__BUILD_ID__';
 const SHELL = `codeforge-shell-${VERSION}`;
 const RUNTIME = `codeforge-runtime-${VERSION}`;
+const RUNTIME_ROOT = new URL('runtime/', self.registration.scope).href;
+
+async function precacheShell() {
+  const cache = await caches.open(SHELL);
+  try {
+    const res = await fetch('precache-manifest.json', { cache: 'no-store' });
+    const files = await res.json();
+    // Cache in small batches so a single failure doesn't abort the install.
+    for (let i = 0; i < files.length; i += 20) {
+      await Promise.all(files.slice(i, i + 20).map((f) => cache.add(new Request(f, { cache: 'reload' })).catch(() => {})));
+    }
+  } catch { await cache.addAll(['./', 'index.html']).catch(() => {}); }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(SHELL);
-    try {
-      const res = await fetch('precache-manifest.json', { cache: 'no-store' });
-      const files = await res.json();
-      // Cache in small batches so a single failure doesn't abort the install.
-      for (let i = 0; i < files.length; i += 20) {
-        await Promise.all(files.slice(i, i + 20).map((f) => cache.add(new Request(f, { cache: 'reload' })).catch(() => {})));
-      }
-    } catch { await cache.addAll(['./', 'index.html']).catch(() => {}); }
+    // First visit: take control straight away so the page's one-time reload (which turns on cross-origin
+    // isolation) happens within about a second, then cache the app in the background after activation.
+    // Updates: cache the new version fully first, so an installed copy always works offline.
+    const hasOlderVersion = (await caches.keys()).some((k) => k.startsWith('codeforge-shell-') && k !== SHELL);
+    if (hasOlderVersion) await precacheShell();
     await self.skipWaiting();
   })());
 });
@@ -27,6 +36,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) if (key.startsWith('codeforge-') && !key.endsWith(VERSION)) await caches.delete(key);
     await self.clients.claim();
+    // Shell requests are network-first, so the app works normally while this runs.
+    if ((await (await caches.open(SHELL)).keys()).length === 0) await precacheShell();
   })());
 });
 
@@ -66,7 +77,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  const isRuntime = url.pathname.includes('/runtime/');
+  // Language runtimes live in <site>/runtime/ (Pyodide, .NET). The app's own js/runtime/ code is part of the shell.
+  const isRuntime = url.href.startsWith(RUNTIME_ROOT);
   event.respondWith((async () => {
     try {
       const res = isRuntime ? await cacheFirst(req, RUNTIME) : await networkFirst(req);
