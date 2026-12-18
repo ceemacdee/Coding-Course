@@ -1,0 +1,200 @@
+chapter: cs-35
+title: Nullable types
+level: intermediate
+summary: Represent missing values with nullable value types and nullable reference types, and handle null safely with ?., ??, ??= and pattern checks.
+
+=== lesson cs-35-01
+title: Nullable value types
+type: code
+difficulty: 2
+minutes: 7
+skills: nullable
+--- objective
+Use `int?`, `double?` and friends for values that might be missing.
+--- explain
+Value types like `int` always hold a value. To represent "no value", use a **nullable value type** `T?`:
+
+```csharp
+double? reading = null;          // sensor hasn't reported yet
+if (reading.HasValue) Console.WriteLine(reading.Value);
+double shown = reading ?? 0;     // null-coalescing fallback
+reading ??= 21.5;                // assign only if null
+```
+
+Arithmetic with `null` produces `null` (`reading + 1` is `null` if reading is null). Comparisons with `null` are `false`.
+--- task
+Write `static double? Average(List<double?> readings)` that ignores missing (`null`) readings and returns the average, or `null` if there are no actual readings. Also write `static string Display(double? value)` returning `"n/a"` for null or the value with 1 decimal.
+--- starter
+static double Average(List<double> readings) => 0;
+--- solution
+static double? Average(List<double?> readings)
+{
+    double total = 0;
+    int count = 0;
+    foreach (var r in readings)
+    {
+        if (r.HasValue)
+        {
+            total += r.Value;
+            count++;
+        }
+    }
+    return count == 0 ? null : total / count;
+}
+
+static string Display(double? value) => value is null ? "n/a" : $"{value:F1}";
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("average ignores nulls")]
+    public static void Avg()
+    {
+        CF.Near(21, CF.Call("Average", new List<double?> { 20, null, 22 }), what: "Average(20, null, 22)");
+        CF.Equal(null, CF.Call("Average", new List<double?> { null, null }), "all null");
+    }
+
+    [Test("display")]
+    public static void Show()
+    {
+        CF.Equal("n/a", CF.Call("Display", (object?)null), "Display(null)");
+        CF.Equal("21.5", CF.Call("Display", (double?)21.46), "Display(21.46)");
+    }
+}
+--- hints
+- Use `List<double?>` and check `r.HasValue` (or `r is double v`).
+- Return `null` when no values were found.
+- `value is null ? "n/a" : $"{value:F1}"`.
+--- why
+`double?` lets the method distinguish "average is 0" from "there was nothing to average" — a distinction plain `double` can't express.
+--- mistakes
+- Treating null readings as 0, which drags the average down.
+- Accessing `.Value` without checking `HasValue` (`InvalidOperationException`).
+
+=== lesson cs-35-02
+title: Nullable reference types
+type: code
+difficulty: 3
+minutes: 9
+skills: nullable, classes
+--- objective
+Use `string?`, `?.` and `??` to work safely with references that may be null.
+--- explain
+In modern C#, **nullable reference types** let the compiler track which references might be null:
+
+```csharp
+#nullable enable
+string name = "Ada";       // never null
+string? nickname = null;   // may be null
+int len = nickname.Length;          // warning: possible null dereference
+int len2 = nickname?.Length ?? 0;   // safe
+```
+
+Operators:
+
+- `a?.B` — member access that yields `null` instead of throwing if `a` is null
+- `a ?? b` — `a` unless it's null, else `b`
+- `a ??= b` — assign `b` only if `a` is null
+- `x is not null` — the idiomatic null check
+
+CodeForge lets you opt into the warnings with `#nullable enable` at the top of a file (new .NET projects enable it everywhere).
+--- task
+Given the classes provided, write `static string ContactLine(Person? p)`:
+
+- null person → `"unknown"`
+- otherwise `"<Name> (<City>)"`, where City comes from `p.Address?.City` and falls back to `"no address"`; and if `p.Email` is not null, append `" <email lowercased>"`.
+
+Use `?.` and `??` — no `if (p.Address != null)` chains.
+--- starter
+#nullable enable
+
+static string ContactLine(Person? p) => p.Name;
+
+class Address(string city) { public string City { get; } = city; }
+
+class Person(string name, Address? address, string? email)
+{
+    public string Name { get; } = name;
+    public Address? Address { get; } = address;
+    public string? Email { get; } = email;
+}
+--- solution
+#nullable enable
+
+static string ContactLine(Person? p)
+{
+    if (p is null) return "unknown";
+    string city = p.Address?.City ?? "no address";
+    string email = p.Email is not null ? " " + p.Email.ToLowerInvariant() : "";
+    return $"{p.Name} ({city}){email}";
+}
+
+class Address(string city) { public string City { get; } = city; }
+
+class Person(string name, Address? address, string? email)
+{
+    public string Name { get; } = name;
+    public Address? Address { get; } = address;
+    public string? Email { get; } = email;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("full contact")]
+    public static void Full() => CF.Equal("Ada (London) ada@lab.org", CF.Call("ContactLine", CF.New("Person", "Ada", CF.New("Address", "London"), "ADA@Lab.org")));
+
+    [Test("missing parts")]
+    public static void Missing()
+    {
+        CF.Equal("Alan (no address)", CF.Call("ContactLine", CF.New("Person", "Alan", null, null)), "no address, no email");
+        CF.Equal("unknown", CF.Call("ContactLine", new object?[] { null }), "null person");
+    }
+
+    [Test("uses ?. and ??", Hidden = true)]
+    public static void Operators()
+    {
+        CF.SourceContains("?.", "Use the null-conditional operator ?.");
+        CF.SourceContains("??", "Use the null-coalescing operator ??.");
+    }
+}
+--- hints
+- Return `"unknown"` early with `if (p is null)`.
+- `p.Address?.City ?? "no address"` handles a missing address in one expression.
+- Build the email suffix only when `p.Email is not null`.
+--- why
+`?.` short-circuits to null when the address is missing, and `??` supplies the fallback — no nested null checks, and no `NullReferenceException`.
+--- mistakes
+- `p.Address.City` without `?.` — crashes for people without an address.
+- Calling `ToLowerInvariant()` on a null email.
+
+=== lesson cs-35-03
+title: Chapter exam — nullable types
+type: exam
+minutes: 4
+skills: nullable
+--- predict
+What does this print?
+```csharp
+int? a = null;
+int? b = 5;
+Console.WriteLine($"[{a + 1}] {b + 1} {a ?? -1} {a.HasValue}");
+```
+> Arithmetic with null yields null (printed as empty); ?? supplies the fallback.
+--- predict
+What does this print?
+```csharp
+string? s = null;
+Console.WriteLine(s?.Length ?? 0);
+s ??= "hello";
+Console.WriteLine(s.Length);
+```
+> ?. avoids the exception; ??= assigns because s was null.
+--- question
+What does `x?.Name` evaluate to when `x` is null?
+[x] null
+[ ] An empty string
+[ ] It throws NullReferenceException
+> The null-conditional operator short-circuits.

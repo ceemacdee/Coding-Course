@@ -1,0 +1,183 @@
+chapter: cs-30
+title: Enums
+level: intermediate
+summary: Name a fixed set of values with enums, switch over them, parse and print them, and combine options with flags.
+
+=== lesson cs-30-01
+title: Defining and using enums
+type: code
+difficulty: 2
+minutes: 7
+skills: enums, switch
+--- objective
+Replace magic strings and numbers with an enum.
+--- explain
+An **enum** defines a named set of constants:
+
+```csharp
+enum Gear { Park, Reverse, Neutral, Drive }
+
+Gear g = Gear.Drive;
+Console.WriteLine(g);             // Drive
+Console.WriteLine((int)g);        // 3 — underlying value
+```
+
+Enums prevent typos (`"Dirve"` compiles; `Gear.Dirve` doesn't) and work beautifully with `switch`. `Enum.Parse<Gear>("Park")` and `Enum.TryParse` convert text; `Enum.GetValues<Gear>()` lists all values.
+--- task
+Declare `enum TrafficLight { Red, Amber, Green }`. Write:
+
+- `static TrafficLight Next(TrafficLight light)` — Red → Green → Amber → Red
+- `static int DurationSeconds(TrafficLight light)` — Red 30, Amber 5, Green 25 (switch expression)
+- `static TrafficLight? ParseLight(string text)` — case-insensitive parse, or `null` if invalid
+--- starter
+enum TrafficLight
+{
+}
+--- solution
+static TrafficLight Next(TrafficLight light) => light switch
+{
+    TrafficLight.Red => TrafficLight.Green,
+    TrafficLight.Green => TrafficLight.Amber,
+    _ => TrafficLight.Red,
+};
+
+static int DurationSeconds(TrafficLight light) => light switch
+{
+    TrafficLight.Red => 30,
+    TrafficLight.Amber => 5,
+    TrafficLight.Green => 25,
+    _ => throw new ArgumentOutOfRangeException(nameof(light)),
+};
+
+static TrafficLight? ParseLight(string text) => Enum.TryParse<TrafficLight>(text, ignoreCase: true, out var light) && Enum.IsDefined(light) ? light : null;
+
+enum TrafficLight { Red, Amber, Green }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static object L(string name) => Enum.Parse(CF.Type("TrafficLight"), name);
+
+    [Test("cycle")]
+    public static void Cycle()
+    {
+        CF.Equal("Green", CF.Call("Next", L("Red"))!.ToString(), "Next(Red)");
+        CF.Equal("Amber", CF.Call("Next", L("Green"))!.ToString(), "Next(Green)");
+        CF.Equal("Red", CF.Call("Next", L("Amber"))!.ToString(), "Next(Amber)");
+    }
+
+    [Test("durations")]
+    public static void Durations()
+    {
+        CF.Equal(30, CF.Call("DurationSeconds", L("Red")), "Red");
+        CF.Equal(5, CF.Call("DurationSeconds", L("Amber")), "Amber");
+        CF.Equal(25, CF.Call("DurationSeconds", L("Green")), "Green");
+    }
+
+    [Test("parsing", Hidden = true)]
+    public static void Parsing()
+    {
+        CF.Equal("Amber", CF.Call("ParseLight", "aMbEr")?.ToString(), "ParseLight(\"aMbEr\")");
+        CF.Equal(null, CF.Call("ParseLight", "Blue"), "ParseLight(\"Blue\")");
+        CF.Equal(null, CF.Call("ParseLight", "7"), "ParseLight(\"7\") — numbers that aren't defined values");
+    }
+}
+--- hints
+- `enum TrafficLight { Red, Amber, Green }`.
+- Switch expressions on enums: `TrafficLight.Red => TrafficLight.Green`.
+- `Enum.TryParse<TrafficLight>(text, true, out var light)`; also check `Enum.IsDefined(light)` because TryParse accepts any number.
+--- why
+The enum gives the three states names the compiler checks. TryParse plus IsDefined rejects both unknown names and undefined numeric strings like "7".
+--- mistakes
+- Using strings like `"red"` throughout the code.
+- Trusting `Enum.TryParse` alone — `"7"` parses successfully to an undefined value.
+
+=== lesson cs-30-02
+title: Flags
+type: code
+difficulty: 3
+minutes: 8
+skills: enums, booleans
+--- objective
+Combine several options in one value with a `[Flags]` enum and bitwise operators.
+--- explain
+When options can be **combined**, give each a distinct bit and add `[Flags]`:
+
+```csharp
+[Flags]
+enum Permission { None = 0, Read = 1, Write = 2, Execute = 4 }
+
+var p = Permission.Read | Permission.Write;     // combine with |
+p.HasFlag(Permission.Write);                     // True
+p &= ~Permission.Write;                          // remove with & ~
+Console.WriteLine(p);                            // Read
+```
+
+Values must be powers of two (1, 2, 4, 8…) so each option occupies its own bit. This is how hardware registers and OS permissions work too.
+--- task
+Declare `[Flags] enum SensorFault { None = 0, Overheat = 1, LowBattery = 2, SignalLost = 4, Calibration = 8 }`. Write:
+
+- `static SensorFault Detect(double temp, int battery, bool signal)` — Overheat if temp > 80, LowBattery if battery < 15, SignalLost if `!signal`
+- `static string Describe(SensorFault f)` — `"OK"` for None, otherwise the flags joined with `", "` in declaration order (e.g. `"Overheat, SignalLost"`)
+--- starter
+enum SensorFault
+{
+}
+--- solution
+static SensorFault Detect(double temp, int battery, bool signal)
+{
+    var f = SensorFault.None;
+    if (temp > 80) f |= SensorFault.Overheat;
+    if (battery < 15) f |= SensorFault.LowBattery;
+    if (!signal) f |= SensorFault.SignalLost;
+    return f;
+}
+
+static string Describe(SensorFault f)
+{
+    if (f == SensorFault.None) return "OK";
+    var parts = new List<string>();
+    foreach (var value in Enum.GetValues<SensorFault>())
+    {
+        if (value != SensorFault.None && f.HasFlag(value)) parts.Add(value.ToString());
+    }
+    return string.Join(", ", parts);
+}
+
+[Flags]
+enum SensorFault { None = 0, Overheat = 1, LowBattery = 2, SignalLost = 4, Calibration = 8 }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("detect")]
+    public static void Detect()
+    {
+        CF.Equal(0, Convert.ToInt32(CF.Call("Detect", 25.0, 90, true)), "no faults");
+        CF.Equal(5, Convert.ToInt32(CF.Call("Detect", 95.0, 50, false)), "overheat + signal lost");
+        CF.Equal(2, Convert.ToInt32(CF.Call("Detect", 20.0, 14, true)), "low battery");
+    }
+
+    [Test("describe")]
+    public static void Describe()
+    {
+        var t = CF.Type("SensorFault");
+        CF.Equal("OK", CF.Call("Describe", Enum.ToObject(t, 0)), "Describe(None)");
+        CF.Equal("Overheat, SignalLost", CF.Call("Describe", Enum.ToObject(t, 5)), "Describe(Overheat | SignalLost)");
+        CF.Equal("LowBattery, Calibration", CF.Call("Describe", Enum.ToObject(t, 10)), "Describe(LowBattery | Calibration)");
+    }
+
+    [Test("is a [Flags] enum", Hidden = true)]
+    public static void Flags() => CF.True(CF.Type("SensorFault").IsDefined(typeof(FlagsAttribute), false), "Mark SensorFault with [Flags].");
+}
+--- hints
+- Start with `SensorFault.None` and add faults with `|=`.
+- `Enum.GetValues<SensorFault>()` lists values in declaration order; use `HasFlag`.
+- Skip `None` when describing.
+--- why
+Each fault is a separate bit, so any combination fits in one value; `HasFlag` tests individual bits when describing.
+--- mistakes
+- Using values 1, 2, 3, 4 — 3 overlaps 1 | 2.
+- Forgetting to skip `None` (HasFlag(None) is always true).

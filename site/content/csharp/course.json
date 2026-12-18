@@ -134,6 +134,34 @@
   {
    "file": "28-interfaces.cfl",
    "n": 28
+  },
+  {
+   "file": "29-structs-records.cfl",
+   "n": 29
+  },
+  {
+   "file": "30-enums.cfl",
+   "n": 30
+  },
+  {
+   "file": "31-lists.cfl",
+   "n": 31
+  },
+  {
+   "file": "32-dictionaries.cfl",
+   "n": 32
+  },
+  {
+   "file": "33-collections.cfl",
+   "n": 33
+  },
+  {
+   "file": "34-generics.cfl",
+   "n": 34
+  },
+  {
+   "file": "35-nullable.cfl",
+   "n": 35
   }
  ],
  "plan": [
