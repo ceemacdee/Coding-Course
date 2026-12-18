@@ -270,6 +270,18 @@
   {
    "file": "62-api-development.cfl",
    "n": 62
+  },
+  {
+   "file": "63-game-development.cfl",
+   "n": 63
+  },
+  {
+   "file": "64-engineering-simulation.cfl",
+   "n": 64
+  },
+  {
+   "file": "65-capstone.cfl",
+   "n": 65
   }
  ],
  "plan": [
@@ -677,6 +689,211 @@
    "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
    "lessons": [
     "cs-18-04"
+   ]
+  },
+  {
+   "id": "cs-electronics-basics",
+   "title": "Electronics basics",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "arithmetic",
+    "booleans"
+   ],
+   "description": "Ohm's law calculations and logic-gate truth tables in C#.",
+   "lessons": [
+    "cs-07-04",
+    "cs-09-03"
+   ]
+  },
+  {
+   "id": "cs-route-planner",
+   "title": "Warehouse robot route planner",
+   "kind": "guided",
+   "tags": [
+    "robotics",
+    "algorithms",
+    "graphs"
+   ],
+   "description": "Breadth-first search on a warehouse grid, then Dijkstra's algorithm for weighted delivery routes.",
+   "lessons": [
+    "cs-53-03",
+    "cs-53-04"
+   ]
+  },
+  {
+   "id": "cs-di-container",
+   "title": "Build a DI container",
+   "kind": "independent",
+   "tags": [
+    "architecture",
+    "reflection"
+   ],
+   "description": "Registrations, lifetimes and automatic constructor injection, built with reflection.",
+   "lessons": [
+    "cs-55-02"
+   ]
+  },
+  {
+   "id": "cs-robot-arm",
+   "title": "Robot arm teach pendant",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "design-patterns"
+   ],
+   "description": "Command objects with full undo/redo history for a robot arm.",
+   "lessons": [
+    "cs-57-03"
+   ]
+  },
+  {
+   "id": "cs-work-orders",
+   "title": "Maintenance work-order system",
+   "kind": "independent",
+   "tags": [
+    "architecture",
+    "engineering"
+   ],
+   "description": "Repository and service layers enforcing a work-order lifecycle.",
+   "lessons": [
+    "cs-58-02"
+   ]
+  },
+  {
+   "id": "cs-rover-shell",
+   "title": "Rover command shell",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "reflection"
+   ],
+   "description": "Attribute-driven command dispatch with typed argument conversion.",
+   "lessons": [
+    "cs-59-03"
+   ]
+  },
+  {
+   "id": "cs-mini-db",
+   "title": "In-memory database engine",
+   "kind": "guided",
+   "tags": [
+    "databases",
+    "data-structures"
+   ],
+   "description": "Hash and range indexes plus atomic transactions with rollback.",
+   "lessons": [
+    "cs-61-03",
+    "cs-61-04"
+   ]
+  },
+  {
+   "id": "cs-inventory-api",
+   "title": "Inventory REST API",
+   "kind": "guided",
+   "tags": [
+    "api",
+    "json"
+   ],
+   "description": "A middleware pipeline and a complete JSON REST API with validation.",
+   "lessons": [
+    "cs-62-02",
+    "cs-62-03"
+   ]
+  },
+  {
+   "id": "cs-physics",
+   "title": "2D physics sandbox",
+   "kind": "guided",
+   "tags": [
+    "games",
+    "physics"
+   ],
+   "description": "Fixed-timestep loop, bouncing projectiles and collision detection.",
+   "lessons": [
+    "cs-63-01",
+    "cs-63-02",
+    "cs-63-03"
+   ]
+  },
+  {
+   "id": "cs-arcade",
+   "title": "Grid arcade game engine",
+   "kind": "independent",
+   "tags": [
+    "games"
+   ],
+   "description": "Deterministic logic for a snake-style grid game with rendering to text.",
+   "lessons": [
+    "cs-63-04"
+   ]
+  },
+  {
+   "id": "cs-circuits",
+   "title": "Circuit design calculator",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "engineering"
+   ],
+   "description": "LED resistors and voltage dividers using real E12 component values.",
+   "lessons": [
+    "cs-64-01"
+   ]
+  },
+  {
+   "id": "cs-logic-sim",
+   "title": "Digital logic simulator",
+   "kind": "independent",
+   "tags": [
+    "electronics",
+    "logic"
+   ],
+   "description": "Gates, half and full adders, and an n-bit ripple-carry adder.",
+   "lessons": [
+    "cs-64-02"
+   ]
+  },
+  {
+   "id": "cs-cruise",
+   "title": "PID cruise control",
+   "kind": "independent",
+   "tags": [
+    "engineering",
+    "control"
+   ],
+   "description": "A PID controller with anti-windup holding a vehicle's speed on a hill.",
+   "lessons": [
+    "cs-64-03"
+   ]
+  },
+  {
+   "id": "cs-imu",
+   "title": "IMU tilt estimation",
+   "kind": "independent",
+   "tags": [
+    "robotics",
+    "sensors"
+   ],
+   "description": "Fuse gyroscope and accelerometer data with a complementary filter.",
+   "lessons": [
+    "cs-64-04"
+   ]
+  },
+  {
+   "id": "cs-smart-factory",
+   "title": "Smart factory monitor (capstone)",
+   "kind": "guided",
+   "tags": [
+    "engineering",
+    "async",
+    "capstone"
+   ],
+   "description": "Telemetry parsing, an event-driven rules engine and async polling with a shift report.",
+   "lessons": [
+    "cs-65-01",
+    "cs-65-02",
+    "cs-65-03"
    ]
   }
  ]
