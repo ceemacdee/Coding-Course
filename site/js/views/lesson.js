@@ -406,7 +406,6 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
     if (r.phase === 'test-compile') {
       // The compiler's own messages are output the learner can read; they go to the console like any compile error.
       ws.write(r.testCompileErrors.map((d) => `error ${d.id}: ${d.message}`).join('\n') + '\n', 'stderr');
-      ws.write('✗ Not correct yet.\n', 'stderr');
       P.append(notCorrectYet('Your code compiles, but it doesn\'t match what the task describes yet. Read the compiler messages in the console and compare your code with the task.'));
       testCount.textContent = '✗'; testCount.className = 'count fail';
       return;
@@ -423,7 +422,6 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
       if (failing?.output?.trim()) ws.write(failing.output.replace(/\n?$/, '\n'), 'stdout');
       const err = failing?.error || failing?.exception;
       if (err) ws.write(formatLearnerError(err), 'stderr');
-      ws.write('✗ Not correct yet.\n', 'stderr');
       testCount.textContent = '✗'; testCount.className = 'count fail';
       P.append(notCorrectYet('Your code doesn\'t do what the task asks yet. Press Run to see what your program does, read any error in the console, compare it with the task, and try again.'));
       return;
