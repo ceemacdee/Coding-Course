@@ -37,7 +37,7 @@ export async function render(root) {
       toggle('celebrations', 'Completion celebrations', 'Show the animated summary after passing a lesson.'),
       toggle('autoRunHint', 'Guide suggestions', 'Highlight the Guide tab when a run fails.')),
     section('AI tutor',
-      seg('tutorModel', 'Tutor model', 'The tutor runs an AI model on this device with WebGPU. "Automatic" picks the larger model only on devices with plenty of memory.', TUTOR_MODEL_CHOICES.map(([v, t]) => [v, t.split(' —')[0]])),
+      seg('tutorModel', 'Tutor model', 'The tutor runs an AI model (Qwen2.5-Coder) on this device with WebGPU; it downloads once and then works offline. "Automatic" uses the better 3B model on devices with plenty of memory and falls back to 1.5B if it can\'t load.', TUTOR_MODEL_CHOICES),
       row('Downloaded model', 'Free the space used by the tutor\'s AI model. It downloads again the next time you use the tutor.', h('button.btn.btn-sm', { type: 'button', onclick: async () => {
         if (!(await confirmDialog('Delete the tutor model?', 'The AI model files will be removed from this browser. Your progress is not affected.', 'Delete model', 'danger'))) return;
         try { await deleteTutorModels(); toast('Tutor model deleted.', { iconName: 'trash' }); } catch (e) { toast('Could not delete the model: ' + e.message, { iconName: 'alert' }); }

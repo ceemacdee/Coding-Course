@@ -75,7 +75,7 @@ Node/native tooling (`npm run validate`) and inside the real browser runtimes (`
 | Gamification | XP and levels, Flux currency, daily streaks with streak shields, first-try bonuses and perfect-run streaks, daily quests, daily challenge, 39 achievements, milestone rewards, cosmetic rewards (accents, avatar frames, titles), certificates |
 | Learning science | Skill mastery tracking, spaced-repetition reviews, weakness-based practice, previously-failed exercises, timed challenges, unlimited practice |
 | Forge Guide | Offline, **rule-based** assistant (clearly labelled, not an AI): explains Python errors and C# compiler/runtime errors, suggests likely fixes ("did you mean…"), checks code for common beginner mistakes, searches a glossary, and links back to relevant lessons. It does not explain failed tests |
-| AI tutor | After a wrong submission, learners can spend **half the lesson's XP** to chat with an AI tutor that explains what isn't right and how to think about it — **without giving the answer**. It runs a small open model (Qwen2.5-Coder 0.5B or 1.5B) **on the learner's device** with WebGPU via WebLLM: free, no account or API key, nothing sent to a server. The model never sees the reference solution, and every reply is filtered to remove solution code and expected values |
+| AI tutor | After a wrong submission, learners can spend **half the lesson's XP** to chat with an AI tutor that explains what isn't right and how to think about it — **without giving the answer**. It runs an open model (Qwen2.5-Coder 3B, or 1.5B on devices with less memory) **on the learner's device** with WebGPU via WebLLM: free, no account or API key, nothing sent to a server. The model never sees the reference solution, and every reply is filtered to remove solution code and expected values |
 | Look | VS Code's **Dark High Contrast** theme by default (exact colours from VS Code's own theme and workbench definitions, including syntax colours); classic dark and light themes remain in Settings |
 | Pages | Dashboard, Courses, Roadmap, Lesson workspace, Practice, Projects, Playground, Profile, Workshop, Settings, Certificates |
 | Accessibility | Keyboard shortcuts (`?` lists them), focus styles, screen-reader labels, light/dark/system themes, high contrast, reduced motion, wider text spacing, adjustable interface and editor size |
@@ -160,9 +160,9 @@ starter code must fail at least one.
 ## Honest notes and limitations
 
 - **The AI tutor needs WebGPU** (current Chrome/Edge, including most Chromebooks). The first time it's used, the browser
-  downloads the model from Hugging Face (about 0.4 GB for the small model, about 1 GB for the standard one) and caches
-  it; after that it works offline. On devices without WebGPU the tutor explains that it can't run and **no XP is
-  charged**. Small on-device models are much weaker than large cloud AIs and can be wrong; the app's leak filter stops
+  downloads the model from Hugging Face (about 2 GB for 3B, about 1 GB for 1.5B) and caches it; after that it works
+  offline. XP is only taken once the model has loaded: on devices without WebGPU, or where the model can't load, **no
+  XP is charged**. Small on-device models are much weaker than large cloud AIs and can be wrong; the app's leak filter stops
   them from handing over solution code or expected outputs, but can't make their explanations perfect.
 
 - **.NET in the browser is single-threaded.** `async`/`await`, `Task.Delay`, `Task.WhenAll` and `Task.Run` work;

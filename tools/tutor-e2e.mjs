@@ -1,7 +1,7 @@
 // End-to-end test of the real AI tutor in Chromium: wrong submission → unlock (half XP) → model download →
 // streamed answer without the solution → pass → half XP awarded.
-// Needs network access to huggingface.co (model weights) and WebGPU. Without a GPU it uses Chrome's software
-// WebGPU (SwiftShader), which is slow: allow several minutes.
+// Needs network access to huggingface.co (model weights) and a real GPU with WebGPU. Chrome's software WebGPU
+// (SwiftShader) loads the model but loses the device during generation, so run this on a machine with a GPU.
 // Usage: serve ./site, then  node tools/tutor-e2e.mjs http://127.0.0.1:8766/
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -22,9 +22,9 @@ await page.goto(BASE);
 for (let i = 0; i < 120; i++) { try { if (await page.evaluate(() => self.crossOriginIsolated)) break; } catch { /* reloading */ } await page.waitForTimeout(500); }
 await page.waitForSelector('.hero', { timeout: 60000 });
 
-// Use the small model (fast enough for software WebGPU).
+// Use the lighter model (the most likely to fit on the test machine).
 await page.goto(BASE + '#/settings');
-await page.click('button:has-text("Small (0.5B)")');
+await page.click('button:has-text("Lighter (1.5B")');
 
 async function setEditor(text) {
   await page.click('.cm-content');
@@ -45,12 +45,11 @@ check('wrong submission shows "Not correct yet"', /Not correct yet/.test(await p
 await page.click('button:has-text("Ask the AI tutor (costs 5 XP)")');
 await page.click('button:has-text("Unlock for 5 XP")');
 await page.click('.modal button:has-text("Unlock (")');
-const unlocked = await page.evaluate(() => window.CodeForge.state().lessons['py-01-01']?.usedTutor === true);
-check('unlocking records the half-XP cost', unlocked);
 
 const t0 = Date.now();
 await page.waitForFunction(() => !document.querySelector('.ws-pane:not(.hidden) .tutor-progress')?.textContent.trim() && document.querySelector('.ws-pane:not(.hidden) textarea') && !document.querySelector('.ws-pane:not(.hidden) textarea').disabled, null, { timeout: 30 * 60_000, polling: 2000 });
 check('model downloads and loads', true, `${Math.round((Date.now() - t0) / 1000)} s`);
+check('the half-XP cost is recorded once the model has loaded', await page.evaluate(() => window.CodeForge.state().lessons['py-01-01']?.usedTutor === true));
 
 const t1 = Date.now();
 await page.click('button.chip:has-text("Why isn\'t my code correct?")');

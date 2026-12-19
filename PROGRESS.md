@@ -45,10 +45,18 @@ Quiz and exam lessons have no code to submit; their predict-the-output snippets 
   expected values or diffs are shown. Learners read their program's output (Run) and any errors in the console. The
   rule-based guide no longer explains failed tests.
 - **AI tutor** (Tutor tab): after a failed submission, a learner can unlock an AI tutor for that lesson at the cost of
-  half its XP (confirmed first; free on completed lessons). It runs Qwen2.5-Coder (0.5B or 1.5B, chosen by device)
-  in the browser with WebLLM/WebGPU. It is given the task, the learner's code and the private check results, never the
-  reference solution. `redactLeaks()` strips solution code, expected values and reference-solution lines from every
-  reply (`npm run test:tutor`, run in CI). Without WebGPU it explains why it can't run and charges nothing.
+  half its XP (confirmed first, charged only once the model has loaded, free on completed lessons). It runs
+  Qwen2.5-Coder in the browser with WebLLM/WebGPU: 3B on devices reporting 8 GB+ memory (falls back to 1.5B if it
+  can't load), 1.5B otherwise; selectable in Settings. It is given the task, the learner's code and the private check
+  results, never the reference solution, and asked for a three-part hint (what the code does now, where to look, a
+  guiding question). `redactLeaks()` strips every code block, long inline code, expected values and reference-solution
+  lines from replies; a reply that is mostly removed code is regenerated once in words only.
+  - Evaluation (same prompt, context, filter and retry, run on CPU with Transformers.js on 9 real Python/C# lesson
+    failures): 0.5B was rejected (invented errors, called wrong code correct); 1.5B usable; 3B gives the best hints.
+    Final answers contained 0 expected values, 0 solution lines and 0 code blocks in every run.
+  - Tests: `npm run test:tutor` (14 guard tests, in CI), `npm run test:tutor-ui` (UI flow with a fake engine: cost,
+    charge-after-load, streaming, filtering, retry, half XP, no charge on load failure), `tools/tutor-e2e.mjs`
+    (needs a real GPU: Chrome's software WebGPU loads the model but loses the device while generating).
 - **Look**: VS Code's Dark High Contrast is the default theme, with colours taken from VS Code's own definitions
   (`hc_black.json` and the workbench's hcDark colour defaults). The editor uses a highlighter that maps syntax to VS
   Code's scopes (control-flow keywords, functions, types, variables, …).

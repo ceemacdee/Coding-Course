@@ -231,16 +231,17 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
   // Unlocking it on a lesson that isn't completed yet halves that lesson's XP (like revealing the solution).
   const tutorHistory = [];
   let tutorBusy = null;
+  let tutorPending = false;   // unlock confirmed; the XP cost is recorded once the model has actually loaded
   const tutorBody = h('div');
   panes.tutor.append(
     h('div.guide-note', icon('sparkle'), 'The AI tutor runs a small AI model on your own device. It explains what isn\'t right and how to think about it, but it won\'t give you the answer — and like any AI, it can be wrong.'),
     tutorBody);
   const halfXp = () => Math.ceil(lesson.xp / 2);
-  const tutorFree = () => S.isCompleted(lesson.id) || passed || S.tutorUnlocked(lesson.id) || S.state.lessons[lesson.id]?.usedSolution;
+  const tutorFree = () => S.isCompleted(lesson.id) || passed || S.tutorUnlocked(lesson.id) || S.state.lessons[lesson.id]?.usedSolution || tutorPending;
 
   function tutorOffer() {
     return h('div.row-wrap', { style: { marginTop: '10px' } },
-      h('button.btn.btn-sm', { type: 'button', onclick: () => { show('tutor'); renderTutor(); } }, icon('sparkle'),
+      h('button.btn.btn-sm.tutor-offer', { type: 'button', onclick: () => { show('tutor'); renderTutor(); } }, icon('sparkle'),
         tutorFree() ? 'Ask the AI tutor' : `Ask the AI tutor (costs ${halfXp()} XP)`));
   }
 
@@ -258,10 +259,10 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
     }
     if (!tutorFree()) {
       tutorBody.append(h('div.guide-card.tip', h('h4', icon('sparkle'), 'Unlock the tutor for this lesson'),
-        md(`The tutor can explain why your code isn't correct yet, without giving you the answer. Using it on this lesson **halves its XP**: you'll earn **${halfXp()} XP** instead of ${lesson.xp} when you complete it.\n\nThe first time, your browser downloads the AI model (0.4–1 GB, depending on your device). After that it works offline.`),
+        md(`The tutor can explain why your code isn't correct yet, without giving you the answer. Using it on this lesson **halves its XP**: you'll earn **${halfXp()} XP** instead of ${lesson.xp} when you complete it.\n\nThe first time, your browser downloads the AI model (1–2 GB, depending on your device); after that it works offline. The XP is only taken once the model has loaded on your device.`),
         h('button.btn.btn-primary', { type: 'button', onclick: async () => {
           if (!(await confirmDialog('Use the AI tutor?', `This lesson will award ${halfXp()} XP instead of ${lesson.xp} when you complete it. You can ask the tutor as many questions as you like on this lesson.`, `Unlock (−${lesson.xp - halfXp()} XP)`))) return;
-          S.recordTutorUsed(lesson.id);
+          tutorPending = true;
           renderTutor();
         } }, icon('sparkle'), `Unlock for ${lesson.xp - halfXp()} XP`)));
       return;
@@ -289,6 +290,11 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
           progress.querySelector('.bar span').style.width = Math.round((p || 0) * 100) + '%';
         });
         clear(progress);
+        if (tutorPending && !S.isCompleted(lesson.id) && !passed && !S.tutorUnlocked(lesson.id)) {
+          S.recordTutorUsed(lesson.id);
+          toast(`AI tutor unlocked for this lesson (it now awards ${halfXp()} XP).`, { iconName: 'sparkle' });
+          for (const b of panes.tests.querySelectorAll('.tutor-offer')) b.lastChild.textContent = 'Ask the AI tutor';
+        }
         return true;
       } catch (e) {
         clear(progress).append(h('div.notice.warn', icon('alert'), h('div', h('b', 'The AI model couldn\'t load. '), String(e.message || e), ' Check your connection and that there is enough free space, then try again.')));
