@@ -5,6 +5,7 @@ import { storageKind } from '../store/db.js';
 import { confirmDialog, modal, toast } from '../ui/overlays.js';
 import { setCrumbs } from '../app.js';
 import { play } from '../lib/sound.js';
+import { TUTOR_MODEL_CHOICES, deleteTutorModels } from '../assistant/tutor.js';
 
 export async function render(root) {
   setCrumbs([{ label: 'Settings' }]);
@@ -24,8 +25,8 @@ export async function render(root) {
   root.append(h('div.page.page-narrow',
     h('div.page-head', h('div', h('h1', 'Settings'), h('p', 'Preferences are saved on this device.'))),
     section('Appearance',
-      seg('theme', 'Theme', 'Dark is the default engineering look.', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]),
-      seg('accent', 'Accent colour', 'Unlock more accents in the Workshop.', ownedAccents.map((a) => [a, a[0].toUpperCase() + a.slice(1)])),
+      seg('theme', 'Theme', 'Dark High Contrast matches VS Code\'s high-contrast theme. "System" follows your device\'s light/dark preference.', [['hc-dark', 'Dark High Contrast'], ['dark', 'Classic dark'], ['light', 'Light'], ['system', 'System']]),
+      seg('accent', 'Accent colour', 'Unlock more accents in the Workshop. (Not used by Dark High Contrast.)', ownedAccents.map((a) => [a, a[0].toUpperCase() + a.slice(1)])),
       seg('uiScale', 'Interface size', 'Scales all text and controls.', [[0.9, 'Small'], [1, 'Default'], [1.1, 'Large'], [1.25, 'Extra large']])),
     section('Editor',
       seg('editorFontSize', 'Editor font size', 'Also adjustable from the editor toolbar.', [[12, '12'], [14, '14'], [16, '16'], [18, '18'], [20, '20']]),
@@ -34,8 +35,13 @@ export async function render(root) {
     section('Learning',
       toggle('allowSkip', 'Unlock all lessons', 'Open any lesson without completing the previous ones. (You can always unlock a single lesson from its page.)'),
       toggle('celebrations', 'Completion celebrations', 'Show the animated summary after passing a lesson.'),
-      toggle('autoRunHint', 'Guide suggestions', 'Highlight the Guide tab when a run fails.'),
-      toggle('showHiddenTests', 'Show hidden test details', 'Reveal expected/actual values for hidden tests when they fail. Off by default so hidden tests check general solutions.')),
+      toggle('autoRunHint', 'Guide suggestions', 'Highlight the Guide tab when a run fails.')),
+    section('AI tutor',
+      seg('tutorModel', 'Tutor model', 'The tutor runs an AI model (Qwen2.5-Coder) on this device with WebGPU; it downloads once and then works offline. "Automatic" uses the better 3B model on devices with plenty of memory and falls back to 1.5B if it can\'t load.', TUTOR_MODEL_CHOICES),
+      row('Downloaded model', 'Free the space used by the tutor\'s AI model. It downloads again the next time you use the tutor.', h('button.btn.btn-sm', { type: 'button', onclick: async () => {
+        if (!(await confirmDialog('Delete the tutor model?', 'The AI model files will be removed from this browser. Your progress is not affected.', 'Delete model', 'danger'))) return;
+        try { await deleteTutorModels(); toast('Tutor model deleted.', { iconName: 'trash' }); } catch (e) { toast('Could not delete the model: ' + e.message, { iconName: 'alert' }); }
+      } }, icon('trash'), 'Delete model'))),
     section('Sound & motion',
       toggle('sound', 'Sound effects', 'Short synthesised tones for success, failure and level-ups.', (v) => v && play('success')),
       seg('motion', 'Animations', '"Auto" follows your system\'s reduced-motion preference.', [['auto', 'Auto'], ['full', 'Full'], ['reduced', 'Reduced']])),

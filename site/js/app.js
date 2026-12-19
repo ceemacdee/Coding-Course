@@ -121,13 +121,13 @@ export function renderTopbar() {
 export function applySettings() {
   const st = S.state.settings;
   const root = document.documentElement;
-  root.dataset.theme = st.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : st.theme;
+  root.dataset.theme = st.theme === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'hc-dark') : st.theme;
   root.dataset.accent = st.accent || 'cyan';
   root.dataset.contrast = st.contrast;
   root.dataset.motion = st.motion;
   root.dataset.spacing = st.spacing;
   root.style.setProperty('--ui-scale', st.uiScale);
-  document.querySelector('meta[name="theme-color"]').content = root.dataset.theme === 'light' ? '#f3f5f8' : '#0b0d11';
+  document.querySelector('meta[name="theme-color"]').content = { light: '#f3f5f8', dark: '#0b0d11' }[root.dataset.theme] || '#000000';
   configureSound(st.sound, st.volume);
 }
 

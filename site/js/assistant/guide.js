@@ -162,8 +162,7 @@ export function analyzeResult(result, { files = [], lang, course }) {
     if (t.passed) continue;
     if (t.error && lang === 'python' && !cards.length) cards.push(...pyCard(t.error, code, course));
     if (t.exception && lang === 'csharp' && !cards.some((c) => c.title.includes(t.exception.type.split('.').pop()))) cards.push(...csExceptionCard(t.exception, course));
-    const notes = explainTestFailure(t);
-    if (notes.length) cards.push({ kind: 'tip', title: `Why "${t.hidden ? 'a hidden test' : t.name}" failed`, body: notes.map((n) => '- ' + n).join('\n') });
+    // Test failures are deliberately not explained: the learner works it out from their output, or asks the AI tutor.
     if (cards.length >= 4) break;
   }
   return cards;

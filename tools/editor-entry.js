@@ -3,7 +3,7 @@
 import { EditorState, Compartment } from '@codemirror/state';
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
-  dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars,
+  dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration, ViewPlugin,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, toggleComment } from '@codemirror/commands';
 import {
@@ -15,9 +15,45 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { lintGutter, setDiagnostics, lintKeymap } from '@codemirror/lint';
 import { python, pythonLanguage } from '@codemirror/lang-python';
 import { csharp } from '@codemirror/legacy-modes/mode/clike';
-import { classHighlighter, highlightTree } from '@lezer/highlight';
+import { tags as t, tagHighlighter, highlightTree } from '@lezer/highlight';
 
-const csharpLanguage = StreamLanguage.define(csharp);
+// The C# legacy mode tags every keyword alike. Like VS Code's C# grammar, mark control-flow keywords and the
+// using directive (keyword.control.* — purple in VS Code themes) and identifiers followed by "(" (function calls).
+const CS_CONTROL = new Set(['if', 'else', 'switch', 'case', 'default', 'for', 'foreach', 'while', 'do', 'break', 'continue', 'return', 'goto', 'throw', 'try', 'catch', 'finally', 'yield', 'await', 'using', 'when', 'in']);
+const csharpVsCode = {
+  ...csharp,
+  token(stream, state) {
+    const style = csharp.token(stream, state);
+    if (style === 'keyword' && CS_CONTROL.has(stream.current())) return 'controlKeyword';
+    // Built-in type keywords (int, string, …) are keywords in VS Code (keyword.type.cs); named types stay teal.
+    if (style === 'type' && /^[a-z]/.test(stream.current())) return 'keyword';
+    if ((style === 'variable' || style === 'def') && stream.match(/^\s*(<[\w\s,<>?]*>)?\s*\(/, false)) return 'functionName';
+    return style;
+  },
+  tokenTable: { controlKeyword: t.controlKeyword, functionName: t.function(t.variableName) },
+};
+const csharpLanguage = StreamLanguage.define(csharpVsCode);
+
+// Maps syntax to classes styled with VS Code's theme scopes (see --tok-* variables in app.css).
+const vsCodeHighlighter = tagHighlighter([
+  { tag: [t.controlKeyword, t.moduleKeyword], class: 'tok-control' },
+  { tag: [t.keyword, t.definitionKeyword, t.operatorKeyword, t.modifier], class: 'tok-keyword' },
+  { tag: [t.bool, t.null, t.atom, t.self], class: 'tok-constant' },
+  { tag: t.number, class: 'tok-number' },
+  { tag: [t.string, t.character, t.special(t.string)], class: 'tok-string' },
+  { tag: t.regexp, class: 'tok-regexp' },
+  { tag: t.escape, class: 'tok-escape' },
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], class: 'tok-comment' },
+  { tag: [t.typeName, t.className, t.namespace, t.standard(t.typeName)], class: 'tok-type' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.macroName], class: 'tok-function' },
+  { tag: [t.variableName, t.propertyName, t.labelName, t.attributeName], class: 'tok-variable' },
+  { tag: [t.operator, t.compareOperator, t.arithmeticOperator, t.logicOperator, t.bitwiseOperator, t.definitionOperator, t.updateOperator], class: 'tok-operator' },
+  { tag: [t.meta, t.annotation], class: 'tok-meta' },
+  { tag: t.invalid, class: 'tok-invalid' },
+  { tag: t.heading, class: 'tok-heading' },
+  { tag: t.emphasis, class: 'tok-emphasis' },
+  { tag: t.strong, class: 'tok-strong' },
+]);
 
 const PY_WORDS = {
   keyword: 'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case'.split(' '),
@@ -60,6 +96,18 @@ function languageExtension(lang) {
   return [python(), pythonLanguage.data.of({ autocomplete: vocabularySource(PY_WORDS) }), indentUnit.of('    ')];
 }
 
+// High-contrast themes draw selected text in a contrasting colour (VS Code: editor.selectionForeground). CodeMirror
+// paints selections underneath the text, so mark the selected text itself; only the hc-dark theme styles it.
+const selectedTextMark = Decoration.mark({ class: 'cm-selected-text' });
+const selectedText = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = this.build(view); }
+  update(u) { if (u.selectionSet || u.docChanged || u.viewportChanged) this.decorations = this.build(u.view); }
+  build(view) {
+    const ranges = view.state.selection.ranges.filter((r) => !r.empty).map((r) => selectedTextMark.range(r.from, r.to));
+    return Decoration.set(ranges, true);
+  }
+}, { decorations: (v) => v.decorations });
+
 const baseTheme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'var(--ed-bg)', color: 'var(--ed-fg)' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
@@ -101,9 +149,9 @@ export function createEditor(parent, opts) {
     extensions: [
       lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(),
       drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
-      syntaxHighlighting(classHighlighter), bracketMatching(), closeBrackets(),
+      syntaxHighlighting(vsCodeHighlighter), bracketMatching(), closeBrackets(),
       autocompletion({ activateOnTyping: true, icons: false }), rectangularSelection(), crosshairCursor(),
-      highlightActiveLine(), highlightSelectionMatches(), lintGutter(),
+      highlightActiveLine(), highlightSelectionMatches(), selectedText, lintGutter(),
       runKeys,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...lintKeymap, indentWithTab]),
       langC.of(languageExtension(opts.lang)),
@@ -159,7 +207,7 @@ export function highlightCode(code, lang) {
   const tree = language.parser.parse(code);
   let html = '';
   let pos = 0;
-  highlightTree(tree, classHighlighter, (from, to, classes) => {
+  highlightTree(tree, vsCodeHighlighter, (from, to, classes) => {
     if (from > pos) html += esc(code.slice(pos, from));
     html += `<span class="${classes}">${esc(code.slice(from, to))}</span>`;
     pos = to;

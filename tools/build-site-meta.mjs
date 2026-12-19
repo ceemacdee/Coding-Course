@@ -13,7 +13,8 @@ function walk(dir, out = []) {
   return out;
 }
 const all = walk(site);
-const shell = all.filter((f) => !f.startsWith('runtime/') && !/(^|\/)(sw\.js|precache-manifest\.json|runtime-files\.json)$/.test(f) && !f.endsWith('.map'));
+// The AI tutor library (vendor/webllm.js, ~6 MB) is cached on first use instead of being precached for everyone.
+const shell = all.filter((f) => !f.startsWith('runtime/') && f !== 'vendor/webllm.js' && !/(^|\/)(sw\.js|precache-manifest\.json|runtime-files\.json)$/.test(f) && !f.endsWith('.map'));
 shell.unshift('./');
 fs.writeFileSync(path.join(site, 'precache-manifest.json'), JSON.stringify(shell));
 const runtime = all.filter((f) => f.startsWith('runtime/') && !f.endsWith('.map') && !f.endsWith('.br') && !f.endsWith('.gz'));

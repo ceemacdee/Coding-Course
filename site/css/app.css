@@ -1,7 +1,7 @@
 /* ==========================================================================
    CodeForge design system
-   Futuristic engineering aesthetic: charcoal surfaces, electric cyan accent,
-   violet highlights, hairline technical grid. Themes are pure CSS variables.
+   Default look: VS Code's "Dark High Contrast" theme (see the hc-dark block at the end).
+   Classic dark and light themes remain available. Themes are pure CSS variables.
    ========================================================================== */
 
 :root {
@@ -571,14 +571,13 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: .88rem
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
 
 /* Syntax tokens (classHighlighter) */
-.tok-keyword, .tok-controlKeyword, .tok-operatorKeyword, .tok-definitionKeyword, .tok-moduleKeyword { color: var(--tok-keyword); }
-.tok-string, .tok-string2, .tok-character { color: var(--tok-string); }
-.tok-number, .tok-bool, .tok-atom, .tok-literal { color: var(--tok-number); }
+.tok-keyword { color: var(--tok-keyword); }
+.tok-string { color: var(--tok-string); }
+.tok-number { color: var(--tok-number); }
 .tok-comment, .tok-meta { color: var(--tok-comment); font-style: italic; }
-.tok-typeName, .tok-className, .tok-namespace { color: var(--tok-type); }
-.tok-variableName.tok-definition, .tok-function { color: var(--tok-fn); }
-.tok-propertyName { color: var(--tok-prop); }
-.tok-operator, .tok-punctuation { color: var(--tok-op); }
+.tok-type { color: var(--tok-type); }
+.tok-property { color: var(--tok-prop); }
+.tok-operator { color: var(--tok-op); }
 .tok-invalid { color: var(--danger); }
 
 /* ---------- Overlays ---------- */
@@ -699,3 +698,178 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: .88rem
   .page { padding: 0; max-width: none; }
   .cert { max-width: none; border-radius: 0; border: 0; width: 297mm; height: 210mm; aspect-ratio: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ── AI tutor ── */
+.tutor-log { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; max-height: 52vh; overflow-y: auto; }
+.tutor-msg { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; background: var(--surface-2); }
+.tutor-msg.user { align-self: flex-end; max-width: 85%; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tutor-msg .who { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+.tutor-msg .md > :first-child { margin-top: 0; }
+.tutor-msg .md > :last-child { margin-bottom: 0; }
+.tutor-progress .bar { height: 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; margin-top: 6px; }
+.tutor-progress .bar span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.tutor-progress .muted { font-size: .82rem; }
+
+/* ==========================================================================
+   VS Code "Dark High Contrast" theme (the default).
+   Colours are VS Code's own: the hc_black theme (syntax scopes) plus the workbench's hcDark defaults
+   (contrastBorder #6FC3DF, focusBorder/contrastActiveBorder #F38518, foreground #FFFFFF, errors #F48771,
+   warnings #FFD370, info #59a4f9, links #21A6FF, charts green #89D185 / purple #B180D7).
+   High contrast means: black surfaces, every element outlined, dashed orange outline on hover,
+   solid orange outline on focus/selection, no shadows, gradients or decorative glows.
+   ========================================================================== */
+[data-theme="hc-dark"] {
+  color-scheme: dark;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif;
+  --font-mono: Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", monospace;
+  --radius-s: 2px;
+  --radius: 0;
+  --radius-l: 0;
+  --hc-border: #6FC3DF;
+  --hc-focus: #F38518;
+  --bg: #000000;
+  --bg-grid: transparent;
+  --surface: #000000;
+  --surface-2: #000000;
+  --surface-3: #000000;
+  --surface-hover: #000000;
+  --line: #6FC3DF;
+  --line-strong: #6FC3DF;
+  --text: #FFFFFF;
+  --text-dim: rgba(255, 255, 255, .7);
+  --text-faint: rgba(255, 255, 255, .7);
+  --success: #89D185;
+  --success-dim: transparent;
+  --danger: #F48771;
+  --danger-dim: transparent;
+  --warn: #FFD370;
+  --warn-dim: transparent;
+  --violet: #B180D7;
+  --violet-dim: transparent;
+  --shadow: none;
+  --ed-bg: #000000;
+  --ed-fg: #FFFFFF;
+  --ed-caret: #FFFFFF;
+  --ed-gutter-bg: #000000;
+  --ed-gutter-fg: #FFFFFF;
+  --ed-active-line: transparent;
+  --ed-selection: #FFFFFF;
+  --ed-bracket: transparent;
+  --ed-search: transparent;
+  --tok-keyword: #569cd6;
+  --tok-control: #C586C0;
+  --tok-constant: #569cd6;
+  --tok-string: #ce9178;
+  --tok-regexp: #d16969;
+  --tok-escape: #569cd6;
+  --tok-number: #b5cea8;
+  --tok-comment: #7ca668;
+  --tok-type: #4EC9B0;
+  --tok-fn: #DCDCAA;
+  --tok-var: #9CDCFE;
+  --tok-prop: #9CDCFE;
+  --tok-op: #d4d4d4;
+  --tok-punct: #FFFFFF;
+  --tok-heading: #6796e6;
+  --console-bg: #000000;
+}
+/* The accent rewards don't apply in high contrast: interactive elements use VS Code's contrast colours. */
+[data-theme="hc-dark"][data-accent] { --accent: #6FC3DF; --accent-strong: #F38518; --accent-ink: #000000; --accent-dim: transparent; --accent-glow: transparent; }
+
+html[data-theme="hc-dark"] { font-size: calc(13px * var(--ui-scale)); }
+[data-theme="hc-dark"] body { font-family: var(--font-ui); -webkit-font-smoothing: auto; }
+[data-theme="hc-dark"] .md, [data-theme="hc-dark"] .task-box, [data-theme="hc-dark"] .objective { font-size: calc(14px * var(--ui-scale)); }
+[data-theme="hc-dark"] *, [data-theme="hc-dark"] *::before, [data-theme="hc-dark"] *::after { box-shadow: none !important; text-shadow: none !important; }
+[data-theme="hc-dark"] a { color: #21A6FF; }
+[data-theme="hc-dark"] .icon { color: inherit; }
+[data-theme="hc-dark"] .hero, [data-theme="hc-dark"] .celebrate-card, [data-theme="hc-dark"] .cert { background: #000 !important; }
+[data-theme="hc-dark"] .hero::after, [data-theme="hc-dark"] .celebrate-card::before, [data-theme="hc-dark"] .particles { display: none !important; }
+[data-theme="hc-dark"] body, [data-theme="hc-dark"] .main { background-image: none !important; }
+
+/* Every container gets the contrast border. */
+[data-theme="hc-dark"] :is(.sidebar) { border-right: 1px solid var(--hc-border); }
+[data-theme="hc-dark"] :is(.topbar) { border-bottom: 1px solid var(--hc-border); }
+[data-theme="hc-dark"] :is(.card, .course-card, .guide-card, .notice, .test-summary, .test-item, .task-box, .objective, .modal, .toast, .quest, .stat,
+  .chapter, .hint-card, .hint-locked, .option, .shop-item, .tutor-msg, .explanation, .locked-panel, .celebrate-card, .chip, .tag, .type-pill,
+  .ws-left, .ws-console, .editor-host, .action-bar, .ws-tabs, .file-tabs, .console-head, .stdin-box, .seg, .table, .cert, .hero .next-lesson) {
+  background: #000; border-color: var(--hc-border); border-radius: var(--radius);
+}
+[data-theme="hc-dark"] :is(.test-summary.pass, .test-summary.fail, .notice.warn, .guide-card.err, .guide-card.tip, .option.correct, .option.wrong) { background: #000; border-color: var(--hc-border); }
+
+/* Buttons: black with the contrast border (VS Code button.background hcDark = black, button.border = contrastBorder). */
+[data-theme="hc-dark"] .btn, [data-theme="hc-dark"] .btn-primary, [data-theme="hc-dark"] .btn-ghost, [data-theme="hc-dark"] .btn-success,
+[data-theme="hc-dark"] .btn-violet, [data-theme="hc-dark"] .btn-danger {
+  background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 2px; font-weight: 400;
+}
+[data-theme="hc-dark"] .btn-danger { color: var(--danger); }
+[data-theme="hc-dark"] .btn-success { color: var(--success); }
+[data-theme="hc-dark"] .btn:active { transform: none; }
+
+/* Hover: dashed orange outline (toolbar.hoverOutline / list hover in high contrast); no background change. */
+[data-theme="hc-dark"] :is(.btn, .nav a, .card-link, .lesson-row, .chip, .seg button, .ws-tabs button, .file-tab, .option, .tutor-msg, a.course-card):hover {
+  background: #000; outline: 1px dashed var(--hc-focus); outline-offset: -1px; text-decoration: none;
+}
+/* Selected / active items: solid orange outline (list.focusOutline = contrastActiveBorder). */
+[data-theme="hc-dark"] :is(.nav a.active, .ws-tabs button.on, .file-tab.on, .seg button.on, .lesson-row.current, .chapter.current) {
+  background: #000; color: #FFF; outline: 1px solid var(--hc-focus); outline-offset: -1px;
+}
+[data-theme="hc-dark"] .nav a.active::before { display: none; }
+[data-theme="hc-dark"] .nav a.active .icon { color: #FFF; }
+/* Keyboard focus: solid orange (focusBorder). */
+[data-theme="hc-dark"] :focus-visible { outline: 1px solid var(--hc-focus) !important; outline-offset: -1px; }
+
+/* Inputs, switches and selects. */
+[data-theme="hc-dark"] :is(.input, select.input, textarea.input, .console-input) { background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 2px; }
+[data-theme="hc-dark"] .input:focus { border-color: var(--hc-border); outline: 1px solid var(--hc-focus); outline-offset: -1px; }
+[data-theme="hc-dark"] .switch span { background: #000; border-color: var(--hc-border); }
+[data-theme="hc-dark"] .switch span::before { background: #FFF; }
+[data-theme="hc-dark"] .switch input:checked + span { background: #000; border-color: var(--hc-focus); }
+[data-theme="hc-dark"] .switch input:checked + span::before { background: var(--hc-focus); }
+[data-theme="hc-dark"] .seg button + button { border-left-color: var(--hc-border); }
+
+/* Badges (badge.background black, white text, contrast border), keybinding labels, progress bars, scrollbars. */
+[data-theme="hc-dark"] :is(.badge, .badge-accent, .badge-success, .badge-danger, .badge-warn, .badge-violet) { background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 11px; }
+[data-theme="hc-dark"] :is(.kbd, kbd) { background: transparent; color: #FFF; border-color: var(--hc-border); border-radius: 3px; }
+[data-theme="hc-dark"] .progress { background: #000; border: 1px solid var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .progress > span, [data-theme="hc-dark"] .xp-mini > span, [data-theme="hc-dark"] .tutor-progress .bar span { background: var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .lesson-row.done .st { background: #000; border-color: var(--success); color: var(--success); }
+[data-theme="hc-dark"] .lesson-row.current .st { border-color: var(--hc-focus); color: var(--hc-focus); }
+[data-theme="hc-dark"] ::-webkit-scrollbar-thumb { background: rgba(111, 195, 223, .6); border-radius: 0; }
+[data-theme="hc-dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(111, 195, 223, .8); }
+[data-theme="hc-dark"] * { scrollbar-color: rgba(111, 195, 223, .6) #000; }
+[data-theme="hc-dark"] .modal-backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: none; }
+[data-theme="hc-dark"] pre, [data-theme="hc-dark"] .md pre, [data-theme="hc-dark"] .md code { background: #000; }
+[data-theme="hc-dark"] .md pre { border: 1px solid var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .md blockquote { border-left-color: #FFF; }
+
+/* Editor (CodeMirror) — VS Code editor colours in high contrast. */
+[data-theme="hc-dark"] .cm-editor .cm-activeLine { background: transparent; outline: 1px solid var(--hc-focus); outline-offset: -1px; }
+[data-theme="hc-dark"] .cm-editor .cm-activeLineGutter { background: transparent; color: var(--hc-focus); }
+[data-theme="hc-dark"] .cm-editor .cm-gutters { border-right: 0; }
+[data-theme="hc-dark"] .cm-editor .cm-selected-text, [data-theme="hc-dark"] .cm-editor .cm-selected-text * { color: #000 !important; }
+[data-theme="hc-dark"] .cm-editor .cm-matchingBracket { background: transparent !important; outline: 1px solid var(--hc-border) !important; }
+[data-theme="hc-dark"] .cm-editor .cm-searchMatch { background: transparent; outline: 1px dashed var(--hc-focus); }
+[data-theme="hc-dark"] .cm-editor .cm-selectionMatch { background: transparent; outline: 1px dotted var(--hc-focus); }
+[data-theme="hc-dark"] .cm-editor .cm-lintRange-error { background-image: none; text-decoration: underline wavy #F48771; }
+[data-theme="hc-dark"] .cm-editor .cm-tooltip { background: #0C141F; border: 1px solid var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: #000; outline: 1px solid var(--hc-focus); outline-offset: -1px; }
+
+/* Syntax colours (VS Code scopes). tok-* classes come from the editor's highlighter. */
+.tok-control { color: var(--tok-control, var(--tok-keyword)); }
+.tok-constant { color: var(--tok-constant, var(--tok-number)); }
+.tok-regexp { color: var(--tok-regexp, var(--tok-string)); }
+.tok-escape { color: var(--tok-escape, var(--tok-string)); }
+.tok-function { color: var(--tok-fn); }
+.tok-variable { color: var(--tok-var, inherit); }
+.tok-heading { color: var(--tok-heading, inherit); font-weight: bold; }
+.tok-emphasis { font-style: italic; }
+.tok-strong { font-weight: bold; }
+[data-theme="hc-dark"] .tok-comment { font-style: normal; }
+[data-theme="hc-dark"] .tok-punctuation { color: var(--tok-punct); }
+/* Lists, navigation and headings use the foreground colour (white) like VS Code lists; only prose links are blue. */
+[data-theme="hc-dark"] :is(.nav a, .brand, .brand *, .card-link, a.course-card, .course-card a, .lesson-row, .topbar a, .crumbs a, .chapter a, .tier a, .page-head a, .quest a) { color: #FFF; }
+[data-theme="hc-dark"] :is(.nav a, .lesson-row, .card-link) .icon { color: #FFF; }
+[data-theme="hc-dark"] .md a, [data-theme="hc-dark"] .muted a { color: #21A6FF; }
+/* Whole regions aren't outlined when they receive focus programmatically; the editor shows focus via its active line. */
+[data-theme="hc-dark"] :is(.main, .cm-content, .ws-pane, [tabindex="-1"]):focus-visible { outline: none !important; }
+[data-theme="hc-dark"] .cm-editor.cm-focused { outline: none !important; }

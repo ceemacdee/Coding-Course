@@ -71,10 +71,12 @@ Node/native tooling (`npm run validate`) and inside the real browser runtimes (`
 | Console | Live streaming output, interactive `input()` / `Console.ReadLine()`, optional pre-filled input, runtime status, clear |
 | Buttons | **Run**, **Submit**, **Hint** (three progressive hints), **Solution** (after confirmation), **Reset**, **Stop** |
 | Safety | Web Workers, execution time limits, output limits, Stop button, automatic runtime restart after crashes or stack overflows |
-| Marking | Output comparison, function return values, unit tests, multiple and hidden test cases, edge cases, class/object behaviour, structural checks; failures show the test, expected vs actual, the error, a plain-English explanation and an optional hint |
+| Marking | Output comparison, function return values, unit tests, multiple and hidden test cases, edge cases, class/object behaviour, structural checks. A wrong answer only says **Not correct yet**: learners work it out from their program's output and errors (or ask the AI tutor); the tests and expected values stay hidden |
 | Gamification | XP and levels, Flux currency, daily streaks with streak shields, first-try bonuses and perfect-run streaks, daily quests, daily challenge, 39 achievements, milestone rewards, cosmetic rewards (accents, avatar frames, titles), certificates |
 | Learning science | Skill mastery tracking, spaced-repetition reviews, weakness-based practice, previously-failed exercises, timed challenges, unlimited practice |
-| Forge Guide | Offline, **rule-based** assistant (clearly labelled, not an AI): explains Python errors and C# compiler/runtime errors, suggests likely fixes ("did you mean…"), explains failed tests, checks code for common beginner mistakes, searches a glossary, and links back to relevant lessons |
+| Forge Guide | Offline, **rule-based** assistant (clearly labelled, not an AI): explains Python errors and C# compiler/runtime errors, suggests likely fixes ("did you mean…"), checks code for common beginner mistakes, searches a glossary, and links back to relevant lessons. It does not explain failed tests |
+| AI tutor | After a wrong submission, learners can spend **half the lesson's XP** to chat with an AI tutor that explains what isn't right and how to think about it — **without giving the answer**. It runs an open model (Qwen2.5-Coder 3B, or 1.5B on devices with less memory) **on the learner's device** with WebGPU via WebLLM: free, no account or API key, nothing sent to a server. The model never sees the reference solution, and every reply is filtered to remove solution code and expected values |
+| Look | VS Code's **Dark High Contrast** theme by default (exact colours from VS Code's own theme and workbench definitions, including syntax colours); classic dark and light themes remain in Settings |
 | Pages | Dashboard, Courses, Roadmap, Lesson workspace, Practice, Projects, Playground, Profile, Workshop, Settings, Certificates |
 | Accessibility | Keyboard shortcuts (`?` lists them), focus styles, screen-reader labels, light/dark/system themes, high contrast, reduced motion, wider text spacing, adjustable interface and editor size |
 
@@ -156,6 +158,12 @@ starter code must fail at least one.
 ---
 
 ## Honest notes and limitations
+
+- **The AI tutor needs WebGPU** (current Chrome/Edge, including most Chromebooks). The first time it's used, the browser
+  downloads the model from Hugging Face (about 2 GB for 3B, about 1 GB for 1.5B) and caches it; after that it works
+  offline. XP is only taken once the model has loaded: on devices without WebGPU, or where the model can't load, **no
+  XP is charged**. Small on-device models are much weaker than large cloud AIs and can be wrong; the app's leak filter stops
+  them from handing over solution code or expected outputs, but can't make their explanations perfect.
 
 - **.NET in the browser is single-threaded.** `async`/`await`, `Task.Delay`, `Task.WhenAll` and `Task.Run` work;
   blocking calls such as `Thread.Sleep` with real threads, `new Thread(...)`, `.Wait()` or `.Result` on unfinished tasks

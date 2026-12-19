@@ -10,7 +10,8 @@ import { loadLesson, findLesson, nextLesson, prevLesson, getIndex, LANG_LABEL, T
 import { isCodeLesson } from '../content/parser.js';
 import { CodeWorkspace } from '../ui/workspace.js';
 import { celebrate, confirmDialog, toast } from '../ui/overlays.js';
-import { analyzeResult, lintCode, search, explainTestFailure, lessonsForSkill } from '../assistant/guide.js';
+import { analyzeResult, lintCode, search, lessonsForSkill } from '../assistant/guide.js';
+import { tutorSupport, loadTutor, askTutor, buildContext } from '../assistant/tutor.js';
 import { getRuntime } from '../runtime/manager.js';
 import { setCrumbs, navigate, reducedMotion } from '../app.js';
 
@@ -122,11 +123,11 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
   });
 
   // ── left pane ──
-  const tabs = ['lesson', 'tests', 'hints', 'guide'];
+  const tabs = ['lesson', 'tests', 'hints', 'guide', 'tutor'];
   const tabBtns = {};
   const panes = {};
   const tabBar = h('div.ws-tabs', { role: 'tablist' });
-  const labels = { lesson: ['book', 'Lesson'], tests: ['check', 'Tests'], hints: ['bulb', 'Hints'], guide: ['guide', 'Guide'] };
+  const labels = { lesson: ['book', 'Lesson'], tests: ['check', 'Tests'], hints: ['bulb', 'Hints'], guide: ['guide', 'Guide'], tutor: ['sparkle', 'Tutor'] };
   for (const t of tabs) {
     tabBtns[t] = h('button', { type: 'button', role: 'tab', onclick: () => show(t) }, icon(labels[t][0]), labels[t][1]);
     tabBar.append(tabBtns[t]);
@@ -225,6 +226,109 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
     relatedLessons(lesson));
   renderGuide();
 
+  // ── AI tutor tab ──
+  // A small AI model running on this device explains why a submission isn't correct, without giving the answer.
+  // Unlocking it on a lesson that isn't completed yet halves that lesson's XP (like revealing the solution).
+  const tutorHistory = [];
+  let tutorBusy = null;
+  let tutorPending = false;   // unlock confirmed; the XP cost is recorded once the model has actually loaded
+  const tutorBody = h('div');
+  panes.tutor.append(
+    h('div.guide-note', icon('sparkle'), 'The AI tutor runs a small AI model on your own device. It explains what isn\'t right and how to think about it, but it won\'t give you the answer — and like any AI, it can be wrong.'),
+    tutorBody);
+  const halfXp = () => Math.ceil(lesson.xp / 2);
+  const tutorFree = () => S.isCompleted(lesson.id) || passed || S.tutorUnlocked(lesson.id) || S.state.lessons[lesson.id]?.usedSolution || tutorPending;
+
+  function tutorOffer() {
+    return h('div.row-wrap', { style: { marginTop: '10px' } },
+      h('button.btn.btn-sm.tutor-offer', { type: 'button', onclick: () => { show('tutor'); renderTutor(); } }, icon('sparkle'),
+        tutorFree() ? 'Ask the AI tutor' : `Ask the AI tutor (costs ${halfXp()} XP)`));
+  }
+
+  async function renderTutor() {
+    clear(tutorBody);
+    const failedSubmission = lastResult && !lastResult.ok && (lastResult.tests || lastResult.testCompileErrors || lastResult.phase === 'compile');
+    if (!failedSubmission) {
+      tutorBody.append(h('div.guide-card.tip', h('h4', icon('send'), 'Submit first'), md('The tutor helps after you **Submit** code that isn\'t correct yet. Try it yourself first — then, if you\'re stuck, ask here.')));
+      return;
+    }
+    const support = await tutorSupport();
+    if (!support.ok) {
+      tutorBody.append(h('div.notice.warn', icon('alert'), h('div', h('b', 'The AI tutor can\'t run on this device. '), support.reason, ' Nothing has been charged.')));
+      return;
+    }
+    if (!tutorFree()) {
+      tutorBody.append(h('div.guide-card.tip', h('h4', icon('sparkle'), 'Unlock the tutor for this lesson'),
+        md(`The tutor can explain why your code isn't correct yet, without giving you the answer. Using it on this lesson **halves its XP**: you'll earn **${halfXp()} XP** instead of ${lesson.xp} when you complete it.\n\nThe first time, your browser downloads the AI model (1–2 GB, depending on your device); after that it works offline. The XP is only taken once the model has loaded on your device.`),
+        h('button.btn.btn-primary', { type: 'button', onclick: async () => {
+          if (!(await confirmDialog('Use the AI tutor?', `This lesson will award ${halfXp()} XP instead of ${lesson.xp} when you complete it. You can ask the tutor as many questions as you like on this lesson.`, `Unlock (−${lesson.xp - halfXp()} XP)`))) return;
+          tutorPending = true;
+          renderTutor();
+        } }, icon('sparkle'), `Unlock for ${lesson.xp - halfXp()} XP`)));
+      return;
+    }
+    const log = h('div.tutor-log', { 'aria-live': 'polite' });
+    const progress = h('div.tutor-progress');
+    const input = h('textarea.input', { rows: 2, placeholder: 'Ask about your code, e.g. "Why isn\'t my output right?"', 'aria-label': 'Ask the tutor' });
+    const sendBtn = h('button.btn.btn-primary.btn-sm', { type: 'button', onclick: () => send(input.value) }, icon('send'), 'Ask');
+    const stopBtn = h('button.btn.btn-danger.btn-sm.hidden', { type: 'button', onclick: () => tutorBusy?.abort() }, icon('stop'), 'Stop');
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input.value); } });
+    const chips = h('div.row-wrap', { style: { gap: '6px', margin: '8px 0' } },
+      ['Why isn\'t my code correct?', 'What should I look at first?', 'Explain the error in plain words'].map((q) =>
+        h('button.chip', { type: 'button', onclick: () => send(q) }, q)));
+    const bubble = (role, text) => h('div.tutor-msg', { class: role }, h('div.who', role === 'user' ? 'You' : 'Tutor'), h('div.md', md(text || '…', { lang })));
+    for (const m of tutorHistory) log.append(bubble(m.role, m.content));
+    tutorBody.append(progress, log, chips, input, h('div.row-wrap', { style: { justifyContent: 'flex-end', gap: '6px', marginTop: '6px' } }, stopBtn, sendBtn));
+
+    const setBusy = (busy) => { sendBtn.disabled = busy; input.disabled = busy; stopBtn.classList.toggle('hidden', !busy); };
+    async function ensureModel() {
+      setBusy(true);
+      clear(progress).append(h('div.muted', 'Loading the AI model…'), h('div.bar', h('span', { style: { width: '0%' } })));
+      try {
+        await loadTutor(S.state.settings.tutorModel || 'auto', ({ text, progress: p }) => {
+          progress.querySelector('.muted').textContent = text;
+          progress.querySelector('.bar span').style.width = Math.round((p || 0) * 100) + '%';
+        });
+        clear(progress);
+        if (tutorPending && !S.isCompleted(lesson.id) && !passed && !S.tutorUnlocked(lesson.id)) {
+          S.recordTutorUsed(lesson.id);
+          toast(`AI tutor unlocked for this lesson (it now awards ${halfXp()} XP).`, { iconName: 'sparkle' });
+          for (const b of panes.tests.querySelectorAll('.tutor-offer')) b.lastChild.textContent = 'Ask the AI tutor';
+        }
+        return true;
+      } catch (e) {
+        clear(progress).append(h('div.notice.warn', icon('alert'), h('div', h('b', 'The AI model couldn\'t load. '), String(e.message || e), ' Check your connection and that there is enough free space, then try again.')));
+        return false;
+      } finally { setBusy(false); }
+    }
+    async function send(text) {
+      const question = String(text || '').trim();
+      if (!question || tutorBusy) return;
+      if (!(await ensureModel())) return;
+      input.value = '';
+      tutorHistory.push({ role: 'user', content: question });
+      log.append(bubble('user', question));
+      const answerEl = bubble('assistant', '');
+      log.append(answerEl);
+      const body = answerEl.querySelector('.md');
+      tutorBusy = new AbortController();
+      setBusy(true);
+      try {
+        const context = buildContext({ lang, title: lesson.title, objective: lesson.objective, task: lesson.task, files: ws.getFiles(), result: lastResult });
+        const guard = { expected: (lastResult.tests || []).filter((t) => !t.passed).map((t) => t.expected), solution: (lesson.solution || []).map((f) => f.content).join('\n') };
+        const answer = await askTutor({ context, history: tutorHistory.slice(0, -1), question, guard, signal: tutorBusy.signal,
+          onText: (t) => { clear(body).append(md(t || '…', { lang })); log.scrollTop = log.scrollHeight; } });
+        tutorHistory.push({ role: 'assistant', content: answer });
+        clear(body).append(md(answer || '(no answer)', { lang }));
+      } catch (e) {
+        clear(body).append(h('span.muted', 'The tutor stopped: ' + String(e.message || e)));
+        tutorHistory.pop();
+      } finally { tutorBusy = null; setBusy(false); }
+    }
+    if (!tutorHistory.length) ensureModel();
+  }
+  tabBtns.tutor.addEventListener('click', () => renderTutor());
+
   // ── action bar ──
   const runBtn = h('button.btn', { type: 'button', onclick: () => doRun(), title: 'Run (Ctrl+Enter)' }, icon('play'), 'Run');
   const submitBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => doSubmit(), title: 'Submit (Ctrl+Shift+Enter)' }, icon('send'), 'Submit');
@@ -300,9 +404,11 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
       return;
     }
     if (r.phase === 'test-compile') {
-      P.append(summary(false, 'The tests could not use your code', 'Your code compiles on its own, but something the tests need is missing or has a different name, type or access modifier.'),
-        h('div.test-item.fail', h('div.th', icon('x'), 'Compiler messages'), h('div.test-body', h('pre.mono', { style: { whiteSpace: 'pre-wrap', fontSize: '.8rem' } }, r.testCompileErrors.map((d) => `${d.id}: ${d.message}`).join('\n')))));
-      testCount.textContent = '!'; testCount.className = 'count fail';
+      // The compiler's own messages are output the learner can read; they go to the console like any compile error.
+      ws.write(r.testCompileErrors.map((d) => `error ${d.id}: ${d.message}`).join('\n') + '\n', 'stderr');
+      ws.write('✗ Not correct yet.\n', 'stderr');
+      P.append(notCorrectYet('Your code compiles, but it doesn\'t match what the task describes yet. Read the compiler messages in the console and compare your code with the task.'));
+      testCount.textContent = '✗'; testCount.className = 'count fail';
       return;
     }
     if (r.phase === 'test-setup') {
@@ -310,29 +416,37 @@ async function codeLesson(root, lesson, mode, timedSeconds) {
       return;
     }
     const tests = r.tests || [];
-    const passedN = tests.filter((t) => t.passed).length;
-    testCount.textContent = `${passedN}/${tests.length}`;
-    testCount.className = 'count ' + (r.ok ? 'pass' : 'fail');
-    P.append(summary(r.ok, r.ok ? `All ${tests.length} tests passed` : `${passedN} of ${tests.length} tests passed`, r.ok ? 'Great work — your solution meets every requirement.' : 'Read the first failing test below, fix your code and submit again.'));
-    let shownFail = false;
-    for (const t of tests) {
-      const hideDetails = t.hidden && !t.passed && !S.state.settings.showHiddenTests;
-      const item = h('div.test-item', { class: t.passed ? 'pass' : 'fail' },
-        h('div.th', icon(t.passed ? 'check' : 'x'), h('span.grow', t.hidden ? `Hidden test${t.passed ? '' : ': ' + t.name}` : t.name), t.ms > 50 ? h('span.faint', { style: { fontSize: '.75rem' } }, `${t.ms} ms`) : null));
-      if (!t.passed) {
-        const body = h('div.test-body');
-        body.append(h('p', { style: { margin: '0 0 6px' } }, t.message || 'This test failed.'));
-        if (!hideDetails && (t.expected != null || t.actual != null)) body.append(diffView(t.expected, t.actual));
-        const notes = explainTestFailure(t);
-        if (notes.length) body.append(h('div.guide-card.tip', { style: { marginTop: '8px' } }, md(notes.map((n) => '- ' + n).join('\n'))));
-        if (t.hint) body.append(h('p.faint', { style: { fontSize: '.84rem', marginTop: '6px' } }, '💡 ', t.hint));
-        if (t.output?.trim()) body.append(h('details', { style: { marginTop: '6px' } }, h('summary.faint', { style: { fontSize: '.8rem', cursor: 'pointer' } }, 'Output printed during this test'), h('pre.mono', { style: { fontSize: '.78rem', whiteSpace: 'pre-wrap' } }, t.output)));
-        if (!shownFail) { shownFail = true; } else body.classList.add('faint');
-        item.append(body);
-      }
-      P.append(item);
+    if (!r.ok) {
+      // A wrong answer tells the learner nothing about the tests: no names, messages or expected values. They see
+      // only what their own code produced — its output and any error it raised — and can ask the AI tutor for help.
+      const failing = tests.find((t) => !t.passed);
+      if (failing?.output?.trim()) ws.write(failing.output.replace(/\n?$/, '\n'), 'stdout');
+      const err = failing?.error || failing?.exception;
+      if (err) ws.write(formatLearnerError(err), 'stderr');
+      ws.write('✗ Not correct yet.\n', 'stderr');
+      testCount.textContent = '✗'; testCount.className = 'count fail';
+      P.append(notCorrectYet('Your code doesn\'t do what the task asks yet. Press Run to see what your program does, read any error in the console, compare it with the task, and try again.'));
+      return;
     }
-    ws.write(r.ok ? `✓ All ${tests.length} tests passed.\n` : `✗ ${tests.length - passedN} test(s) failed — see the Tests tab.\n`, r.ok ? 'ok' : 'stderr');
+    testCount.textContent = `${tests.length}/${tests.length}`;
+    testCount.className = 'count pass';
+    P.append(summary(true, `All ${tests.length} tests passed`, 'Great work — your solution meets every requirement.'));
+    for (const t of tests) {
+      P.append(h('div.test-item.pass', h('div.th', icon('check'), h('span.grow', t.hidden ? 'Hidden test' : t.name), t.ms > 50 ? h('span.faint', { style: { fontSize: '.75rem' } }, `${t.ms} ms`) : null)));
+    }
+    ws.write(`✓ All ${tests.length} tests passed.\n`, 'ok');
+  }
+
+  /** The failure panel: a short verdict plus the paid AI tutor offer. */
+  function notCorrectYet(text) {
+    return h('div', summary(false, 'Not correct yet', text), tutorOffer());
+  }
+
+  /** Formats an error raised by the learner's own code, the way the console shows a crash. */
+  function formatLearnerError(err) {
+    if (err.traceback) return err.traceback.replace(/\n?$/, '\n');
+    const where = err.line ? ` (line ${err.line})` : '';
+    return `${err.type}: ${err.message}${where}\n`;
   }
 
   function onPass() {
@@ -400,15 +514,6 @@ function summary(ok, title, text) {
   return h('div.test-summary', { class: ok ? 'pass' : 'fail' }, icon(ok ? 'check' : 'x'), h('div', h('div', { style: { fontWeight: 650 } }, title), h('div.muted', { style: { fontSize: '.86rem' } }, text)));
 }
 
-/** Expected/actual comparison with the first differing line highlighted. */
-function diffView(expected, actual) {
-  const e = String(expected ?? ''), a = String(actual ?? '');
-  const el = e.split('\n'), al = a.split('\n');
-  let first = -1;
-  for (let i = 0; i < Math.max(el.length, al.length); i++) if (el[i] !== al[i]) { first = i; break; }
-  const mk = (lines) => h('pre', lines.map((l, i) => [i === first ? h('mark', l === undefined ? '' : l || ' ') : l, i < lines.length - 1 ? '\n' : '']));
-  return h('div.diff', h('div.exp', h('div.lbl', 'Expected'), mk(el)), h('div.act', h('div.lbl', 'Your result'), mk(actual == null ? ['(nothing)'] : al)));
-}
 
 function card(c, course) {
   return h('div.guide-card', { class: c.kind },
