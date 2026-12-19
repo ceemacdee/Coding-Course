@@ -62,7 +62,7 @@ const leaked = await page.evaluate(() => {
 });
 check('failure reveals no test details or expected output', !leaked);
 const consoleText = await page.textContent('.console-out');
-check('console shows only the verdict, not the expected output', /Not correct yet/.test(consoleText) && !/Hello, CodeForge/.test(consoleText), JSON.stringify(consoleText.slice(-120)));
+check('console shows no verdict and no expected output', !/Not correct yet/.test(consoleText) && !/Hello, CodeForge/.test(consoleText), JSON.stringify(consoleText.slice(-120)));
 await page.click('button:has-text("Ask the AI tutor")');
 await page.waitForSelector('.ws-pane:not(.hidden) .notice, .ws-pane:not(.hidden) .guide-card', { timeout: 15000 });
 const tutorText = await page.evaluate(() => document.querySelector('.ws-pane:not(.hidden)').innerText);
