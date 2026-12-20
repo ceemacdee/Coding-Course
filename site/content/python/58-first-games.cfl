@@ -1,0 +1,467 @@
+chapter: py-58
+title: Your first games
+level: games
+summary: Use the foundations to write real game logic — seeded dice and damage, tic-tac-toe, moving on a tile map, stacking an inventory — and build a playable text adventure.
+
+=== lesson py-58-01
+title: Dice, damage and critical hits
+type: code
+difficulty: 2
+minutes: 8
+skills: games, random, functions
+--- objective
+Roll dice with a seeded random generator and turn the roll into damage, including critical hits.
+--- explain
+Games are full of randomness: loot, spawns, damage. Python's `random` module can make a **generator with its own seed**:
+
+```python
+import random
+
+rng = random.Random(42)    # same seed → same sequence of numbers, every time
+roll = rng.randint(1, 6)   # 1 to 6, both ends included
+```
+
+Seeds are why two players can share a world seed and get the same map, and why bugs and tests can be reproduced exactly.
+
+Dice are written **NdS**: `3d6` means roll three six-sided dice and add them up. A common damage rule is `base + roll`, doubled on a **critical hit**.
+
+> **Real-world:** Python games are often made with **pygame-ce**, **Arcade** or **Pyxel**; their game logic uses exactly this kind of plain Python.
+--- task
+Write:
+
+- `roll_dice(rng, count, sides)` — rolls `count` dice, one `rng.randint(1, sides)` call per die, in order, and returns the total
+- `damage(base, roll, critical)` — returns `base + roll`, doubled if `critical` is `True`, and never less than 1
+--- starter
+def roll_dice(rng, count, sides):
+    return rng.randint(1, sides) * count
+
+
+def damage(base, roll, critical):
+    return base + roll
+--- solution
+def roll_dice(rng, count, sides):
+    total = 0
+    for _ in range(count):
+        total += rng.randint(1, sides)
+    return total
+
+
+def damage(base, roll, critical):
+    amount = base + roll
+    if critical:
+        amount *= 2
+    return max(amount, 1)
+--- tests
+import random
+
+def expected(seed, count, sides):
+    r = random.Random(seed)
+    return sum(r.randint(1, sides) for _ in range(count))
+
+@cf.test("3d6 with a seed")
+def _():
+    cf.equal(expected(7, 3, 6), cf.call("roll_dice", random.Random(7), 3, 6))
+
+@cf.test("rolls stay in range")
+def _():
+    rng = random.Random(1)
+    for _ in range(300):
+        r = cf.call("roll_dice", rng, 2, 4)
+        cf.true(2 <= r <= 8, f"2d4 must be between 2 and 8, got {r}")
+
+@cf.test("damage and criticals")
+def _():
+    cf.equal(9, cf.call("damage", 5, 4, False))
+    cf.equal(18, cf.call("damage", 5, 4, True))
+
+@cf.test("minimum damage", hidden=True)
+def _():
+    cf.equal(1, cf.call("damage", -10, 2, False))
+    cf.equal(1, cf.call("damage", -3, 1, True))
+--- hints
+- Use a `for` loop over `range(count)` and add one `rng.randint(1, sides)` each time.
+- Multiplying a single roll by `count` gives the wrong distribution (and the wrong numbers for a seed).
+- Return `max(amount, 1)` at the end of `damage`.
+--- why
+Rolling each die separately gives the bell-shaped spread real dice have, and calling the generator in a fixed order means the same seed always produces the same total. Clamping to 1 means every hit does something.
+--- mistakes
+- Using the global `random.randint` instead of the `rng` you were given, which ignores the seed.
+- Rolling once and multiplying by `count`.
+
+=== lesson py-58-02
+title: Tic-tac-toe — who won?
+type: code
+difficulty: 3
+minutes: 11
+skills: games, lists, loops
+--- objective
+Check a tic-tac-toe board for a winner, a draw or a game still in progress.
+--- explain
+A simple way to store a board is a **list of strings**, one per row:
+
+```python
+board = ["XO.",
+         ".X.",
+         "O.X"]
+board[1][1]   # row 1, column 1 → "X"
+```
+
+There are 8 ways to win: 3 rows, 3 columns and 2 diagonals. A line only counts if its three cells match **and** aren't empty (`"."`). If nobody has won and there are no empty cells, it's a draw.
+--- task
+Write `winner(board)` for a 3×3 board of `"X"`, `"O"` and `"."`. Return `"X"` or `"O"` for a winner, `"draw"` for a full board with no winner, or `None` if the game is still going.
+--- starter
+def winner(board):
+    for row in board:
+        if row[0] == row[1] == row[2]:
+            return row[0]
+    return None
+--- solution
+def winner(board):
+    lines = []
+    for i in range(3):
+        lines.append(board[i])
+        lines.append(board[0][i] + board[1][i] + board[2][i])
+    lines.append(board[0][0] + board[1][1] + board[2][2])
+    lines.append(board[0][2] + board[1][1] + board[2][0])
+    for line in lines:
+        if line[0] != "." and line[0] == line[1] == line[2]:
+            return line[0]
+    if any("." in row for row in board):
+        return None
+    return "draw"
+--- tests
+@cf.test("rows and columns")
+def _():
+    cf.equal("X", cf.call("winner", ["XXX", "O.O", "..."]))
+    cf.equal("O", cf.call("winner", ["XO.", "XO.", ".OX"]))
+
+@cf.test("diagonals")
+def _():
+    cf.equal("X", cf.call("winner", ["X.O", ".XO", "..X"]))
+    cf.equal("O", cf.call("winner", ["X.O", ".OX", "O.X"]))
+
+@cf.test("in progress and draw")
+def _():
+    cf.equal(None, cf.call("winner", ["X..", ".O.", "..."]))
+    cf.equal("draw", cf.call("winner", ["XOX", "XOO", "OXX"]))
+
+@cf.test("an empty line is not a win", hidden=True)
+def _():
+    cf.equal(None, cf.call("winner", ["...", "XO.", "..."]))
+--- hints
+- Build all 8 lines as 3-character strings, then check each one.
+- Column `i` is `board[0][i] + board[1][i] + board[2][i]`.
+- Ignore lines made of `"."`, and only call it a draw when no row contains `"."`.
+--- why
+Collecting every possible winning line and checking them in one loop covers all cases with little code. The draw check comes last, because a full board can still contain a winning line.
+--- mistakes
+- Returning `"."` as the winner for three empty cells.
+- Calling it a draw as soon as nobody has won, even with moves left.
+
+=== lesson py-58-03
+title: Moving on a tile map
+type: code
+difficulty: 3
+minutes: 10
+skills: games, lists, dictionaries
+--- objective
+Move a player around a tile map, blocking walls and the map's edges.
+--- explain
+2D games store levels as a **tile map**, a grid where each character is a tile:
+
+```python
+level = ["#####",
+         "#..$#",
+         "#.#.#",
+         "#####"]
+```
+
+To move, work out the target tile from the key pressed, check it's on the map and not a wall `#`, and only then move. A dictionary turns keys into directions neatly:
+
+```python
+DIRECTIONS = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
+```
+
+Rows are indexed first: the tile at `(x, y)` is `level[y][x]`, and "up" makes `y` smaller.
+--- task
+Write `move(level, x, y, key)` that returns the new position `(x, y)` as a tuple. `key` is `"w"`, `"a"`, `"s"` or `"d"` (uppercase works too). Return the old position if the move would leave the map or hit a `"#"`, or if the key is anything else.
+--- starter
+def move(level, x, y, key):
+    if key == "w":
+        y += 1
+    if key == "s":
+        y -= 1
+    if key == "a":
+        x -= 1
+    if key == "d":
+        x += 1
+    return (x, y)
+--- solution
+DIRECTIONS = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
+
+
+def move(level, x, y, key):
+    dx, dy = DIRECTIONS.get(key.lower(), (0, 0))
+    nx, ny = x + dx, y + dy
+    if not (0 <= ny < len(level) and 0 <= nx < len(level[ny])):
+        return (x, y)
+    if level[ny][nx] == "#":
+        return (x, y)
+    return (nx, ny)
+--- tests
+LEVEL = ["#####", "#...#", "#.#.#", "#...#", "#####"]
+
+@cf.test("moving on floor")
+def _():
+    cf.equal((2, 1), cf.call("move", LEVEL, 1, 1, "d"))
+    cf.equal((1, 2), cf.call("move", LEVEL, 1, 1, "s"))
+    cf.equal((3, 1), cf.call("move", LEVEL, 3, 2, "w"))
+
+@cf.test("walls block")
+def _():
+    cf.equal((1, 1), cf.call("move", LEVEL, 1, 1, "w"))
+    cf.equal((1, 2), cf.call("move", LEVEL, 1, 2, "d"))
+
+@cf.test("edges, uppercase and other keys", hidden=True)
+def _():
+    open_map = ["...", "..."]
+    cf.equal((0, 0), cf.call("move", open_map, 0, 0, "a"))
+    cf.equal((2, 1), cf.call("move", open_map, 2, 1, "s"))
+    cf.equal((1, 0), cf.call("move", open_map, 0, 0, "D"))
+    cf.equal((1, 1), cf.call("move", open_map, 1, 1, "q"))
+--- hints
+- Look the direction up with `DIRECTIONS.get(key.lower(), (0, 0))`.
+- Check `0 <= ny < len(level)` and `0 <= nx < len(level[ny])` before reading `level[ny][nx]`. (Negative indexes don't raise an error in Python: they wrap around!)
+- Only return the new position after both checks pass.
+--- why
+Working out the target first and validating it means illegal moves simply leave the player where they are. The explicit bounds check matters even more in Python, where `level[-1]` silently reads the last row instead of failing.
+--- mistakes
+- Making "up" add to `y`.
+- Relying on an `IndexError` for the edges: index `-1` wraps around to the other side of the map.
+
+=== lesson py-58-04
+title: Fix the inventory
+type: debug
+difficulty: 2
+minutes: 8
+skills: games, dictionaries, debugging
+--- objective
+Find and fix the bugs in an inventory that stacks items up to a limit.
+--- explain
+RPG and survival-game inventories **stack** identical items (64 arrows, 20 potions) up to a **stack limit**. With a dictionary from item name to count:
+
+```python
+inventory = {"potion": 3}
+inventory["potion"] = inventory.get("potion", 0) + 2   # 5 potions
+```
+
+When the stack is full, the leftover items can't be added and should be reported back (so the game can leave them on the ground).
+--- task
+`add_item(inventory, item, qty, max_stack)` should add `qty` of `item` to the dictionary, never letting a stack go above `max_stack`, and **return how many didn't fit**. An item that isn't in the inventory yet starts at 0. It has bugs — fix them.
+--- starter
+def add_item(inventory, item, qty, max_stack):
+    current = inventory[item]
+    space = max_stack - current
+    added = max(qty, space)
+    inventory[item] = added
+    return qty - added
+--- solution
+def add_item(inventory, item, qty, max_stack):
+    current = inventory.get(item, 0)
+    space = max_stack - current
+    added = min(qty, space)
+    inventory[item] = current + added
+    return qty - added
+--- tests
+@cf.test("adding to a stack")
+def _():
+    inv = {"potion": 3}
+    cf.equal(0, cf.call("add_item", inv, "potion", 2, 20), "leftover")
+    cf.equal({"potion": 5}, inv, "inventory")
+
+@cf.test("a new item")
+def _():
+    inv = {}
+    cf.equal(0, cf.call("add_item", inv, "arrow", 10, 64), "leftover")
+    cf.equal({"arrow": 10}, inv, "inventory")
+
+@cf.test("a full stack", hidden=True)
+def _():
+    inv = {"arrow": 60, "potion": 1}
+    cf.equal(6, cf.call("add_item", inv, "arrow", 10, 64), "leftover")
+    cf.equal({"arrow": 64, "potion": 1}, inv, "inventory")
+    cf.equal(5, cf.call("add_item", inv, "arrow", 5, 64), "leftover when already full")
+--- hints
+- Run it with an empty inventory first: which line fails?
+- Should the number added be the bigger or the smaller of `qty` and the free space?
+- The new count is the old count plus what was added, not just what was added.
+--- why
+`get(item, 0)` handles new items, `min(qty, space)` adds only what fits, and adding to `current` keeps what was already there. The leftover is whatever didn't fit.
+--- mistakes
+- Using `inventory[item]` for an item that isn't there yet (`KeyError`).
+- Replacing the stack with the amount added instead of increasing it.
+
+=== lesson py-58-05
+title: Text adventure
+type: project
+difficulty: 3
+minutes: 18
+skills: games, dictionaries, user-input, loops
+project: py-text-adventure
+--- objective
+Build a playable text adventure driven by a dictionary of rooms.
+--- explain
+Text adventures (Zork, and many modern interactive-fiction games) are a classic first game. The whole world is **data**: a dictionary of rooms, each with a description, its exits and maybe an item. The game loop reads a command, updates the state and prints the result.
+
+```python
+ROOMS = {
+    "hall":    {"text": "A dusty hall.", "exits": {"north": "library", "east": "kitchen"}, "item": None},
+    "library": {"text": "Shelves of old books.", "exits": {"south": "hall"}, "item": "key"},
+    …
+}
+```
+
+Because the world is data, you could load a completely different adventure without changing the game's code. That's exactly what makes games easy to mod (next chapter!).
+--- task
+The `ROOMS` dictionary is given. The player starts in the `"hall"` with an empty inventory. Read commands with `input()` (no prompt) until the game ends:
+
+- `look` → print the room's `text`, then `Exits: ` and its exits in **alphabetical** order joined by `, `, then `You see a <item>.` if the room has an item
+- `go <direction>` → move and then print the new room's text; or print `You can't go that way.`. Going `east` from the hall into the vault needs the **key**: without it print `The door is locked.`
+- `take` → pick up the room's item: print `Taken: <item>.` (and remove it from the room), or `Nothing here.`
+- `inventory` → `You have: <items in pickup order, joined by ", ">` or `You have nothing.`
+- anything else → `I don't understand.`
+
+Entering the vault prints its text and then `You win!`, and the game ends. If the input runs out (`input()` raises `EOFError`), print `Bye!`.
+--- starter
+ROOMS = {
+    "hall": {"text": "A dusty hall.", "exits": {"north": "library", "west": "kitchen", "east": "vault"}, "item": None},
+    "library": {"text": "Shelves of old books.", "exits": {"south": "hall"}, "item": "key"},
+    "kitchen": {"text": "It smells of old soup.", "exits": {"east": "hall"}, "item": "bread"},
+    "vault": {"text": "Gold everywhere!", "exits": {"west": "hall"}, "item": None},
+}
+
+room = "hall"
+inventory = []
+--- solution
+ROOMS = {
+    "hall": {"text": "A dusty hall.", "exits": {"north": "library", "west": "kitchen", "east": "vault"}, "item": None},
+    "library": {"text": "Shelves of old books.", "exits": {"south": "hall"}, "item": "key"},
+    "kitchen": {"text": "It smells of old soup.", "exits": {"east": "hall"}, "item": "bread"},
+    "vault": {"text": "Gold everywhere!", "exits": {"west": "hall"}, "item": None},
+}
+
+room = "hall"
+inventory = []
+
+while True:
+    try:
+        command = input().strip().lower()
+    except EOFError:
+        print("Bye!")
+        break
+    words = command.split()
+    if command == "look":
+        here = ROOMS[room]
+        print(here["text"])
+        print("Exits: " + ", ".join(sorted(here["exits"])))
+        if here["item"]:
+            print(f"You see a {here['item']}.")
+    elif len(words) == 2 and words[0] == "go":
+        target = ROOMS[room]["exits"].get(words[1])
+        if target is None:
+            print("You can't go that way.")
+        elif target == "vault" and "key" not in inventory:
+            print("The door is locked.")
+        else:
+            room = target
+            print(ROOMS[room]["text"])
+            if room == "vault":
+                print("You win!")
+                break
+    elif command == "take":
+        item = ROOMS[room]["item"]
+        if item:
+            inventory.append(item)
+            ROOMS[room]["item"] = None
+            print(f"Taken: {item}.")
+        else:
+            print("Nothing here.")
+    elif command == "inventory":
+        print("You have: " + ", ".join(inventory) if inventory else "You have nothing.")
+    else:
+        print("I don't understand.")
+--- tests
+@cf.test("look around")
+def _():
+    cf.output("A dusty hall.\nExits: east, north, west\nBye!", cf.run("look\n"))
+
+@cf.test("a locked door, then the key")
+def _():
+    out = cf.run("go east\ngo north\nlook\ntake\ninventory\ngo south\ngo east\n")
+    cf.output("The door is locked.\nShelves of old books.\nShelves of old books.\nExits: south\nYou see a key.\n"
+              "Taken: key.\nYou have: key\nA dusty hall.\nGold everywhere!\nYou win!", out)
+
+@cf.test("bad commands")
+def _():
+    cf.output("You can't go that way.\nI don't understand.\nNothing here.\nYou have nothing.\nBye!",
+              cf.run("go up\ndance\ntake\ninventory\n"))
+
+@cf.test("items are taken once, in order", hidden=True)
+def _():
+    out = cf.run("GO WEST\ntake\ntake\ngo east\ngo north\ntake\ninventory\nlook\n")
+    cf.output("It smells of old soup.\nTaken: bread.\nNothing here.\nA dusty hall.\nShelves of old books.\n"
+              "Taken: key.\nYou have: bread, key\nShelves of old books.\nExits: south\nBye!", out)
+--- hints
+- Wrap `input()` in `try` / `except EOFError` inside a `while True:` loop.
+- Split the command into words; `go` commands have exactly two words. Look up `ROOMS[room]["exits"].get(direction)`.
+- Picking up an item means appending it to `inventory` and setting the room's `"item"` to `None`.
+--- why
+All the world's content lives in `ROOMS`; the loop only knows the rules. That separation keeps the code small and means new rooms, items and exits need no new code.
+--- mistakes
+- Printing exits in dictionary order instead of sorted order.
+- Forgetting to remove the item from the room, so it can be taken forever.
+- Letting the game crash with `EOFError` when the commands run out.
+
+=== lesson py-58-06
+title: Chapter exam — your first games
+type: exam
+minutes: 6
+skills: games
+--- predict
+What does this print?
+```python
+import random
+a = random.Random(3)
+b = random.Random(3)
+print(a.randint(1, 100) == b.randint(1, 100))
+```
+> Two generators created with the same seed produce the same numbers.
+--- predict
+What does this print?
+```python
+level = ["#..", "..$"]
+print(level[1][2], level[-1][0], len(level[0]))
+```
+> Row 1, column 2 is "$". Index -1 is the last row, whose first tile is ".". Each row has 3 tiles.
+--- question
+Why should a tile-map game check `0 <= x < width` itself instead of waiting for an IndexError?
+[x] Negative indexes wrap around to the other side of a Python list without any error
+[ ] IndexError is slow
+[ ] Lists can't raise IndexError
+> level[-1] is the last row, so a player walking off the top edge would appear at the bottom.
+--- predict
+What does this print?
+```python
+inventory = {"arrow": 60}
+space = 64 - inventory.get("arrow", 0)
+added = min(10, space)
+inventory["arrow"] = inventory.get("arrow", 0) + added
+print(inventory["arrow"], 10 - added)
+```
+> Only 4 arrows fit, so the stack becomes 64 and 6 are left over.
+--- question
+In a text adventure where all rooms live in a dictionary, what do you change to add a new room?
+[x] Only the data: add an entry to the dictionary
+[ ] The game loop's code
+[ ] Both the data and every command's code
+> Data-driven games grow by adding data, which is also what makes them easy to mod.

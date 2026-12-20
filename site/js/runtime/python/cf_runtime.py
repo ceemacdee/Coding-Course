@@ -354,7 +354,7 @@ def run_tests(request_json):
         except BaseException as e:  # noqa: BLE001
             err = describe_error(e)
             entry["error"] = err
-            where = f" (line {err['line']} of {err['file']})" if err.get("line") else ""
+            where = f" (line {err['line']} of {err.get('file', 'your code')})" if err.get("line") else ""
             entry["message"] = f"Your code raised {err['type']}: {err['message']}{where}"
         finally:
             sys.stdout, sys.stderr, sys.stdin = old

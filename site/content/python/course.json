@@ -14,12 +14,20 @@
    "title": "Foundations"
   },
   {
+   "id": "games",
+   "title": "Games & mods: the basics"
+  },
+  {
    "id": "intermediate",
    "title": "Intermediate"
   },
   {
    "id": "advanced",
    "title": "Advanced"
+  },
+  {
+   "id": "gamesadv",
+   "title": "Games & mods: advanced"
   }
  ],
  "chapters": [
@@ -90,6 +98,14 @@
   {
    "file": "17-debugging.cfl",
    "n": 17
+  },
+  {
+   "file": "58-first-games.cfl",
+   "n": 58
+  },
+  {
+   "file": "59-first-mods.cfl",
+   "n": 59
   },
   {
    "file": "18-scope.cfl",
@@ -250,6 +266,18 @@
   {
    "file": "57-capstone.cfl",
    "n": 57
+  },
+  {
+   "file": "60-game-architecture-ai.cfl",
+   "n": 60
+  },
+  {
+   "file": "61-mod-systems.cfl",
+   "n": 61
+  },
+  {
+   "file": "62-games-capstone.cfl",
+   "n": 62
   }
  ],
  "plan": [
@@ -337,6 +365,16 @@
    "n": 17,
    "title": "Debugging",
    "level": "beginner"
+  },
+  {
+   "n": 58,
+   "title": "Your first games",
+   "level": "games"
+  },
+  {
+   "n": 59,
+   "title": "Your first mods",
+   "level": "games"
   },
   {
    "n": 18,
@@ -537,6 +575,21 @@
    "n": 57,
    "title": "Final capstone project",
    "level": "advanced"
+  },
+  {
+   "n": 60,
+   "title": "Game architecture and AI",
+   "level": "gamesadv"
+  },
+  {
+   "n": 61,
+   "title": "Building a mod system",
+   "level": "gamesadv"
+  },
+  {
+   "n": 62,
+   "title": "Capstone \u2014 a moddable arena",
+   "level": "gamesadv"
   }
  ],
  "projects": [

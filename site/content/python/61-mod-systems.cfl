@@ -1,0 +1,500 @@
+chapter: py-61
+title: Building a mod system
+level: gamesadv
+summary: The machinery behind Python code mods — a decorator-based mod registry with dependency ordering via graphlib, loading mods from source with isolated failures, and reversible monkey patching.
+
+=== lesson py-61-01
+title: A mod registry with dependencies
+type: code
+difficulty: 4
+minutes: 16
+skills: modding, decorators, graphs, graphlib
+--- objective
+Register mods with a decorator and load them so every mod runs after its dependencies, with failures isolated.
+--- explain
+A Python mod framework can let mods register themselves with a decorator:
+
+```python
+registry = ModRegistry()
+
+@registry.mod("more-swords", requires=["core"])
+def setup(api):
+    api.add_item("katana", 30)
+```
+
+Loading must respect **dependencies**: `core` before `more-swords`. Sorting things so each comes after its dependencies is a **topological sort**, and Python ships one: `graphlib.TopologicalSorter`.
+
+```python
+from graphlib import TopologicalSorter, CycleError
+
+ts = TopologicalSorter({"more-swords": ["core"], "core": []})
+ts.prepare()                 # raises CycleError if there's a cycle
+while ts.is_active():
+    ready = sorted(ts.get_ready())   # all mods whose dependencies are done
+    for node in ready:
+        ...
+        ts.done(node)
+```
+
+Sorting each `ready` batch makes the order **deterministic**, so every player with the same mods loads them the same way.
+
+When loading, a mod whose `setup` raises must not stop the others, but any mod that **depends** on a failed mod can't run either: skip it.
+--- task
+Write `class ModError(Exception)` and `class ModRegistry` with:
+
+- `mod(mod_id, requires=())` — decorator that registers the function as that mod's setup and returns it unchanged
+- `load_order()` — the mod ids in dependency order (ready mods alphabetically). Raise `ModError(f"{mod} requires missing mod {dep}")` for a missing dependency (check mods alphabetically, dependencies in the order given) and `ModError` with a message starting `"Dependency cycle"` for a cycle
+- `load_all(api)` — calls each setup in `load_order()`, returning `(loaded, failed)`: lists of ids. A setup that raises goes in `failed`; a mod with any dependency not in `loaded` is also put in `failed` without being called.
+--- starter
+class ModError(Exception):
+    pass
+
+
+class ModRegistry:
+    def __init__(self):
+        self.mods = {}
+
+    def mod(self, mod_id, requires=()):
+        def decorator(fn):
+            self.mods[mod_id] = fn
+            return fn
+        return decorator
+
+    def load_order(self):
+        return list(self.mods)
+--- solution
+from graphlib import TopologicalSorter, CycleError
+
+
+class ModError(Exception):
+    pass
+
+
+class ModRegistry:
+    def __init__(self):
+        self._mods = {}
+
+    def mod(self, mod_id, requires=()):
+        def decorator(fn):
+            self._mods[mod_id] = (fn, list(requires))
+            return fn
+        return decorator
+
+    def load_order(self):
+        for mod_id in sorted(self._mods):
+            for dep in self._mods[mod_id][1]:
+                if dep not in self._mods:
+                    raise ModError(f"{mod_id} requires missing mod {dep}")
+        ts = TopologicalSorter({mod_id: deps for mod_id, (_, deps) in self._mods.items()})
+        try:
+            ts.prepare()
+        except CycleError as e:
+            raise ModError(f"Dependency cycle: {' -> '.join(e.args[1])}") from None
+        order = []
+        while ts.is_active():
+            for node in sorted(ts.get_ready()):
+                order.append(node)
+                ts.done(node)
+        return order
+
+    def load_all(self, api):
+        loaded, failed = [], []
+        for mod_id in self.load_order():
+            setup, deps = self._mods[mod_id]
+            if any(dep not in loaded for dep in deps):
+                failed.append(mod_id)
+                continue
+            try:
+                setup(api)
+            except Exception:
+                failed.append(mod_id)
+            else:
+                loaded.append(mod_id)
+        return loaded, failed
+--- tests
+@cf.test("registering and ordering")
+def _():
+    reg = cf.guard(cf.cls("ModRegistry"))
+
+    @reg.mod("sword-skins", requires=["more-swords", "better-ui"])
+    def skins(api):
+        api.append("skins")
+
+    @reg.mod("more-swords", requires=["core"])
+    def swords(api):
+        api.append("swords")
+
+    @reg.mod("core")
+    def core(api):
+        api.append("core")
+
+    @reg.mod("better-ui")
+    def ui(api):
+        api.append("ui")
+
+    cf.true(callable(core) and core.__name__ == "core", "mod() must return the function unchanged")
+    cf.equal(["better-ui", "core", "more-swords", "sword-skins"], reg.load_order(), "load_order()")
+    api = []
+    cf.equal((["better-ui", "core", "more-swords", "sword-skins"], []), reg.load_all(api), "load_all()")
+    cf.equal(["ui", "core", "swords", "skins"], api, "setups called in order")
+
+@cf.test("missing dependencies and cycles")
+def _():
+    m = cf.module()
+    reg = m.ModRegistry()
+    reg.mod("weapons", requires=["core", "physics"])(lambda api: None)
+    reg.mod("core")(lambda api: None)
+    try:
+        reg.load_order()
+        cf.true(False, "A missing dependency should raise ModError.")
+    except m.ModError as e:
+        cf.equal("weapons requires missing mod physics", str(e), "the error message")
+    cyc = m.ModRegistry()
+    cyc.mod("a", requires=["b"])(lambda api: None)
+    cyc.mod("b", requires=["a"])(lambda api: None)
+    try:
+        cyc.load_order()
+        cf.true(False, "A cycle should raise ModError.")
+    except m.ModError as e:
+        cf.true(str(e).startswith("Dependency cycle"), "The message should start with 'Dependency cycle'.")
+
+@cf.test("failures are isolated", hidden=True)
+def _():
+    reg = cf.cls("ModRegistry")()
+    calls = []
+
+    @reg.mod("broken")
+    def broken(api):
+        raise RuntimeError("bad data")
+
+    @reg.mod("needs-broken", requires=["broken"])
+    def needs(api):
+        calls.append("needs-broken")
+
+    @reg.mod("fine")
+    def fine(api):
+        calls.append("fine")
+
+    cf.equal((["fine"], ["broken", "needs-broken"]), reg.load_all(None), "load_all()")
+    cf.equal(["fine"], calls, "a mod depending on a failed mod must not run")
+--- hints
+- Store `{mod_id: (setup, requires)}`; the decorator must `return fn`.
+- Check for missing dependencies first, then build `TopologicalSorter({id: deps})`; `prepare()` raises `CycleError`.
+- In `load_all`, skip (as failed) any mod whose dependencies aren't all in `loaded`, and wrap each `setup(api)` in `try` / `except Exception`.
+--- why
+Decorators let mods declare themselves where they're defined; `graphlib` handles the graph algorithm, and sorting each ready batch makes the order reproducible. Tracking what actually loaded means a broken mod takes down only itself and the mods that need it.
+--- mistakes
+- Using `static_order()`, whose order among independent mods isn't guaranteed to be alphabetical.
+- Running a mod whose dependency failed, which usually crashes it in confusing ways.
+
+=== lesson py-61-02
+title: Loading mods from source
+type: code
+difficulty: 4
+minutes: 15
+skills: modding, modules, exec, exceptions
+--- objective
+Turn a mod's source code into a module object, check it provides what the game needs, and report errors clearly.
+--- explain
+A game finds a mod as a `.py` file in its mods folder. Normally `importlib` loads it, but under the hood importing is: **create a module object, then run the source in its namespace**.
+
+```python
+import types
+
+module = types.ModuleType("more_swords")
+code = compile(source, "<mod more_swords>", "exec")   # the filename shows up in tracebacks
+exec(code, module.__dict__)
+module.setup(api)
+```
+
+A mod must follow the game's **contract**, here a `MOD_INFO` dict with a `"version"` and a `setup(api)` function. If it doesn't, or its code has a syntax error or crashes while loading, the loader raises one clear `ModLoadError` naming the mod.
+
+> **Important:** `exec` is **not a sandbox**. A Python mod can import `os` and do anything your program can. That's why modding communities rely on trusted sources, and why games that need real isolation use a separate restricted scripting language.
+--- task
+Write `class ModLoadError(Exception)` and `load_mod(name, source, api)`:
+
+1. Create `types.ModuleType(name)` and run the source in it with `exec(compile(source, f"<mod {name}>", "exec"), module.__dict__)`.
+2. A `SyntaxError` → `ModLoadError(f"{name}: syntax error on line {lineno}")`; any other exception while running → `ModLoadError(f"{name}: {ExceptionType}: {message}")`, e.g. `"bad: ZeroDivisionError: division by zero"`.
+3. Missing `MOD_INFO` (a dict with a `"version"` key) → `ModLoadError(f"{name}: missing MOD_INFO version")`; missing callable `setup` → `ModLoadError(f"{name}: missing setup()")`.
+4. Call `module.setup(api)` (errors here also become `ModLoadError` in the format of step 2) and return the module.
+
+Chain the original exception (`raise … from e`).
+--- starter
+import types
+
+
+class ModLoadError(Exception):
+    pass
+
+
+def load_mod(name, source, api):
+    module = types.ModuleType(name)
+    exec(source, module.__dict__)
+    module.setup(api)
+    return module
+--- solution
+import types
+
+
+class ModLoadError(Exception):
+    pass
+
+
+def load_mod(name, source, api):
+    module = types.ModuleType(name)
+    try:
+        code = compile(source, f"<mod {name}>", "exec")
+    except SyntaxError as e:
+        raise ModLoadError(f"{name}: syntax error on line {e.lineno}") from e
+    try:
+        exec(code, module.__dict__)
+    except Exception as e:
+        raise ModLoadError(f"{name}: {type(e).__name__}: {e}") from e
+
+    info = getattr(module, "MOD_INFO", None)
+    if not isinstance(info, dict) or "version" not in info:
+        raise ModLoadError(f"{name}: missing MOD_INFO version")
+    if not callable(getattr(module, "setup", None)):
+        raise ModLoadError(f"{name}: missing setup()")
+    try:
+        module.setup(api)
+    except Exception as e:
+        raise ModLoadError(f"{name}: {type(e).__name__}: {e}") from e
+    return module
+--- tests
+GOOD = '''
+MOD_INFO = {"version": "1.2.0", "author": "Kai"}
+
+def setup(api):
+    api["katana"] = 30
+'''
+
+def error_of(name, source, api=None):
+    m = cf.module()
+    try:
+        m.load_mod(name, source, {} if api is None else api)
+    except m.ModLoadError as e:
+        return str(e), e.__cause__
+    return "(no error)", None
+
+@cf.test("loading a good mod")
+def _():
+    api = {}
+    mod = cf.call("load_mod", "more_swords", GOOD, api)
+    cf.equal({"katana": 30}, api, "the mod's setup changed the api")
+    cf.equal("1.2.0", mod.MOD_INFO["version"], "MOD_INFO is available on the module")
+    cf.equal("more_swords", mod.__name__, "the module's name")
+
+@cf.test("broken mods")
+def _():
+    cf.equal("typo: syntax error on line 3", error_of("typo", "MOD_INFO = {'version': '1'}\n\ndef setup(api)\n    pass\n")[0], "a syntax error")
+    cf.equal("bad: ZeroDivisionError: division by zero", error_of("bad", "x = 1 / 0\n")[0], "a crash while loading")
+    cf.equal("noinfo: missing MOD_INFO version", error_of("noinfo", "def setup(api):\n    pass\n")[0], "no MOD_INFO")
+    cf.equal("nosetup: missing setup()", error_of("nosetup", "MOD_INFO = {'version': '1.0.0'}\nsetup = 3\n")[0], "setup isn't a function")
+
+@cf.test("errors in setup, chained", hidden=True)
+def _():
+    msg, cause = error_of("crashy", "MOD_INFO = {'version': '0.1.0'}\ndef setup(api):\n    api['x'].append(1)\n")
+    cf.equal("crashy: KeyError: 'x'", msg, "an error inside setup()")
+    cf.true(isinstance(cause, KeyError), "the ModLoadError should be raised 'from' the original exception")
+    cf.equal("v: missing MOD_INFO version", error_of("v", "MOD_INFO = {'author': 'me'}\ndef setup(api): pass\n")[0], "MOD_INFO without a version")
+--- hints
+- Compile first inside its own `try`, catching `SyntaxError` (its `lineno` attribute has the line number).
+- Wrap `exec(...)` and `module.setup(api)` in `try` / `except Exception as e` and raise `ModLoadError(f"{name}: {type(e).__name__}: {e}") from e`.
+- Use `getattr(module, "MOD_INFO", None)` and `callable(getattr(module, "setup", None))` for the contract checks.
+--- why
+Building the module yourself shows exactly what importing does, and lets the loader give every failure the same shape: which mod, what went wrong, and (through `from e`) the original traceback for the mod's author.
+--- mistakes
+- Catching `Exception` around `compile` too and losing the line number of the syntax error.
+- Believing `exec` with a fresh namespace is a sandbox: it isn't.
+
+=== lesson py-61-03
+title: Reversible monkey patching
+type: code
+difficulty: 5
+minutes: 18
+skills: modding, closures, functools, objects
+--- objective
+Let mods wrap a game's functions at runtime, stack several patches, and remove one mod's patches without disturbing the others.
+--- explain
+In Python you can replace a function on an object or class at runtime: **monkey patching**. Many Python mods work exactly this way: keep a reference to the original, install a wrapper that calls it.
+
+```python
+original = Combat.damage
+
+def boosted(self, attacker, defender):
+    return original(self, attacker, defender) * 2
+
+Combat.damage = boosted
+```
+
+Problems appear when several mods patch the same function, and one is uninstalled: if mod A wrapped the original and mod B wrapped A's wrapper, simply putting back "what A saw" removes B's patch too.
+
+A robust patcher keeps, for each patched attribute, the **original** and the **list of patches**, and rebuilds the chain whenever that list changes. Each patch is an **around** function `around(call_next, *args, **kwargs)`: it decides whether and how to call the next function in the chain (it can change the arguments, change the result, or skip it).
+
+`functools.wraps(original)(wrapper)` copies the original's name and docstring onto the wrapper, so tracebacks and debugging still make sense.
+--- task
+Write `class Patcher` with:
+
+- `patch(owner, target, name, around)` — patch attribute `name` of `target` (a class or object). Patches apply in the order added: the **last** added is the **outermost** (runs first).
+- `unpatch(owner)` — remove all of `owner`'s patches everywhere, keeping other owners' patches working; when no patches remain on an attribute, restore the exact original object. Return how many patches were removed.
+- `patched(target, name)` — list of owners with patches on that attribute, outermost first.
+
+The installed wrapper must be built with `functools.wraps(original)`.
+--- starter
+class Patcher:
+    def patch(self, owner, target, name, around):
+        original = getattr(target, name)
+
+        def wrapper(*args, **kwargs):
+            return around(original, *args, **kwargs)
+
+        setattr(target, name, wrapper)
+--- solution
+import functools
+
+
+class Patcher:
+    def __init__(self):
+        self._patches = {}
+
+    def patch(self, owner, target, name, around):
+        key = (id(target), name)
+        if key not in self._patches:
+            self._patches[key] = {"target": target, "name": name, "original": getattr(target, name), "list": []}
+        self._patches[key]["list"].append((owner, around))
+        self._rebuild(key)
+
+    def unpatch(self, owner):
+        removed = 0
+        for key in list(self._patches):
+            entry = self._patches[key]
+            before = len(entry["list"])
+            entry["list"] = [p for p in entry["list"] if p[0] != owner]
+            if len(entry["list"]) != before:
+                removed += before - len(entry["list"])
+                self._rebuild(key)
+        return removed
+
+    def patched(self, target, name):
+        entry = self._patches.get((id(target), name))
+        return [owner for owner, _ in reversed(entry["list"])] if entry else []
+
+    def _rebuild(self, key):
+        entry = self._patches[key]
+        original = entry["original"]
+        if not entry["list"]:
+            setattr(entry["target"], entry["name"], original)
+            del self._patches[key]
+            return
+        func = original
+        for _, around in entry["list"]:
+            func = self._wrap(func, around)
+        setattr(entry["target"], entry["name"], functools.wraps(original)(lambda *a, _f=func, **k: _f(*a, **k)))
+
+    @staticmethod
+    def _wrap(call_next, around):
+        def wrapper(*args, **kwargs):
+            return around(call_next, *args, **kwargs)
+        return wrapper
+--- tests
+def make_game():
+    class Combat:
+        def damage(self, attack, armor):
+            """Damage dealt by one hit."""
+            return max(1, attack - armor)
+    return Combat
+
+@cf.test("one patch")
+def _():
+    Combat = make_game()
+    original = Combat.damage
+    p = cf.guard(cf.cls("Patcher"))
+    p.patch("double", Combat, "damage", lambda nxt, self, a, b: nxt(self, a, b) * 2)
+    cf.equal(14, Combat().damage(10, 3), "damage with the double patch")
+    cf.equal("damage", Combat.damage.__name__, "the wrapper keeps the original's name (functools.wraps)")
+    cf.equal(1, p.unpatch("double"), "unpatch('double')")
+    cf.true(Combat.damage is original, "unpatching must restore the exact original function")
+
+@cf.test("stacked patches")
+def _():
+    Combat = make_game()
+    p = cf.cls("Patcher")()
+    p.patch("plus5", Combat, "damage", lambda nxt, self, a, b: nxt(self, a, b) + 5)
+    p.patch("double", Combat, "damage", lambda nxt, self, a, b: nxt(self, a, b) * 2)
+    cf.equal(24, Combat().damage(10, 3), "double(plus5(7))")
+    cf.equal(["double", "plus5"], p.patched(Combat, "damage"), "patched(), outermost first")
+    p.unpatch("plus5")
+    cf.equal(14, Combat().damage(10, 3), "after removing the inner patch, the outer one still works")
+    cf.equal(["double"], p.patched(Combat, "damage"), "patched() after unpatch")
+
+@cf.test("skipping, changing arguments, many targets", hidden=True)
+def _():
+    Combat = make_game()
+    p = cf.cls("Patcher")()
+    p.patch("armor-pierce", Combat, "damage", lambda nxt, self, a, b: nxt(self, a, 0))
+    p.patch("godmode", Combat, "damage", lambda nxt, self, a, b: 0 if a > 100 else nxt(self, a, b))
+    cf.equal(0, Combat().damage(500, 3), "godmode skips everything for huge attacks")
+    cf.equal(10, Combat().damage(10, 3), "armor-pierce ignores armor")
+    class Shop:
+        def price(self, item):
+            return 50
+    p.patch("armor-pierce", Shop, "price", lambda nxt, self, item: nxt(self, item) - 10)
+    cf.equal(40, Shop().price("sword"), "shop patch")
+    cf.equal(2, p.unpatch("armor-pierce"), "unpatch removes the owner's patches everywhere")
+    cf.equal(50, Shop().price("sword"), "shop restored")
+    cf.equal(7, Combat().damage(10, 3), "combat back to godmode only")
+    cf.equal(0, p.unpatch("nobody"), "unpatch of an unknown owner")
+--- hints
+- Keep, per `(id(target), name)`, the original attribute and a list of `(owner, around)`; never lose the original.
+- Rebuild the chain from the original every time the list changes: wrap it with the first patch, then the next, so the last one is outermost.
+- When the list becomes empty, `setattr` the original back. Apply `functools.wraps(original)` to the outermost function you install.
+--- why
+Rebuilding from the stored original means removing any one mod's patch leaves every other patch intact, and restoring the exact original object when nothing is left makes uninstalling a mod truly clean. The around-function style gives a patch every power: change arguments, change results or skip the original.
+--- mistakes
+- Restoring "the function I replaced" on unpatch, which silently removes patches added later by other mods.
+- Defining the chain's wrappers in a loop without binding the loop variables (the classic late-binding closure bug), so every layer calls the same patch.
+
+=== lesson py-61-04
+title: Chapter exam — mod systems
+type: exam
+minutes: 6
+skills: modding
+--- predict
+What does this print?
+```python
+from graphlib import TopologicalSorter
+ts = TopologicalSorter({"skins": ["swords"], "swords": ["core"], "core": []})
+print(list(ts.static_order()))
+```
+> Each mod comes after the mods it depends on: core, then swords, then skins.
+--- predict
+What does this print?
+```python
+import types
+m = types.ModuleType("demo")
+exec("x = 21\ndef double():\n    return x * 2", m.__dict__)
+print(m.double(), m.__name__)
+```
+> exec runs the source in the module's namespace, so x and double become attributes of the module.
+--- question
+Is running a mod with `exec` in a fresh module namespace a security sandbox?
+[ ] Yes, the mod can't see the game's variables
+[x] No, the mod can still import os and do anything the program can
+[ ] Yes, as long as the mod has no syntax errors
+> exec gives no isolation: only install code mods you trust.
+--- predict
+What does this print?
+```python
+funcs = []
+for n in range(3):
+    funcs.append(lambda: n)
+print([f() for f in funcs])
+```
+> Closures look up n when they're called, after the loop has finished, so all three return 2. Bind it with a default argument (lambda n=n: n) to capture each value.
+--- question
+Mods A then B patch the same function. A is uninstalled. What should happen to B's patch?
+[x] It keeps working, wrapped around the original function
+[ ] It's removed too
+[ ] The game must restart
+> A good patcher rebuilds the chain from the original with the remaining patches.

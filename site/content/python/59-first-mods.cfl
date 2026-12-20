@@ -1,0 +1,468 @@
+chapter: py-59
+title: Your first mods
+level: games
+summary: How games make room for mods — patch item data from mod files, merge several mods with load order and conflict reports, read config mods safely, and build a moddable bestiary.
+
+=== lesson py-59-01
+title: Modding and Python
+type: quiz
+minutes: 6
+skills: modding
+--- explain
+A **mod** changes or adds to a game someone else made. There are two big kinds:
+
+- **Data mods** change content the game loads from files: stats, maps, dialogue, recipes. If a game keeps its content in data files (JSON, CSV, text), a data mod is just a different or extra file.
+- **Code mods** add new behaviour. The game loads the mod's code and lets it hook into events.
+
+Python shows up in modding in several places. **The Sims 4** loads Python "script mods" (packaged as `.ts4script` files). **Ren'Py**, the engine behind many visual novels, is written in Python and its games are scripted in a Python-based language. Some games embed Python for their own scripting. And Python is a favourite language for **modding tools**: scripts that unpack, edit and repack game data.
+
+Games designed for mods keep content in data, read settings from config files, and offer **hooks** for code. In this chapter you'll write the data side; the advanced tier builds a plugin system with hooks.
+
+**Mod responsibly:** back up your saves, install code mods only from sources you trust (a script mod can do anything your user account can), and never use mods to cheat against other players.
+--- question
+A mod changes a monster's health by shipping an extra data file the game reads. What kind of mod is that?
+[x] A data mod
+[ ] A code mod
+[ ] A game engine
+> It only changes content; no new code runs.
+--- question
+What is a `.ts4script` file for The Sims 4?
+[x] A packaged Python script mod
+[ ] A save file
+[ ] A texture
+> Sims 4 script mods are Python code packaged for the game to load.
+--- question
+Why is it risky to install code mods from unknown sources?
+[x] A code mod is a program that runs with the same permissions as the game
+[ ] They make the game run slower
+[ ] They can only be installed once
+> Code mods can read and change anything your account can, so trust matters.
+
+=== lesson py-59-02
+title: Patching item data
+type: code
+difficulty: 2
+minutes: 10
+skills: modding, dictionaries, strings
+--- objective
+Apply a mod file's lines to the game's item data, skipping anything invalid.
+--- explain
+Game content often lives in **nested dictionaries**:
+
+```python
+items = {
+    "sword": {"damage": 12, "price": 50},
+    "bow":   {"damage": 8,  "price": 65},
+}
+```
+
+Mods rarely replace everything; they **patch** single values, so several mods that change different things can work together:
+
+```
+# balance pass
+sword.damage = 15
+bow.price += 10
+```
+
+Each line names an item and a stat, then either sets (`=`) or adds (`+=`). Mod files are written by people, so the game must **skip** lines it can't use rather than crash: unknown items, unknown stats, numbers that aren't numbers.
+--- task
+Write `apply_patch(items, lines)` that changes `items` in place and returns the number of lines applied.
+
+- Line format: `item.stat = value` or `item.stat += value`; spaces around parts don't matter; item and stat names match **ignoring case**.
+- Skip (don't count) blank lines, `#` comments, lines without `=`, unknown items or stats, and values that aren't whole numbers.
+- A stat can't go below 0.
+--- starter
+def apply_patch(items, lines):
+    for line in lines:
+        name, value = line.split("=")
+        item, stat = name.split(".")
+        items[item][stat] = int(value)
+    return len(lines)
+--- solution
+def apply_patch(items, lines):
+    applied = 0
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        left, value = line.split("=", 1)
+        left = left.strip()
+        add = left.endswith("+")
+        if add:
+            left = left[:-1].strip()
+        if "." not in left:
+            continue
+        item, stat = left.rsplit(".", 1)
+        item, stat = item.strip().lower(), stat.strip().lower()
+        try:
+            number = int(value.strip())
+        except ValueError:
+            continue
+        if item not in items or stat not in items[item]:
+            continue
+        new = items[item][stat] + number if add else number
+        items[item][stat] = max(0, new)
+        applied += 1
+    return applied
+--- tests
+def base():
+    return {"sword": {"damage": 12, "price": 50}, "bow": {"damage": 8, "price": 65}}
+
+@cf.test("set and add")
+def _():
+    items = base()
+    n = cf.call("apply_patch", items, ["sword.damage = 15", "bow.price += 10"])
+    cf.equal(2, n, "lines applied")
+    cf.equal({"sword": {"damage": 15, "price": 50}, "bow": {"damage": 8, "price": 75}}, items, "items")
+
+@cf.test("comments, blanks and case")
+def _():
+    items = base()
+    n = cf.call("apply_patch", items, ["# balance pass", "", "  SWORD.Damage   +=  3 "])
+    cf.equal(1, n, "lines applied")
+    cf.equal(15, items["sword"]["damage"], "sword damage")
+
+@cf.test("bad lines are skipped", hidden=True)
+def _():
+    items = base()
+    n = cf.call("apply_patch", items, ["laser.damage = 99", "sword.speed = 2", "sword.damage = lots",
+                                       "nonsense", "bow = 3", "bow.damage += -50", "sword.price += 1", "sword.price += 1"])
+    cf.equal(3, n, "lines applied")
+    cf.equal({"sword": {"damage": 12, "price": 52}, "bow": {"damage": 0, "price": 65}}, items, "items")
+--- hints
+- `line.split("=", 1)` splits only at the first `=`; if the left part ends with `+`, it's an "add".
+- `left.rsplit(".", 1)` splits off the stat; lowercase both names before looking them up.
+- Wrap `int(...)` in `try` / `except ValueError` and `continue` on failure.
+--- why
+Patching single values lets mods coexist, and skipping bad lines (rather than crashing) means one typo in one mod doesn't stop the player's game from starting.
+--- mistakes
+- Looking up `items[item]` before checking the item exists (`KeyError`).
+- Splitting `bow.price += 10` at `=` and searching for a stat called `"price +"`.
+
+=== lesson py-59-03
+title: Load order and conflicts
+type: code
+difficulty: 3
+minutes: 12
+skills: modding, dictionaries, sets
+--- objective
+Merge several mods in load order, record which mod owns each value, and report conflicts.
+--- explain
+When two mods change the same value, the usual rule is **load order**: mods are applied in a list order and the **last one wins**. Mod managers show players this order, and warn about **conflicts**: values that more than one mod changes.
+
+Here each mod is a name plus a dictionary of overrides in the same shape as the game data:
+
+```python
+mods = [
+    ("IronMod",    {"sword": {"damage": 20}, "bow": {"damage": 9}}),
+    ("BalanceMod", {"sword": {"damage": 15}}),
+]
+```
+
+The merge must not change the base data the game loaded (you might need it again to re-merge after the player reorders mods), so work on a **copy**: `copy.deepcopy(base)`.
+--- task
+Write `merge_mods(base, mods)` returning a tuple `(merged, owners, conflicts)`:
+
+- `merged` — a deep copy of `base` with every mod's overrides applied in order (values not in `base` are ignored)
+- `owners` — a dict mapping `"item.stat"` to the name of the last mod that set it (only for values some mod changed)
+- `conflicts` — a sorted list of `"item.stat"` keys set by **two or more different** mods
+--- starter
+def merge_mods(base, mods):
+    merged = base
+    for name, overrides in mods:
+        merged.update(overrides)
+    return merged, {}, []
+--- solution
+import copy
+
+
+def merge_mods(base, mods):
+    merged = copy.deepcopy(base)
+    owners = {}
+    touched_by = {}
+    for mod_name, overrides in mods:
+        for item, stats in overrides.items():
+            if item not in merged:
+                continue
+            for stat, value in stats.items():
+                if stat not in merged[item]:
+                    continue
+                key = f"{item}.{stat}"
+                merged[item][stat] = value
+                owners[key] = mod_name
+                touched_by.setdefault(key, set()).add(mod_name)
+    conflicts = sorted(key for key, names in touched_by.items() if len(names) >= 2)
+    return merged, owners, conflicts
+--- tests
+BASE = {"sword": {"damage": 12, "price": 50}, "bow": {"damage": 8, "price": 65}}
+
+@cf.test("last mod wins")
+def _():
+    mods = [("IronMod", {"sword": {"damage": 20}, "bow": {"damage": 9}}), ("BalanceMod", {"sword": {"damage": 15}})]
+    merged, owners, conflicts = cf.call("merge_mods", BASE, mods)
+    cf.equal({"sword": {"damage": 15, "price": 50}, "bow": {"damage": 9, "price": 65}}, merged, "merged data")
+    cf.equal({"sword.damage": "BalanceMod", "bow.damage": "IronMod"}, owners, "owners")
+    cf.equal(["sword.damage"], conflicts, "conflicts")
+
+@cf.test("the base data is untouched")
+def _():
+    base = {"sword": {"damage": 12, "price": 50}}
+    cf.call("merge_mods", base, [("M", {"sword": {"damage": 99}})])
+    cf.equal({"sword": {"damage": 12, "price": 50}}, base, "base after merging")
+
+@cf.test("unknown values and self-conflicts", hidden=True)
+def _():
+    mods = [
+        ("A", {"sword": {"price": 1}, "laser": {"damage": 5}}),
+        ("A", {"sword": {"price": 2, "speed": 3}}),
+        ("B", {"bow": {"price": 70}}),
+        ("C", {"bow": {"price": 80}, "sword": {"damage": 1}}),
+    ]
+    merged, owners, conflicts = cf.call("merge_mods", BASE, mods)
+    cf.equal({"sword": {"damage": 1, "price": 2}, "bow": {"damage": 8, "price": 80}}, merged, "merged data")
+    cf.equal({"sword.price": "A", "bow.price": "C", "sword.damage": "C"}, owners, "owners")
+    cf.equal(["bow.price"], conflicts, "conflicts")
+--- hints
+- Start with `merged = copy.deepcopy(base)` (and `import copy`).
+- Loop over mods, then items, then stats; skip anything not already in `merged`.
+- Keep a dict of sets: for each `"item.stat"`, the set of mod names that set it. Conflicts are keys whose set has 2+ names.
+--- why
+Applying overrides in order makes the last mod win naturally. Using a set of mod names per value means a mod that sets the same value twice isn't reported as conflicting with itself, and the deep copy keeps the original data safe for the next merge.
+--- mistakes
+- `merged = base` or `base.copy()`: both share the inner dictionaries, so the base data gets changed.
+- `merged.update(overrides)` replaces whole items, wiping out stats the mod didn't mention.
+
+=== lesson py-59-04
+title: Config files and safe defaults
+type: code
+difficulty: 2
+minutes: 9
+skills: modding, strings, validation
+--- objective
+Read settings from a config file with defaults, type checks and safe ranges.
+--- explain
+Many simple mods are config tweaks: more inventory slots, a faster day cycle, higher difficulty. The game can't trust the file, so it reads each setting **defensively**:
+
+- missing or unreadable → use the **default**
+- out of range → **clamp** it: `max(low, min(high, value))`
+- `#` starts a comment, and a later line overrides an earlier one
+
+```
+# settings.cfg
+inventory_slots = 40
+inventory_slots = 60   # bigger bags mod
+```
+--- task
+Write `read_config(lines, schema)`. `schema` maps each setting name to `(default, low, high)`. Return a dict with **every** setting in the schema:
+
+- the last valid whole-number value for that key in `lines`, clamped to `low..high`
+- or the default if there is no valid value
+
+Keys match ignoring case and spaces; keys not in the schema are ignored.
+--- starter
+def read_config(lines, schema):
+    result = {}
+    for line in lines:
+        key, value = line.split("=")
+        result[key] = int(value)
+    return result
+--- solution
+def read_config(lines, schema):
+    found = {}
+    for raw in lines:
+        line = raw.split("#", 1)[0]
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().lower()
+        if key not in schema:
+            continue
+        try:
+            found[key] = int(value.strip())
+        except ValueError:
+            pass
+    result = {}
+    for key, (default, low, high) in schema.items():
+        if key in found:
+            result[key] = max(low, min(high, found[key]))
+        else:
+            result[key] = default
+    return result
+--- tests
+SCHEMA = {"max_players": (4, 1, 16), "inventory_slots": (20, 10, 100), "difficulty": (2, 1, 3), "lives": (3, 1, 9)}
+CFG = ["# settings.cfg", "max_players = 8", "inventory_slots = 40", "Inventory_Slots = 60   # bigger bags",
+       "difficulty = hard", "spawn_rate = 999"]
+
+@cf.test("reads values, last one wins")
+def _():
+    cfg = cf.call("read_config", CFG, SCHEMA)
+    cf.equal(8, cfg["max_players"], "max_players")
+    cf.equal(60, cfg["inventory_slots"], "inventory_slots")
+
+@cf.test("defaults")
+def _():
+    cfg = cf.call("read_config", CFG, SCHEMA)
+    cf.equal(2, cfg["difficulty"], "a value that isn't a number")
+    cf.equal(3, cfg["lives"], "a missing key")
+    cf.equal(sorted(SCHEMA), sorted(cfg), "every schema key is present, and only those")
+
+@cf.test("clamping and bad later lines", hidden=True)
+def _():
+    cfg = cf.call("read_config", ["lives = 50", "max_players = 3", "max_players = lots", "# max_players = 9",
+                                  "difficulty = -4"], SCHEMA)
+    cf.equal({"max_players": 3, "inventory_slots": 20, "difficulty": 1, "lives": 9}, cfg)
+--- hints
+- Cut each line at `#` with `line.split("#", 1)[0]`, then split at the first `=`.
+- Remember the last valid int per key in a dict; ignore `ValueError`.
+- Build the result by looping over the schema, so every setting gets a value.
+--- why
+Building the result from the schema guarantees the game always has every setting it needs, while ignoring junk, applying overrides in order and clamping ranges keeps any config (or config mod) from breaking the game.
+--- mistakes
+- Returning only the keys found in the file, so the game crashes looking up a missing setting.
+- Letting a bad later line wipe out an earlier good value.
+
+=== lesson py-59-05
+title: A moddable bestiary
+type: project
+difficulty: 3
+minutes: 16
+skills: modding, dictionaries, user-input
+project: py-moddable-bestiary
+--- objective
+Build a program that loads monsters from data, applies mod patches from input, and prints the final bestiary.
+--- explain
+This project is the start-up pipeline of a moddable game:
+
+1. **Load** the base content.
+2. **Apply** each mod's patches in order, reporting any line that can't be applied.
+3. **Show** the result.
+
+Monsters have `hp`, `attack` and `xp`.
+--- task
+Input format:
+
+1. A line with the number of monsters `n`, then `n` lines `name, hp, attack, xp`
+2. Then mod lines until the input ends: `[ModName]` starts a new mod section; other lines are patches `monster.stat = value` / `monster.stat += value`
+
+Rules: names and stats match ignoring case (store monster names lowercase); values can't go below 0; blank lines and `#` comments are ignored silently. Print `Skipped (<ModName>): <line, stripped>` for a patch that can't be applied, or that comes before any `[ModName]` (then use `?` as the mod name).
+
+At the end print each monster in its original order: `<name>: HP <hp>, ATK <attack>, XP <xp>`, followed by a line `Mods loaded: <names in order, joined by ", ">` or `Mods loaded: none`.
+--- starter
+n = int(input())
+monsters = {}
+for _ in range(n):
+    name, hp, attack, xp = input().split(",")
+    monsters[name] = {"hp": int(hp), "attack": int(attack), "xp": int(xp)}
+--- solution
+n = int(input())
+monsters = {}
+for _ in range(n):
+    name, hp, attack, xp = [part.strip() for part in input().split(",")]
+    monsters[name.lower()] = {"hp": int(hp), "attack": int(attack), "xp": int(xp)}
+
+
+def apply(line):
+    if "=" not in line:
+        return False
+    left, value = line.split("=", 1)
+    left = left.strip()
+    add = left.endswith("+")
+    if add:
+        left = left[:-1].strip()
+    if "." not in left:
+        return False
+    name, stat = (part.strip().lower() for part in left.rsplit(".", 1))
+    try:
+        number = int(value.strip())
+    except ValueError:
+        return False
+    if name not in monsters or stat not in monsters[name]:
+        return False
+    monsters[name][stat] = max(0, monsters[name][stat] + number if add else number)
+    return True
+
+
+mods = []
+while True:
+    try:
+        line = input().strip()
+    except EOFError:
+        break
+    if not line or line.startswith("#"):
+        continue
+    if line.startswith("[") and line.endswith("]"):
+        mods.append(line[1:-1].strip())
+        continue
+    current = mods[-1] if mods else "?"
+    if not mods or not apply(line):
+        print(f"Skipped ({current}): {line}")
+
+for name, stats in monsters.items():
+    print(f"{name}: HP {stats['hp']}, ATK {stats['attack']}, XP {stats['xp']}")
+print("Mods loaded: " + (", ".join(mods) if mods else "none"))
+--- tests
+BASE = "3\ngoblin, 12, 3, 5\nOrc, 30, 6, 15\ndragon, 200, 25, 500\n"
+
+@cf.test("no mods")
+def _():
+    cf.output("goblin: HP 12, ATK 3, XP 5\norc: HP 30, ATK 6, XP 15\ndragon: HP 200, ATK 25, XP 500\nMods loaded: none",
+              cf.run(BASE))
+
+@cf.test("two mods")
+def _():
+    mods = "[HardMode]\ngoblin.hp += 8\nORC.Attack = 9\n\n[MoreXP]\n# double rewards\ndragon.xp = 1000\ngoblin.xp += 5\n"
+    cf.output("goblin: HP 20, ATK 3, XP 10\norc: HP 30, ATK 9, XP 15\ndragon: HP 200, ATK 25, XP 1000\nMods loaded: HardMode, MoreXP",
+              cf.run(BASE + mods))
+
+@cf.test("skipped lines", hidden=True)
+def _():
+    mods = "goblin.hp = 1\n[Broken]\nslime.hp = 5\n  orc.speed = 3 \norc.hp = lots\ndragon hp 3\norc.hp += -100\n"
+    cf.output("Skipped (?): goblin.hp = 1\nSkipped (Broken): slime.hp = 5\nSkipped (Broken): orc.speed = 3\n"
+              "Skipped (Broken): orc.hp = lots\nSkipped (Broken): dragon hp 3\n"
+              "goblin: HP 12, ATK 3, XP 5\norc: HP 0, ATK 6, XP 15\ndragon: HP 200, ATK 25, XP 500\nMods loaded: Broken",
+              cf.run(BASE + mods))
+--- hints
+- Strip each part of the monster lines and store names lowercase, so `Orc` and `orc` are the same monster.
+- Reuse your patching logic from earlier in the chapter in a function that returns `True` or `False`.
+- Read mod lines in a `while True:` loop with `try` / `except EOFError: break`, and keep a list of mod names seen so far.
+--- why
+The pipeline (load, patch, show) is the same one real games run at start-up. Naming the mod in every "Skipped" line tells the player exactly which mod has a problem.
+--- mistakes
+- Forgetting to lowercase monster names, so `ORC.attack` doesn't find `Orc`.
+- Printing "Skipped" for comments or blank lines.
+- Treating patches before the first `[ModName]` as valid.
+
+=== lesson py-59-06
+title: Chapter exam — your first mods
+type: exam
+minutes: 6
+skills: modding
+--- predict
+What does this print?
+```python
+base = {"sword": {"damage": 12}}
+shallow = base.copy()
+shallow["sword"]["damage"] = 99
+print(base["sword"]["damage"])
+```
+> A shallow copy shares the inner dictionaries, so changing the copy's sword changes the base too. That's why mod merging uses copy.deepcopy.
+--- predict
+What does this print?
+```python
+line = "bow.price += 10"
+left, value = line.split("=", 1)
+print(left.strip().endswith("+"), left.strip()[:-1].strip().rsplit(".", 1), int(value))
+```
+> The left part "bow.price +" ends with "+", removing it leaves "bow.price", split into item and stat. int() ignores the surrounding spaces in " 10".
+--- question
+Two mods set the dragon's XP. With "last one wins" load order, which value is used?
+[x] The value from the mod loaded last
+[ ] The value from the mod loaded first
+[ ] The bigger value
+> Mods are applied in order; the last write stays.
+--- question
+A config file sets `lives = 50` but lives must be 1–9. What should the game do?
+[x] Clamp it to 9
+[ ] Crash
+[ ] Ignore every setting in the file
+> Clamping keeps the game valid without throwing away the rest of the config.
