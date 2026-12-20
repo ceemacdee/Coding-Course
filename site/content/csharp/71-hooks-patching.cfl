@@ -1,0 +1,556 @@
+chapter: cs-71
+title: Hooks, patching and mod scripting
+level: gamesadv
+summary: How code mods change a game's behaviour — Harmony-style prefix and postfix patches, cancellable event hooks with priorities and crash isolation, and a sandboxed scripting language with permissions and a step budget.
+
+=== lesson cs-71-01
+title: Prefix and postfix patches
+type: code
+difficulty: 5
+minutes: 18
+skills: modding, delegates, generics, ref
+--- objective
+Make a game method patchable: mods can run code before it (and skip it) or after it (and change its result).
+--- explain
+Modders usually can't edit a game's source code. Tools like **Harmony** (used by BepInEx, RimWorld and many other C# games) instead **patch** methods while the game runs:
+
+- A **prefix** runs *before* the original method. It can change the result and return `false` to **skip** the original entirely ("god mode: player damage is always 0").
+- A **postfix** runs *after* it and can change the result ("double all damage").
+
+Harmony does this by rewriting the method's compiled code. You'll build the same behaviour in safe C#: the game routes calls through a `Hook` object that wraps the original method.
+
+```csharp
+delegate bool Prefix<TIn, TOut>(TIn input, ref TOut result);   // return false to skip the original
+delegate void Postfix<TIn, TOut>(TIn input, ref TOut result);
+```
+
+`ref TOut result` lets a patch replace the value the caller will receive. Each patch records its **owner** (the mod's id), so unloading a mod can remove its patches, and a **priority**, because when several mods patch the same method, order matters.
+
+Our rules: prefixes run in priority order (highest first, ties in the order added). If **any** prefix returns `false`, the original is skipped — but the remaining prefixes still run. Postfixes always run, in the same priority order.
+--- task
+Write the two delegates above and `class Hook<TIn, TOut>(Func<TIn, TOut> original)` with:
+
+- `void AddPrefix(string owner, Prefix<TIn, TOut> patch, int priority = 0)` and `void AddPostfix(string owner, Postfix<TIn, TOut> patch, int priority = 0)`
+- `TOut Invoke(TIn input)` — `result` starts as `default`; run prefixes, the original (unless skipped, storing its return value in `result`), then postfixes; return `result`
+- `int Unpatch(string owner)` — removes all of that owner's patches and returns how many were removed
+- `int PatchCount`
+--- starter
+delegate bool Prefix<TIn, TOut>(TIn input, ref TOut result);
+delegate void Postfix<TIn, TOut>(TIn input, ref TOut result);
+
+class Hook<TIn, TOut>(Func<TIn, TOut> original)
+{
+    public void AddPrefix(string owner, Prefix<TIn, TOut> patch, int priority = 0) { }
+    public void AddPostfix(string owner, Postfix<TIn, TOut> patch, int priority = 0) { }
+    public TOut Invoke(TIn input) => original(input);
+}
+--- solution
+delegate bool Prefix<TIn, TOut>(TIn input, ref TOut result);
+delegate void Postfix<TIn, TOut>(TIn input, ref TOut result);
+
+class Hook<TIn, TOut>(Func<TIn, TOut> original)
+{
+    private readonly List<(string Owner, int Priority, int Seq, Prefix<TIn, TOut> Patch)> _prefixes = new();
+    private readonly List<(string Owner, int Priority, int Seq, Postfix<TIn, TOut> Patch)> _postfixes = new();
+    private int _seq;
+
+    public int PatchCount => _prefixes.Count + _postfixes.Count;
+
+    public void AddPrefix(string owner, Prefix<TIn, TOut> patch, int priority = 0) =>
+        _prefixes.Add((owner, priority, _seq++, patch));
+
+    public void AddPostfix(string owner, Postfix<TIn, TOut> patch, int priority = 0) =>
+        _postfixes.Add((owner, priority, _seq++, patch));
+
+    public TOut Invoke(TIn input)
+    {
+        TOut result = default!;
+        bool runOriginal = true;
+        foreach (var p in _prefixes.OrderByDescending(p => p.Priority).ThenBy(p => p.Seq).ToList())
+        {
+            if (!p.Patch(input, ref result)) runOriginal = false;
+        }
+        if (runOriginal) result = original(input);
+        foreach (var p in _postfixes.OrderByDescending(p => p.Priority).ThenBy(p => p.Seq).ToList())
+        {
+            p.Patch(input, ref result);
+        }
+        return result;
+    }
+
+    public int Unpatch(string owner) =>
+        _prefixes.RemoveAll(p => p.Owner == owner) + _postfixes.RemoveAll(p => p.Owner == owner);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static int Damage((string Target, int Attack, int Armor) hit) => Math.Max(1, hit.Attack - hit.Armor);
+
+    [Test("no patches: the original runs")]
+    public static void Original()
+    {
+        var hook = new Hook<(string, int, int), int>(Damage);
+        CF.Equal(7, hook.Invoke(("goblin", 10, 3)), "Invoke without patches");
+        CF.Equal(0, hook.PatchCount, "PatchCount");
+    }
+
+    [Test("prefix skips, postfix changes the result")]
+    public static void Patches()
+    {
+        var hook = new Hook<(string Target, int Attack, int Armor), int>(Damage);
+        hook.AddPrefix("godmode", (hit, ref r) => { if (hit.Target != "player") return true; r = 0; return false; });
+        hook.AddPostfix("double-damage", (hit, ref r) => r *= 2);
+        CF.Equal(14, hook.Invoke(("goblin", 10, 3)), "goblin hit: original then doubled");
+        CF.Equal(0, hook.Invoke(("player", 10, 3)), "player hit: original skipped, then doubled (0)");
+        CF.Equal(2, hook.PatchCount, "PatchCount");
+    }
+
+    [Test("priorities and unpatching")]
+    public static void Priorities()
+    {
+        var order = new List<string>();
+        var hook = new Hook<int, int>(x => { order.Add("original"); return x; });
+        hook.AddPostfix("a", (int x, ref int r) => { order.Add("a"); r += 1; });
+        hook.AddPostfix("b", (int x, ref int r) => { order.Add("b"); r *= 10; }, priority: 5);
+        hook.AddPrefix("c", (int x, ref int r) => { order.Add("c"); return true; });
+        CF.Equal(51, hook.Invoke(5), "Invoke(5): b (×10) runs before a (+1)");
+        CF.Sequence(new[] { "c", "original", "b", "a" }, order, "call order");
+        CF.Equal(1, hook.Unpatch("b"), "Unpatch(\"b\")");
+        CF.Equal(6, hook.Invoke(5), "Invoke(5) after unpatching b");
+    }
+
+    [Test("every prefix runs even after one skips", Hidden = true)]
+    public static void AllPrefixes()
+    {
+        var calls = new List<string>();
+        var hook = new Hook<int, string>(x => { calls.Add("original"); return "orig"; });
+        hook.AddPrefix("m1", (int x, ref string r) => { calls.Add("m1"); r = "m1"; return false; }, 10);
+        hook.AddPrefix("m2", (int x, ref string r) => { calls.Add("m2"); r += "+m2"; return true; }, 1);
+        hook.AddPrefix("m1", (int x, ref string r) => { calls.Add("m1b"); return true; }, 1);
+        CF.Equal("m1+m2", hook.Invoke(0), "result");
+        CF.Sequence(new[] { "m1", "m2", "m1b" }, calls, "calls (ties keep the order added)");
+        CF.Equal(2, hook.Unpatch("m1"), "Unpatch removes every patch of that owner");
+        CF.Equal(0, hook.Unpatch("nobody"), "Unpatch of an unknown owner");
+    }
+}
+--- hints
+- Store each patch with its owner, priority and a running sequence number, so you can sort by `Priority` descending then `Seq`.
+- In `Invoke`, keep `TOut result = default!;` and pass it with `ref` to every patch; remember whether any prefix returned `false`.
+- `List.RemoveAll(p => p.Owner == owner)` returns how many it removed.
+--- why
+Routing calls through a hook gives mods the same powers Harmony gives them: run before, skip, or change the result. Owners make mods unloadable, and a well-defined order (priority, then registration) makes several mods patching the same method predictable.
+--- mistakes
+- Stopping at the first prefix that returns `false`, so other mods' prefixes silently never run.
+- Passing `result` by value, so a patch's change is lost.
+- Sorting with an unstable comparison, so equal-priority patches swap order between runs.
+
+=== lesson cs-71-02
+title: Cancellable event hooks
+type: code
+difficulty: 4
+minutes: 15
+skills: modding, events, exceptions
+--- objective
+Let mods react to game events, change them or cancel them, while protecting the game from mods that crash.
+--- explain
+Patching is powerful but fragile. When a game *designs* for mods, it usually offers **event hooks** instead: "something is about to take damage — anyone want to change that?" (tModLoader's `ModifyHitNPC`, SMAPI's events, Minecraft Forge's cancellable events all work like this.)
+
+```csharp
+hooks.On("shield-mod", e => { if (e.Target == "player") e.Amount /= 2; }, priority: 10);
+hooks.On("pacifist-mod", e => e.Cancelled = true);
+```
+
+Three rules make this robust:
+
+1. **Priority**: higher priority handlers run first (ties in registration order).
+2. **Cancellation**: once a handler sets `Cancelled`, later handlers don't run and the game skips the action.
+3. **Isolation**: if a handler throws, record the error, **disable that handler**, and keep going. One buggy mod mustn't crash the game every time something gets hit.
+--- task
+`class DamageEvent(string target, int amount)` with `Target`, settable `Amount` and `Cancelled` is provided. Write `class DamageHooks` with:
+
+- `void On(string modId, Action<DamageEvent> handler, int priority = 0)`
+- `int Fire(DamageEvent e)` — runs enabled handlers as above and returns how many were called (including one that threw)
+- `List<string> Errors` — one entry `"<modId>: <exception message>"` per crash
+- `int RemoveMod(string modId)` — removes all that mod's handlers and returns how many
+--- starter
+class DamageHooks
+{
+    private readonly List<Action<DamageEvent>> _handlers = new();
+
+    public List<string> Errors { get; } = new();
+
+    public void On(string modId, Action<DamageEvent> handler, int priority = 0) => _handlers.Add(handler);
+
+    public int Fire(DamageEvent e)
+    {
+        foreach (var h in _handlers) h(e);
+        return _handlers.Count;
+    }
+}
+
+class DamageEvent(string target, int amount)
+{
+    public string Target { get; } = target;
+    public int Amount { get; set; } = amount;
+    public bool Cancelled { get; set; }
+}
+--- solution
+class DamageHooks
+{
+    private sealed class Entry(string modId, Action<DamageEvent> handler, int priority, int seq)
+    {
+        public string ModId => modId;
+        public Action<DamageEvent> Handler => handler;
+        public int Priority => priority;
+        public int Seq => seq;
+        public bool Disabled { get; set; }
+    }
+
+    private readonly List<Entry> _entries = new();
+    private int _seq;
+
+    public List<string> Errors { get; } = new();
+
+    public void On(string modId, Action<DamageEvent> handler, int priority = 0) =>
+        _entries.Add(new Entry(modId, handler, priority, _seq++));
+
+    public int Fire(DamageEvent e)
+    {
+        int called = 0;
+        foreach (var entry in _entries.OrderByDescending(x => x.Priority).ThenBy(x => x.Seq).ToList())
+        {
+            if (e.Cancelled) break;
+            if (entry.Disabled) continue;
+            called++;
+            try
+            {
+                entry.Handler(e);
+            }
+            catch (Exception ex)
+            {
+                entry.Disabled = true;
+                Errors.Add($"{entry.ModId}: {ex.Message}");
+            }
+        }
+        return called;
+    }
+
+    public int RemoveMod(string modId) => _entries.RemoveAll(x => x.ModId == modId);
+}
+
+class DamageEvent(string target, int amount)
+{
+    public string Target { get; } = target;
+    public int Amount { get; set; } = amount;
+    public bool Cancelled { get; set; }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("priority order and changing the event")]
+    public static void Order()
+    {
+        var hooks = new DamageHooks();
+        hooks.On("crit", e => e.Amount *= 2);
+        hooks.On("shield", e => e.Amount -= 5, priority: 10);
+        var e = new DamageEvent("player", 20);
+        CF.Equal(2, hooks.Fire(e), "handlers called");
+        CF.Equal(30, e.Amount, "shield (−5) runs before crit (×2): (20 − 5) × 2");
+    }
+
+    [Test("cancelling stops later handlers")]
+    public static void Cancel()
+    {
+        var hooks = new DamageHooks();
+        var log = new List<string>();
+        hooks.On("pacifist", e => { log.Add("pacifist"); if (e.Target == "villager") e.Cancelled = true; }, 5);
+        hooks.On("logger", e => log.Add("logger"));
+        CF.Equal(1, hooks.Fire(new DamageEvent("villager", 3)), "handlers called for a villager");
+        CF.Equal(2, hooks.Fire(new DamageEvent("goblin", 3)), "handlers called for a goblin");
+        CF.Sequence(new[] { "pacifist", "pacifist", "logger" }, log, "log");
+    }
+
+    [Test("a crashing mod is disabled, not fatal")]
+    public static void Crash()
+    {
+        var hooks = new DamageHooks();
+        int good = 0;
+        hooks.On("buggy", e => throw new NullReferenceException("oops"));
+        hooks.On("good", e => good++);
+        CF.Equal(2, hooks.Fire(new DamageEvent("x", 1)), "first fire: both called");
+        CF.Equal(1, hooks.Fire(new DamageEvent("x", 1)), "second fire: the buggy handler is disabled");
+        CF.Equal(2, good, "the good handler kept running");
+        CF.Sequence(new[] { "buggy: oops" }, hooks.Errors, "Errors");
+    }
+
+    [Test("unloading a mod", Hidden = true)]
+    public static void Remove()
+    {
+        var hooks = new DamageHooks();
+        var log = new List<string>();
+        hooks.On("a", e => log.Add("a1"));
+        hooks.On("b", e => log.Add("b"), 3);
+        hooks.On("a", e => log.Add("a2"), 3);
+        hooks.Fire(new DamageEvent("x", 1));
+        CF.Sequence(new[] { "b", "a2", "a1" }, log, "ties keep registration order");
+        CF.Equal(2, hooks.RemoveMod("a"), "RemoveMod(\"a\")");
+        CF.Equal(1, hooks.Fire(new DamageEvent("x", 1)), "handlers called after removing a");
+        CF.Equal(0, hooks.RemoveMod("zzz"), "RemoveMod of an unknown mod");
+    }
+}
+--- hints
+- Keep each handler with its mod id, priority, a sequence number and a `Disabled` flag in a small class.
+- Sort by priority descending then sequence; before each handler check `e.Cancelled` (stop) and `Disabled` (skip).
+- Wrap each call in `try`/`catch`; in the `catch`, disable the entry and add `"<modId>: <message>"` to `Errors`.
+--- why
+Designed hooks give mods safe, documented ways to change behaviour. Priorities make interactions between mods predictable, cancellation lets a mod veto an action, and per-handler isolation turns a crashing mod into an error message instead of a crashing game.
+--- mistakes
+- Letting a handler's exception escape `Fire`, crashing the game on every hit.
+- Checking `Cancelled` only after the loop, so other mods keep changing a cancelled event.
+
+=== lesson cs-71-03
+title: A sandboxed mod script
+type: code
+difficulty: 5
+minutes: 22
+skills: modding, parsing, recursion, security
+--- objective
+Interpret a tiny mod scripting language safely: validate the whole script first, enforce permissions, and stop runaway scripts with a step budget.
+--- explain
+Some games let mods use a **scripting language** instead of compiled code (Lua in Roblox and WoW, custom languages in many strategy games). Because scripts come from strangers, the interpreter is a **sandbox**:
+
+- Scripts can only call the commands the game exposes, and only those the player **allowed** (a cosmetic mod has no business giving gold).
+- The whole script is **validated before anything runs**, so a bad line 50 doesn't leave the game half-modified.
+- A **step budget** stops infinite or huge loops from freezing the game.
+
+Our language, one statement per line (blank lines and lines starting with `#` are ignored):
+
+```
+say Welcome to the arena!
+repeat 3
+  spawn goblin 2
+  give potion 1
+end
+```
+
+- `give <item> <count>` → action `"Gave <count> <item>"`
+- `spawn <monster> <count>` → `"Spawned <count> <monster>"`
+- `say <text…>` → `"Said: <text>"` (the rest of the line, as written)
+- `repeat <n>` … `end` repeats the block `n` times; blocks can be nested
+
+Parse the lines into a list of statements, where a `repeat` statement holds its own list of child statements (**recursion** handles nesting), then execute that tree.
+--- task
+`class ScriptException(string message) : Exception(message)` is provided. Write `class ModScript(IReadOnlySet<string> allowed, int maxSteps)` with `List<string> Run(string source)` returning the actions in order.
+
+Errors (all `ScriptException`, thrown **before** any action is produced, `<n>` being the 1-based line number):
+
+- unknown command → `"Line <n>: unknown command '<cmd>'"`
+- a command (`give`, `spawn`, `say` or `repeat`) not in `allowed` → `"Line <n>: '<cmd>' is not allowed"`
+- a missing or non-numeric (or negative) count → `"Line <n>: bad arguments"`
+- `end` without `repeat` → `"Line <n>: unexpected end"`; a `repeat` never closed → `"Missing end"`
+
+While running, every executed `give`, `spawn` or `say` costs one step; going over `maxSteps` throws `ScriptException("Step limit exceeded")`.
+--- starter
+class ModScript(IReadOnlySet<string> allowed, int maxSteps)
+{
+    public List<string> Run(string source)
+    {
+        var actions = new List<string>();
+        foreach (var line in source.Split('\n'))
+        {
+            var parts = line.Trim().Split(' ');
+            if (parts[0] == "give") actions.Add($"Gave {parts[2]} {parts[1]}");
+        }
+        return actions;
+    }
+}
+
+class ScriptException(string message) : Exception(message);
+--- solution
+class ModScript(IReadOnlySet<string> allowed, int maxSteps)
+{
+    private abstract record Stmt;
+    private record Action(string Text) : Stmt;
+    private record Repeat(int Times, List<Stmt> Body) : Stmt;
+
+    private int _steps;
+
+    public List<string> Run(string source)
+    {
+        var lines = source.Replace("\r", "").Split('\n');
+        int pos = 0;
+        var program = ParseBlock(lines, ref pos, topLevel: true);
+        _steps = 0;
+        var actions = new List<string>();
+        Execute(program, actions);
+        return actions;
+    }
+
+    private List<Stmt> ParseBlock(string[] lines, ref int pos, bool topLevel)
+    {
+        var block = new List<Stmt>();
+        while (pos < lines.Length)
+        {
+            int lineNo = pos + 1;
+            string line = lines[pos++].Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string cmd = parts[0];
+
+            if (cmd == "end")
+            {
+                if (topLevel) throw new ScriptException($"Line {lineNo}: unexpected end");
+                return block;
+            }
+            if (cmd is not ("give" or "spawn" or "say" or "repeat"))
+                throw new ScriptException($"Line {lineNo}: unknown command '{cmd}'");
+            if (!allowed.Contains(cmd))
+                throw new ScriptException($"Line {lineNo}: '{cmd}' is not allowed");
+
+            switch (cmd)
+            {
+                case "say":
+                    block.Add(new Action("Said: " + line.Substring(3).Trim()));
+                    break;
+                case "repeat":
+                    if (parts.Length != 2 || !int.TryParse(parts[1], out int times) || times < 0)
+                        throw new ScriptException($"Line {lineNo}: bad arguments");
+                    block.Add(new Repeat(times, ParseBlock(lines, ref pos, topLevel: false)));
+                    break;
+                default:
+                    if (parts.Length != 3 || !int.TryParse(parts[2], out int count) || count < 0)
+                        throw new ScriptException($"Line {lineNo}: bad arguments");
+                    block.Add(new Action(cmd == "give" ? $"Gave {count} {parts[1]}" : $"Spawned {count} {parts[1]}"));
+                    break;
+            }
+        }
+        if (!topLevel) throw new ScriptException("Missing end");
+        return block;
+    }
+
+    private void Execute(List<Stmt> block, List<string> actions)
+    {
+        foreach (var stmt in block)
+        {
+            if (stmt is Action a)
+            {
+                if (++_steps > maxSteps) throw new ScriptException("Step limit exceeded");
+                actions.Add(a.Text);
+            }
+            else if (stmt is Repeat r)
+            {
+                for (int i = 0; i < r.Times; i++) Execute(r.Body, actions);
+            }
+        }
+    }
+}
+
+class ScriptException(string message) : Exception(message);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static readonly HashSet<string> All = new() { "give", "spawn", "say", "repeat" };
+
+    static string Error(Func<List<string>> run)
+    {
+        try { run(); }
+        catch (ScriptException e) { return e.Message; }
+        return "(no error)";
+    }
+
+    [Test("commands and repeat")]
+    public static void Basic()
+    {
+        var script = "say Welcome to the arena!\n# a comment\n\nrepeat 2\n  spawn goblin 2\n  give potion 1\nend";
+        CF.Sequence(new[] { "Said: Welcome to the arena!", "Spawned 2 goblin", "Gave 1 potion", "Spawned 2 goblin", "Gave 1 potion" },
+            new ModScript(All, 100).Run(script), "actions");
+    }
+
+    [Test("nested repeats")]
+    public static void Nested()
+    {
+        var script = "repeat 2\n  say round\n  repeat 3\n    spawn bat 1\n  end\nend\nsay done";
+        var actions = new ModScript(All, 100).Run(script);
+        CF.Equal(9, actions.Count, "number of actions");
+        CF.Equal("Said: done", actions[^1], "last action");
+        CF.Equal(6, actions.Count(a => a == "Spawned 1 bat"), "bats spawned");
+    }
+
+    [Test("permissions and validation before running")]
+    public static void Permissions()
+    {
+        var cosmetic = new HashSet<string> { "say" };
+        CF.Equal("Line 2: 'give' is not allowed", Error(() => new ModScript(cosmetic, 100).Run("say hi\ngive gold 999")), "a cosmetic mod giving gold");
+        CF.Equal("Line 3: unknown command 'teleport'", Error(() => new ModScript(All, 100).Run("say a\n\nteleport 5 5")), "unknown command");
+        CF.Equal("Line 1: bad arguments", Error(() => new ModScript(All, 100).Run("give gold lots")), "non-numeric count");
+    }
+
+    [Test("step budget and block errors", Hidden = true)]
+    public static void Budget()
+    {
+        CF.Equal("Step limit exceeded", Error(() => new ModScript(All, 50).Run("repeat 1000\n repeat 1000\n  say spam\n end\nend")), "a huge loop");
+        CF.Equal(5, new ModScript(All, 5).Run("repeat 5\nsay ok\nend").Count, "exactly at the budget is fine");
+        CF.Equal("Missing end", Error(() => new ModScript(All, 10).Run("repeat 2\nsay x")), "repeat without end");
+        CF.Equal("Line 2: unexpected end", Error(() => new ModScript(All, 10).Run("say x\nend")), "end without repeat");
+        CF.Equal("Line 1: 'repeat' is not allowed", Error(() => new ModScript(new HashSet<string> { "say" }, 10).Run("repeat 2\nsay x\nend")), "repeat not allowed");
+        CF.Equal("Line 1: bad arguments", Error(() => new ModScript(All, 10).Run("spawn goblin -3")), "negative count");
+        CF.Equal(0, new ModScript(All, 10).Run("repeat 0\nspawn dragon 1\nend").Count, "repeat 0");
+    }
+}
+--- hints
+- Write a recursive `ParseBlock(lines, ref pos, topLevel)` that returns a list of statements, calling itself for the body of each `repeat` and returning when it reads `end`.
+- Check for an unknown command first, then permissions, then arguments; parse everything before executing anything.
+- Execute the tree recursively, incrementing a step counter for every `give`/`spawn`/`say` and throwing as soon as it passes `maxSteps`.
+--- why
+Separating parsing from execution means every error is found before the script changes anything. The allow-list limits what a script can do, and the step budget bounds how long it can run, which together make it safe to run code from people you don't know.
+--- mistakes
+- Executing lines as they're read, so an error on a later line leaves the game half-modified.
+- Counting `repeat` lines as steps instead of the actions they produce, letting `repeat 1000000` slip under the budget.
+- Splitting `say` text on spaces and joining it back, which loses the author's spacing.
+
+=== lesson cs-71-04
+title: Chapter exam — hooks and patching
+type: exam
+minutes: 6
+skills: modding
+--- question
+In Harmony-style patching, what can a prefix do that a postfix can't?
+[x] Skip the original method
+[ ] Change the result
+[ ] Read the arguments
+> A prefix runs first and can return false to stop the original from running; both can change the result.
+--- question
+A mod's event handler throws every time it's called. What should a robust hook system do?
+[x] Record the error, disable that handler and keep calling the others
+[ ] Crash so the player notices
+[ ] Silently ignore it forever
+> Isolation keeps the game running, and the error log tells the player which mod is broken.
+--- predict
+What does this print?
+```csharp
+int result = 3;
+Buff(ref result);
+Buff(ref result);
+Console.WriteLine(result);
+
+void Buff(ref int r) => r = r * 2 + 1;
+```
+> ref passes the variable itself: 3 → 7 → 15.
+--- question
+Why should a script interpreter validate the whole script before running any of it?
+[x] So an error late in the script doesn't leave the game half-changed
+[ ] Validation makes the script run faster
+[ ] Scripts can only be read once
+> All-or-nothing behaviour keeps the game in a consistent state.
+--- question
+What problem does a step budget solve?
+[x] A script with a huge or infinite loop freezing the game
+[ ] A script using a command it isn't allowed to
+[ ] Two mods patching the same method
+> Permissions limit what a script can do; the budget limits how much of it.

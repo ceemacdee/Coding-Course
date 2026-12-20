@@ -1,6 +1,6 @@
 # CodeForge — development progress
 
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-20_
 
 ## Phase status
 
@@ -19,8 +19,8 @@ _Last updated: 2026-12-18_
 
 | Course | Chapters | Lessons | Projects | Validated (Node/native) | Validated (browser runtime) |
 |---|---|---|---|---|---|
-| Python | 57 / 57 | 251 | 17 | ✅ 494/494 checks | ✅ 202/202 code lessons (Pyodide) |
-| C# | 65 / 65 | 233 | 21 | ✅ 431/431 checks | ✅ 181/181 code lessons (.NET WebAssembly) |
+| Python | 62 / 62 | 274 | 20 | ✅ 539/539 checks | ✅ 202/202 code lessons (Pyodide) before the games chapters; new chapters 58–62 not yet run in the browser validator |
+| C# | 72 / 72 | 268 | 24 | ✅ 495/495 checks | ✅ 181/181 code lessons (.NET WebAssembly) before the games chapters; new chapters 66–72 not yet run in the browser validator |
 
 Quiz and exam lessons have no code to submit; their predict-the-output snippets are run by `validate.mjs`.
 
@@ -39,7 +39,25 @@ Quiz and exam lessons have no code to submit; their predict-the-output snippets 
 
 - Confirm the first GitHub Actions run on `main` deploys successfully (needs Pages source set to "GitHub Actions").
 
-## Feedback, AI tutor and look (latest)
+## Games focus (latest, 2026-12-20)
+
+The platform is now game-development focused, with C# as the main track and Python second.
+
+- Each course gained two tiers (`level: games` and `level: gamesadv` in chapter files; tier titles in `course.json`):
+  - **Games & mods: the basics**, placed right after Foundations (C# ch. 66–67, Python ch. 58–59), using only
+    foundation-level language features (C# uses arrays rather than collections there).
+  - **Games & mods: advanced**, at the end (C# ch. 68–72, Python ch. 60–62): ECS, event bus, state machines,
+    command/undo, A*, behaviour trees, procedural caves, versioned saves, mod loader, dependency order, reflection
+    discovery, semantic versions, prefix/postfix patching, cancellable hooks, a sandboxed mod script, monkey patching,
+    and a moddable-arena capstone in each language.
+- Chapter files keep their numbers (lesson ids such as `cs-66-01`), but the learning order follows `course.json` and
+  the roadmap numbers chapters by position, so the new chapters show as 19–20 in each course.
+- C# is listed first everywhere and is the default course for new learners; site title, manifest, course
+  descriptions and certificates were updated for the new tiers.
+- Fixed: the Python test runner crashed (KeyError) when learner code raised an error whose location isn't a project
+  file (for example a `SyntaxError` inside `exec`).
+
+## Feedback, AI tutor and look
 
 - **Wrong answers reveal nothing**: a failed submission says only "Not correct yet". No test names, messages,
   expected values or diffs are shown. Learners read their program's output (Run) and any errors in the console. The

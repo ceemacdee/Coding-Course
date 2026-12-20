@@ -1,0 +1,631 @@
+chapter: cs-66
+title: Your first games
+level: games
+summary: Put the foundations to work on real game logic — dice and damage rolls, a turn-based battle, tic-tac-toe, moving on a tile map, a health bar — and build a complete treasure-hunt game.
+
+=== lesson cs-66-01
+title: Dice, damage and critical hits
+type: code
+difficulty: 2
+minutes: 8
+skills: games, random, methods
+--- objective
+Roll dice with a seeded `Random` and turn the roll into damage, including critical hits.
+--- explain
+Almost every game uses randomness: loot drops, enemy spawns, damage rolls. In C#, `Random` makes random numbers:
+
+```csharp
+var rng = new Random(42);      // a seed makes the sequence repeatable
+int d6 = rng.Next(1, 7);       // 1..6 — the upper bound is NOT included
+```
+
+Games use seeds all the time: the same seed always gives the same world (think Minecraft seeds), which also makes bugs reproducible and tests possible.
+
+Tabletop games write dice as **NdS**: `3d6` means "roll three six-sided dice and add them up". A common damage formula is `base + roll`, doubled on a **critical hit**.
+
+> **In a real engine:** Unity has `UnityEngine.Random`, Godot has `RandomNumberGenerator`, but plain `System.Random` works in both, and is what you'd use for seeded, testable game logic.
+--- task
+Write two methods:
+
+- `int RollDice(Random rng, int count, int sides)` — rolls `count` dice with `sides` sides each (each roll is `rng.Next(1, sides + 1)`) and returns the total. Roll them in order, one `Next` call per die.
+- `int Damage(int baseDamage, int roll, bool critical)` — returns `baseDamage + roll`, doubled when `critical` is true. Damage is never below 1.
+--- starter
+int RollDice(Random rng, int count, int sides)
+{
+    return rng.Next(1, sides);
+}
+
+int Damage(int baseDamage, int roll, bool critical)
+{
+    return baseDamage + roll;
+}
+--- solution
+int RollDice(Random rng, int count, int sides)
+{
+    int total = 0;
+    for (int i = 0; i < count; i++)
+    {
+        total += rng.Next(1, sides + 1);
+    }
+    return total;
+}
+
+int Damage(int baseDamage, int roll, bool critical)
+{
+    int damage = baseDamage + roll;
+    if (critical) damage *= 2;
+    return Math.Max(damage, 1);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static int Expected(int seed, int count, int sides)
+    {
+        var r = new Random(seed);
+        int t = 0;
+        for (int i = 0; i < count; i++) t += r.Next(1, sides + 1);
+        return t;
+    }
+
+    [Test("3d6 with a seed")]
+    public static void ThreeD6() => CF.Equal(Expected(7, 3, 6), CF.Call<int>("RollDice", new Random(7), 3, 6), "RollDice(new Random(7), 3, 6)");
+
+    [Test("rolls stay in range")]
+    public static void Range()
+    {
+        var rng = new Random(1);
+        for (int i = 0; i < 500; i++)
+        {
+            int r = CF.Call<int>("RollDice", rng, 2, 4);
+            CF.True(r >= 2 && r <= 8, $"2d4 must be between 2 and 8, got {r}");
+        }
+        var rng2 = new Random(2);
+        bool sawMax = false;
+        for (int i = 0; i < 200; i++) if (CF.Call<int>("RollDice", rng2, 1, 6) == 6) sawMax = true;
+        CF.True(sawMax, "A d6 must be able to roll a 6.");
+    }
+
+    [Test("damage and criticals")]
+    public static void Dmg()
+    {
+        CF.Equal(9, CF.Call<int>("Damage", 5, 4, false), "Damage(5, 4, false)");
+        CF.Equal(18, CF.Call<int>("Damage", 5, 4, true), "Damage(5, 4, true)");
+    }
+
+    [Test("minimum damage", Hidden = true)]
+    public static void Min()
+    {
+        CF.Equal(1, CF.Call<int>("Damage", -10, 2, false), "Damage(-10, 2, false)");
+        CF.Equal(1, CF.Call<int>("Damage", -3, 1, true), "Damage(-3, 1, true)");
+    }
+}
+--- hints
+- `rng.Next(1, sides + 1)` rolls one die, because the upper bound is excluded.
+- Use a `for` loop that runs `count` times and adds each roll to a total.
+- Compute the damage, double it if critical, then return `Math.Max(damage, 1)`.
+--- why
+Each die is rolled with `Next(1, sides + 1)` so every face from 1 to `sides` can come up. Clamping with `Math.Max` guarantees an attack always does something, a common rule in RPGs.
+--- mistakes
+- Writing `rng.Next(1, sides)`, which can never roll the highest face.
+- Rolling one die and multiplying by `count`, which gives a very different (much swingier) distribution.
+
+=== lesson cs-66-02
+title: A turn-based battle
+type: code
+difficulty: 2
+minutes: 10
+skills: games, loops, tuples
+--- objective
+Simulate a turn-based fight with a loop and return who won and how many rounds it took.
+--- explain
+Turn-based games (Pokémon, Final Fantasy, Slay the Spire) run a **battle loop**: each side acts in turn until one side's health reaches zero.
+
+```csharp
+while (heroHp > 0 && monsterHp > 0)
+{
+    monsterHp -= heroAttack;          // hero acts
+    if (monsterHp <= 0) break;        // the monster can't hit back once it's defeated
+    heroHp -= monsterAttack;          // monster acts
+}
+```
+
+The order of the checks matters: a defeated monster must not get a last hit in.
+
+A method can return several values at once with a **tuple**: `(string Winner, int Rounds)`.
+--- task
+Write `(string Winner, int Rounds) Battle(int heroHp, int heroAttack, int monsterHp, int monsterAttack)`.
+
+Each round the hero attacks first, then (if still standing) the monster attacks. Return `"Hero"` or `"Monster"` and the number of rounds started. If either attack is 0 or less, nobody can ever win: return `("Draw", 0)` straight away.
+--- starter
+(string Winner, int Rounds) Battle(int heroHp, int heroAttack, int monsterHp, int monsterAttack)
+{
+    int rounds = 0;
+    while (heroHp > 0 && monsterHp > 0)
+    {
+        rounds++;
+        heroHp -= monsterAttack;
+        monsterHp -= heroAttack;
+    }
+    return (heroHp > 0 ? "Hero" : "Monster", rounds);
+}
+--- solution
+(string Winner, int Rounds) Battle(int heroHp, int heroAttack, int monsterHp, int monsterAttack)
+{
+    if (heroAttack <= 0 || monsterAttack <= 0) return ("Draw", 0);
+    int rounds = 0;
+    while (true)
+    {
+        rounds++;
+        monsterHp -= heroAttack;
+        if (monsterHp <= 0) return ("Hero", rounds);
+        heroHp -= monsterAttack;
+        if (heroHp <= 0) return ("Monster", rounds);
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("hero wins")]
+    public static void HeroWins() => CF.Equal(("Hero", 3), CF.Call<(string, int)>("Battle", 30, 10, 25, 6), "Battle(30, 10, 25, 6)");
+
+    [Test("monster wins")]
+    public static void MonsterWins() => CF.Equal(("Monster", 2), CF.Call<(string, int)>("Battle", 10, 3, 50, 6), "Battle(10, 3, 50, 6)");
+
+    [Test("hero strikes first")]
+    public static void First() => CF.Equal(("Hero", 1), CF.Call<(string, int)>("Battle", 1, 10, 10, 99), "Battle(1, 10, 10, 99)");
+
+    [Test("no damage means a draw", Hidden = true)]
+    public static void Draw()
+    {
+        CF.Equal(("Draw", 0), CF.Call<(string, int)>("Battle", 10, 0, 10, 5), "Battle(10, 0, 10, 5)");
+        CF.Equal(("Draw", 0), CF.Call<(string, int)>("Battle", 10, 5, 10, -1), "Battle(10, 5, 10, -1)");
+    }
+}
+--- hints
+- Check for zero or negative attacks before the loop, or it would run forever.
+- The hero attacks first; check whether the monster is defeated before it attacks back.
+- Returning from inside a `while (true)` loop is a neat way to end the battle.
+--- why
+Checking the monster's health immediately after the hero's attack enforces turn order: a defeated enemy can't strike back. The early "Draw" return protects the loop from running forever.
+--- mistakes
+- Letting both sides attack before checking, so a defeated monster still hits.
+- Forgetting the infinite-loop case when an attack does no damage.
+
+=== lesson cs-66-03
+title: Tic-tac-toe — who won?
+type: code
+difficulty: 3
+minutes: 12
+skills: games, 2d-arrays, loops
+--- objective
+Check a tic-tac-toe board stored in a 2D array for a winner, a draw or a game still in progress.
+--- explain
+Board games store the board in a **2D array**: `char[,] board = new char[3, 3];` and `board[row, col]`.
+
+To find a winner in tic-tac-toe, check the 8 lines: 3 rows, 3 columns and 2 diagonals. A line wins when all three cells hold the same mark and that mark isn't empty (`'.'`).
+
+```csharp
+bool Line(char a, char b, char c) => a != '.' && a == b && b == c;
+```
+
+If nobody has won and there are no empty cells left, it's a draw.
+--- task
+Write `char Winner(char[,] board)` for a 3×3 board containing `'X'`, `'O'` and `'.'` (empty). Return:
+
+- `'X'` or `'O'` if that player has a full row, column or diagonal
+- `'D'` if the board is full with no winner (draw)
+- `'.'` if the game is still going
+--- starter
+char Winner(char[,] board)
+{
+    for (int r = 0; r < 3; r++)
+    {
+        if (board[r, 0] == board[r, 1] && board[r, 1] == board[r, 2]) return board[r, 0];
+    }
+    return '.';
+}
+--- solution
+char Winner(char[,] board)
+{
+    bool Line(char a, char b, char c) => a != '.' && a == b && b == c;
+
+    for (int i = 0; i < 3; i++)
+    {
+        if (Line(board[i, 0], board[i, 1], board[i, 2])) return board[i, 0];
+        if (Line(board[0, i], board[1, i], board[2, i])) return board[0, i];
+    }
+    if (Line(board[0, 0], board[1, 1], board[2, 2])) return board[1, 1];
+    if (Line(board[0, 2], board[1, 1], board[2, 0])) return board[1, 1];
+
+    foreach (char cell in board)
+    {
+        if (cell == '.') return '.';
+    }
+    return 'D';
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static char[,] B(string a, string b, string c)
+    {
+        var rows = new[] { a, b, c };
+        var g = new char[3, 3];
+        for (int r = 0; r < 3; r++) for (int col = 0; col < 3; col++) g[r, col] = rows[r][col];
+        return g;
+    }
+
+    static char W(char[,] b) => CF.Call<char>("Winner", b);
+
+    [Test("rows and columns")]
+    public static void RowsCols()
+    {
+        CF.Equal('X', W(B("XXX", "O.O", "...")), "top row of X");
+        CF.Equal('O', W(B("XO.", "XO.", ".OX")), "middle column of O");
+    }
+
+    [Test("diagonals")]
+    public static void Diagonals()
+    {
+        CF.Equal('X', W(B("X.O", ".XO", "..X")), "main diagonal");
+        CF.Equal('O', W(B("X.O", ".OX", "O.X")), "anti-diagonal");
+    }
+
+    [Test("in progress and draw")]
+    public static void State()
+    {
+        CF.Equal('.', W(B("X..", ".O.", "...")), "game in progress");
+        CF.Equal('D', W(B("XOX", "XOO", "OXX")), "full board, no winner");
+    }
+
+    [Test("an empty line is not a win", Hidden = true)]
+    public static void EmptyLine() => CF.Equal('.', W(B("...", "XO.", "...")), "empty rows don't win");
+}
+--- hints
+- A row of three `'.'` cells is "all the same" too — make sure empty lines don't count.
+- Loop `i` from 0 to 2 and check row `i` and column `i` in the same loop, then check the two diagonals.
+- `foreach (char cell in board)` visits every cell of a 2D array; any `'.'` means the game isn't over.
+--- why
+Every way to win is one of 8 lines, so checking them all covers every case. Only after ruling out a winner do we decide between "draw" and "still playing", by looking for an empty cell.
+--- mistakes
+- Treating three empty cells as a win for `'.'`.
+- Returning `'D'` as soon as there is no winner, even when the board still has empty cells.
+
+=== lesson cs-66-04
+title: Moving on a tile map
+type: code
+difficulty: 3
+minutes: 10
+skills: games, 2d-arrays, switch
+--- objective
+Move a player around a tile map, blocking walls and the edges of the map.
+--- explain
+2D games from Zelda to Stardew Valley store their levels as a **tile map**: a grid where each cell says what's there. Using characters:
+
+```
+#####
+#..c#
+#.#.#
+#####
+```
+
+`#` is a wall, `.` is floor. Moving means working out the target cell from the direction, then checking it's inside the map and not a wall:
+
+```csharp
+(int dx, int dy) = dir switch { 'W' => (0, -1), 'S' => (0, 1), 'A' => (-1, 0), 'D' => (1, 0), _ => (0, 0) };
+```
+
+With `char[,] map`, `map.GetLength(0)` is the number of rows (height) and `map.GetLength(1)` the number of columns (width). We index it as `map[y, x]`: row first.
+--- task
+Write `(int X, int Y) Move(char[,] map, int x, int y, char dir)`. `dir` is `'W'` (up), `'S'` (down), `'A'` (left) or `'D'` (right); lowercase letters work too. Return the new position, or the old one if the move would leave the map or hit a `'#'`. Any other key leaves the player where they are.
+--- starter
+(int X, int Y) Move(char[,] map, int x, int y, char dir)
+{
+    if (dir == 'W') y++;
+    if (dir == 'S') y--;
+    if (dir == 'A') x--;
+    if (dir == 'D') x++;
+    return (x, y);
+}
+--- solution
+(int X, int Y) Move(char[,] map, int x, int y, char dir)
+{
+    (int dx, int dy) = char.ToUpper(dir) switch
+    {
+        'W' => (0, -1),
+        'S' => (0, 1),
+        'A' => (-1, 0),
+        'D' => (1, 0),
+        _ => (0, 0),
+    };
+    int nx = x + dx, ny = y + dy;
+    if (ny < 0 || ny >= map.GetLength(0) || nx < 0 || nx >= map.GetLength(1)) return (x, y);
+    if (map[ny, nx] == '#') return (x, y);
+    return (nx, ny);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static char[,] Map(params string[] rows)
+    {
+        var g = new char[rows.Length, rows[0].Length];
+        for (int r = 0; r < rows.Length; r++) for (int c = 0; c < rows[0].Length; c++) g[r, c] = rows[r][c];
+        return g;
+    }
+
+    static readonly char[,] M = Map("#####", "#...#", "#.#.#", "#...#", "#####");
+
+    [Test("moving on floor")]
+    public static void Floor()
+    {
+        CF.Equal((2, 1), CF.Call<(int, int)>("Move", M, 1, 1, 'D'), "right from (1,1)");
+        CF.Equal((1, 2), CF.Call<(int, int)>("Move", M, 1, 1, 'S'), "down from (1,1)");
+        CF.Equal((3, 1), CF.Call<(int, int)>("Move", M, 3, 2, 'W'), "up from (3,2)");
+    }
+
+    [Test("walls block")]
+    public static void Walls()
+    {
+        CF.Equal((1, 1), CF.Call<(int, int)>("Move", M, 1, 1, 'W'), "up into the border wall");
+        CF.Equal((1, 2), CF.Call<(int, int)>("Move", M, 1, 2, 'D'), "right into the middle wall");
+    }
+
+    [Test("map edges, lowercase and other keys", Hidden = true)]
+    public static void Edges()
+    {
+        var open = Map("...", "...");
+        CF.Equal((0, 0), CF.Call<(int, int)>("Move", open, 0, 0, 'A'), "left off the map");
+        CF.Equal((2, 1), CF.Call<(int, int)>("Move", open, 2, 1, 'S'), "down off the map");
+        CF.Equal((1, 0), CF.Call<(int, int)>("Move", open, 0, 0, 'd'), "lowercase d");
+        CF.Equal((1, 1), CF.Call<(int, int)>("Move", open, 1, 1, 'Q'), "unknown key");
+    }
+}
+--- hints
+- On screen, "up" means a smaller row number, so `'W'` is `dy = -1`.
+- Work out the target `(nx, ny)` first, then check `0 <= ny < map.GetLength(0)` and `0 <= nx < map.GetLength(1)` before reading `map[ny, nx]`.
+- `char.ToUpper(dir)` lets one `switch` handle both `'w'` and `'W'`.
+-
+--- why
+Computing the target first and only committing to it after the checks means an illegal move simply returns the original position. Checking bounds before reading the array avoids an `IndexOutOfRangeException` at the map's edge.
+--- mistakes
+- Making "up" add to `y`: screen coordinates grow downwards.
+- Reading `map[ny, nx]` before checking it's inside the map, which crashes at the edges.
+- Mixing up `map[x, y]` and `map[y, x]`.
+
+=== lesson cs-66-05
+title: Fix the health bar
+type: debug
+difficulty: 2
+minutes: 7
+skills: games, debugging, arithmetic
+--- objective
+Find and fix the integer-division bug in a text health bar.
+--- explain
+HUDs (heads-up displays) show health as a bar: `[######----]`. The number of filled segments is `hp / maxHp * width`, rounded down.
+
+Watch out: in C#, dividing two `int`s throws away the fraction. `7 / 10` is `0`, so `7 / 10 * 10` is `0`, not `7`. Multiply first (`hp * width / maxHp`) or use `double`.
+
+Health can also go below zero (overkill damage) or above the maximum (overheal); a health bar should **clamp** to the valid range.
+--- task
+`HealthBar(int hp, int maxHp, int width)` should return a bar like `[#######---]`: `width` characters between brackets, with `hp * width / maxHp` (rounded down) filled with `#` and the rest `-`. Health below 0 counts as 0 and above `maxHp` counts as `maxHp`. It's broken — fix it.
+--- starter
+string HealthBar(int hp, int maxHp, int width)
+{
+    int filled = hp / maxHp * width;
+    return "[" + new string('#', filled) + new string('-', width) + "]";
+}
+--- solution
+string HealthBar(int hp, int maxHp, int width)
+{
+    hp = Math.Clamp(hp, 0, maxHp);
+    int filled = hp * width / maxHp;
+    return "[" + new string('#', filled) + new string('-', width - filled) + "]";
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("partial health")]
+    public static void Partial()
+    {
+        CF.Equal("[#######---]", CF.Call<string>("HealthBar", 7, 10, 10), "HealthBar(7, 10, 10)");
+        CF.Equal("[##---]", CF.Call<string>("HealthBar", 45, 100, 5), "HealthBar(45, 100, 5)");
+    }
+
+    [Test("full and empty")]
+    public static void FullEmpty()
+    {
+        CF.Equal("[####]", CF.Call<string>("HealthBar", 20, 20, 4), "HealthBar(20, 20, 4)");
+        CF.Equal("[----]", CF.Call<string>("HealthBar", 0, 20, 4), "HealthBar(0, 20, 4)");
+    }
+
+    [Test("overkill and overheal", Hidden = true)]
+    public static void Clamp()
+    {
+        CF.Equal("[-----]", CF.Call<string>("HealthBar", -30, 50, 5), "HealthBar(-30, 50, 5)");
+        CF.Equal("[#####]", CF.Call<string>("HealthBar", 80, 50, 5), "HealthBar(80, 50, 5)");
+    }
+}
+--- hints
+- Run `HealthBar(7, 10, 10)` and count the characters: there are two bugs.
+- `hp / maxHp` is integer division: multiply by `width` before dividing.
+- The empty part is `width - filled` characters long; clamp `hp` with `Math.Clamp(hp, 0, maxHp)` first.
+--- why
+Multiplying before dividing keeps the precision that integer division would otherwise throw away. The empty segment must be `width - filled` long so the bar always has the same width, and clamping stops negative or oversized bars.
+--- mistakes
+- Switching to `double` but forgetting to cast the result back to `int`.
+- Fixing the fill but leaving the bar wider than `width`.
+
+=== lesson cs-66-06
+title: Treasure hunt
+type: project
+difficulty: 3
+minutes: 18
+skills: games, 2d-arrays, user-input, loops
+project: cs-treasure-hunt
+--- objective
+Build a complete playable console game: explore a map, collect treasure, avoid traps.
+--- explain
+Time to combine everything into a real game loop: **read input → update the world → show the result**, repeated until the game ends.
+
+The level is a tile map read from the input, so the same program can play any level — exactly how real games load levels from files:
+
+- `#` wall, `.` floor, `@` the player's start, `$` treasure, `^` a trap
+
+On a `$` the player picks up the treasure (the tile becomes `.`). Stepping on `^` costs 1 life (the trap stays). The game is **won** when all treasure is collected and **lost** when lives reach 0.
+--- task
+Input format:
+
+1. A line with the map height `h`
+2. `h` lines of map
+3. Then one command per line: `W`, `A`, `S` or `D` (any case)
+
+The player starts with **3 lives**. After each command print one status line: `Pos (x,y) Gold g/total Lives l`. Moves into walls or off the map don't move the player (but still print the status).
+
+End the game by printing `You win!` right after the status line that collected the last treasure, or `Game over` after the line where lives hit 0. If the commands run out first (`ReadLine()` returns `null`), print `Quit`.
+
+Example map and commands `D`, `D`:
+
+```
+3
+#####
+#@.$#
+#####
+```
+
+prints `Pos (2,1) Gold 0/1 Lives 3`, `Pos (3,1) Gold 1/1 Lives 3`, `You win!`.
+--- starter
+int h = int.Parse(Console.ReadLine()!);
+char[,] map = new char[h, 0];
+// read the rows, find '@', count '$', then run the game loop
+--- solution
+int h = int.Parse(Console.ReadLine()!);
+string[] rows = new string[h];
+for (int i = 0; i < h; i++) rows[i] = Console.ReadLine()!;
+int w = rows[0].Length;
+char[,] map = new char[h, w];
+int px = 0, py = 0, total = 0;
+for (int y = 0; y < h; y++)
+{
+    for (int x = 0; x < w; x++)
+    {
+        char c = x < rows[y].Length ? rows[y][x] : '#';
+        if (c == '@') { px = x; py = y; c = '.'; }
+        if (c == '$') total++;
+        map[y, x] = c;
+    }
+}
+
+int gold = 0, lives = 3;
+while (true)
+{
+    string? line = Console.ReadLine();
+    if (line == null) { Console.WriteLine("Quit"); break; }
+    if (line.Trim().Length == 0) continue;
+    (int dx, int dy) = char.ToUpper(line.Trim()[0]) switch
+    {
+        'W' => (0, -1),
+        'S' => (0, 1),
+        'A' => (-1, 0),
+        'D' => (1, 0),
+        _ => (0, 0),
+    };
+    int nx = px + dx, ny = py + dy;
+    if (ny >= 0 && ny < h && nx >= 0 && nx < w && map[ny, nx] != '#')
+    {
+        px = nx;
+        py = ny;
+        if (map[py, px] == '$') { gold++; map[py, px] = '.'; }
+        else if (map[py, px] == '^') lives--;
+    }
+    Console.WriteLine($"Pos ({px},{py}) Gold {gold}/{total} Lives {lives}");
+    if (gold == total) { Console.WriteLine("You win!"); break; }
+    if (lives <= 0) { Console.WriteLine("Game over"); break; }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string Small = "3\n#####\n#@.$#\n#####\n";
+
+    [Test("collect the treasure")]
+    public static void Win() => CF.Output("Pos (2,1) Gold 0/1 Lives 3\nPos (3,1) Gold 1/1 Lives 3\nYou win!", CF.Run(Small + "D\nD"));
+
+    [Test("walls block movement")]
+    public static void Walls() => CF.Output("Pos (1,1) Gold 0/1 Lives 3\nPos (2,1) Gold 0/1 Lives 3\nQuit", CF.Run(Small + "W\nd"));
+
+    [Test("traps cost lives")]
+    public static void Traps()
+    {
+        string level = "3\n#####\n#@^$#\n#####\n";
+        CF.Output("Pos (2,1) Gold 0/1 Lives 2\nPos (1,1) Gold 0/1 Lives 2\nPos (2,1) Gold 0/1 Lives 1\nPos (1,1) Gold 0/1 Lives 1\nPos (2,1) Gold 0/1 Lives 0\nGame over",
+            CF.Run(level + "D\nA\nD\nA\nD\nA"));
+    }
+
+    [Test("several treasures and a bigger map", Hidden = true)]
+    public static void Bigger()
+    {
+        string level = "4\n######\n#@.$.#\n#$##.#\n######\n";
+        CF.Output("Pos (1,2) Gold 1/2 Lives 3\nPos (1,1) Gold 1/2 Lives 3\nPos (2,1) Gold 1/2 Lives 3\nPos (3,1) Gold 2/2 Lives 3\nYou win!",
+            CF.Run(level + "s\nw\nd\nd\nd"));
+    }
+}
+--- hints
+- Read all `h` rows into a `string[]` first, then copy them into a `char[,]`, remembering where `@` is and counting `$`.
+- Reuse your movement code from the tile-map lesson; after a successful move, look at the tile you landed on.
+- Print the status after every command, then check for the win before the game over, and `break` out of the loop.
+--- why
+Loading the level from input separates **data** from **code**: the same game plays any map. Replacing collected treasure with floor stops it being counted twice, while traps stay dangerous.
+--- mistakes
+- Forgetting to replace `$` with `.`, so the same treasure is collected again.
+- Leaving the `@` in the map, which then behaves like an unknown tile.
+- Printing `You win!` before the status line.
+
+=== lesson cs-66-07
+title: Chapter exam — your first games
+type: exam
+minutes: 6
+skills: games
+--- question
+Why do games and tests use a seeded `Random`, like `new Random(42)`?
+[x] The same seed always produces the same sequence, so worlds and bugs can be reproduced
+[ ] Seeded numbers are more random
+[ ] It's required on WebAssembly
+> A seed makes randomness repeatable: same seed, same dungeon, same loot — and the same bug every time you test.
+--- predict
+What does this print?
+```csharp
+int hp = 7, max = 10;
+Console.WriteLine(hp / max * 100);
+Console.WriteLine(hp * 100 / max);
+```
+> Integer division: 7 / 10 is 0, so the first line is 0. Multiplying first gives 700 / 10 = 70.
+--- predict
+What does this print?
+```csharp
+char[,] map = { { '#', '#', '#' }, { '#', '.', '$' } };
+Console.WriteLine(map.GetLength(0) + " " + map.GetLength(1) + " " + map[1, 2]);
+```
+> The array has 2 rows and 3 columns, and row 1, column 2 holds '$'.
+--- question
+In a tile map indexed as `map[y, x]`, which move makes `y` smaller?
+[x] Moving up
+[ ] Moving down
+[ ] Moving right
+[ ] Moving left
+> Screen coordinates start at the top-left, so row numbers grow downwards. Moving up decreases y.
+--- question
+Every game runs a loop. Which order does each pass of it follow?
+[x] Read input, update the world, show the result
+[ ] Show the result, then load the level again
+[ ] Update the world once, then read all input
+> Input → update → render, over and over, is the heart of every game from Pong to modern engines.

@@ -1,0 +1,694 @@
+chapter: cs-69
+title: Game AI, procedural generation and saves
+level: gamesadv
+summary: Make enemies smart and worlds endless — A* pathfinding, behaviour trees, cellular-automata caves from a seed — and save games that survive updates with versioned save files.
+
+=== lesson cs-69-01
+title: A* pathfinding
+type: code
+difficulty: 5
+minutes: 18
+skills: games, ai, algorithms, priority-queue
+--- objective
+Find the shortest path on a tile map with the A* algorithm.
+--- explain
+When an enemy chases you around walls, it's almost certainly using **A\*** ("A-star"). A* explores tiles in order of
+
+```
+f = g + h
+g = steps taken from the start so far
+h = a guess of the steps left (the heuristic)
+```
+
+On a 4-direction grid, the **Manhattan distance** `|x1 - x2| + |y1 - y2|` never overestimates the real distance, which guarantees A* finds a shortest path.
+
+The algorithm:
+
+1. Put the start in a **priority queue** (lowest `f` first). `PriorityQueue<TElement, TPriority>` is built into .NET.
+2. Repeatedly take the best tile. If it's the goal, rebuild the path by following `cameFrom` links backwards.
+3. Otherwise, for each walkable neighbour, if going through this tile gives a smaller `g` than known before, record it (`cameFrom`, `g`) and enqueue it with priority `g + h`.
+
+A tile can end up in the queue more than once; skip it when you take out an entry whose `g` is out of date (or simply allow re-processing — it's still correct).
+--- task
+Write `static class Pathfinder` with `static List<(int X, int Y)>? FindPath(string[] map, (int X, int Y) start, (int X, int Y) goal)`.
+
+- `map[y][x]` is `'#'` for a wall; anything else is walkable. Moves are up, down, left, right.
+- Return the shortest path as a list of positions **including** start and goal (just `[start]` if they're the same).
+- Return `null` if there's no path or if the start or goal is a wall or off the map.
+--- starter
+static class Pathfinder
+{
+    public static List<(int X, int Y)>? FindPath(string[] map, (int X, int Y) start, (int X, int Y) goal)
+    {
+        return new List<(int X, int Y)> { start, goal };
+    }
+}
+--- solution
+static class Pathfinder
+{
+    public static List<(int X, int Y)>? FindPath(string[] map, (int X, int Y) start, (int X, int Y) goal)
+    {
+        bool Walkable((int X, int Y) p) =>
+            p.Y >= 0 && p.Y < map.Length && p.X >= 0 && p.X < map[p.Y].Length && map[p.Y][p.X] != '#';
+        int H((int X, int Y) p) => Math.Abs(p.X - goal.X) + Math.Abs(p.Y - goal.Y);
+
+        if (!Walkable(start) || !Walkable(goal)) return null;
+
+        var open = new PriorityQueue<(int X, int Y), int>();
+        var g = new Dictionary<(int X, int Y), int> { [start] = 0 };
+        var cameFrom = new Dictionary<(int X, int Y), (int X, int Y)>();
+        open.Enqueue(start, H(start));
+        (int, int)[] dirs = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+        while (open.TryDequeue(out var current, out int f))
+        {
+            if (f > g[current] + H(current)) continue;
+            if (current == goal)
+            {
+                var path = new List<(int X, int Y)> { current };
+                while (cameFrom.TryGetValue(current, out var prev))
+                {
+                    current = prev;
+                    path.Add(current);
+                }
+                path.Reverse();
+                return path;
+            }
+            foreach (var (dx, dy) in dirs)
+            {
+                var next = (current.X + dx, current.Y + dy);
+                if (!Walkable(next)) continue;
+                int cost = g[current] + 1;
+                if (g.TryGetValue(next, out int known) && known <= cost) continue;
+                g[next] = cost;
+                cameFrom[next] = current;
+                open.Enqueue(next, cost + H(next));
+            }
+        }
+        return null;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static void CheckPath(string[] map, (int X, int Y) s, (int X, int Y) g, int expectedSteps)
+    {
+        var path = Pathfinder.FindPath(map, s, g);
+        CF.True(path != null, $"A path from {s} to {g} exists.");
+        CF.Equal(s, path![0], "the path's first position");
+        CF.Equal(g, path[^1], "the path's last position");
+        CF.Equal(expectedSteps, path.Count - 1, "the number of steps (shortest path)");
+        for (int i = 1; i < path.Count; i++)
+        {
+            var (a, b) = (path[i - 1], path[i]);
+            CF.Equal(1, Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y), $"step {i} must move exactly one tile");
+            CF.True(map[b.Y][b.X] != '#', $"step {i} walks into a wall at {b}");
+        }
+    }
+
+    [Test("around a wall")]
+    public static void AroundWall()
+    {
+        string[] map =
+        {
+            ".....",
+            ".###.",
+            "...#.",
+            "##.#.",
+            ".....",
+        };
+        CheckPath(map, (0, 2), (4, 2), 8);
+        CheckPath(map, (0, 0), (0, 0), 0);
+    }
+
+    [Test("no path")]
+    public static void NoPath()
+    {
+        string[] map = { "..#..", "..#..", "..#.." };
+        CF.True(Pathfinder.FindPath(map, (0, 0), (4, 2)) == null, "a wall cuts the map in two: expected null");
+        CF.True(Pathfinder.FindPath(map, (0, 0), (2, 1)) == null, "the goal is a wall: expected null");
+        CF.True(Pathfinder.FindPath(map, (0, 0), (9, 9)) == null, "the goal is off the map: expected null");
+    }
+
+    [Test("a maze", Hidden = true)]
+    public static void Maze()
+    {
+        string[] map =
+        {
+            "..........",
+            "########..",
+            "..........",
+            ".#########",
+            "..........",
+        };
+        CheckPath(map, (0, 0), (9, 4), 29);
+        CheckPath(map, (9, 0), (0, 4), 13);
+    }
+}
+--- hints
+- Keep a `Dictionary` of the best known `g` for each tile and another of `cameFrom` links.
+- `PriorityQueue<(int X, int Y), int>` with priority `g + Manhattan distance` always gives you the most promising tile next.
+- When you dequeue the goal, follow `cameFrom` back to the start, then `Reverse()` the list.
+--- why
+A* expands tiles in order of their estimated total cost, so it heads straight for the goal when it can and only explores around obstacles when it must. Because Manhattan distance never overestimates on a 4-way grid, the first time the goal is dequeued its path is the shortest.
+--- mistakes
+- Checking whether a tile is the goal when *enqueuing* it rather than *dequeuing* it, which can return a longer path.
+- Indexing `map[x][y]` instead of `map[y][x]`.
+- Using a heuristic that overestimates (like counting diagonal moves twice), which loses the shortest-path guarantee.
+
+=== lesson cs-69-02
+title: Behaviour trees
+type: code
+difficulty: 4
+minutes: 15
+skills: games, ai, polymorphism, delegates
+--- objective
+Build behaviour-tree nodes and combine them into an enemy guard's brain.
+--- explain
+State machines get messy when an AI has many behaviours. Most modern games (Halo, many Unreal and Unity games) use **behaviour trees** instead. Every tick, the tree is evaluated from the root, and each node returns a status: **Success**, **Failure** or **Running** (still busy, e.g. walking somewhere).
+
+- **Sequence** runs children in order and stops at the first that doesn't succeed ("do A, then B, then C"). It succeeds only if all succeed.
+- **Selector** runs children in order and stops at the first that doesn't fail ("try A, else B, else C"). It fails only if all fail.
+- **Condition** checks something (`Success` if true, `Failure` if false).
+- **Action** does something and reports its status.
+- **Inverter** flips Success and Failure (Running stays Running).
+
+```
+Selector
+├── Sequence: CanSeePlayer? → InAttackRange? → Attack
+├── Sequence: CanSeePlayer? → Chase
+└── Patrol
+```
+
+Because the tree re-runs from the top each tick, the guard reacts the moment it spots the player.
+--- task
+Write `enum Status { Success, Failure, Running }`, `abstract class Node { public abstract Status Tick(); }` and these nodes:
+
+- `class Sequence(params Node[] children)` and `class Selector(params Node[] children)` as described
+- `class Condition(Func<bool> check)`, `class ActionNode(Func<Status> action)`, `class Inverter(Node child)`
+
+Then `static class GuardAI` with `static Node Build(Guard g)` building the tree above using `g.CanSeePlayer`, `g.InAttackRange` and the methods `g.Attack()`, `g.Chase()`, `g.Patrol()` (each returns a `Status`). `class Guard` is provided.
+--- starter
+enum Status { Success, Failure, Running }
+
+abstract class Node
+{
+    public abstract Status Tick();
+}
+
+class Guard
+{
+    public bool CanSeePlayer;
+    public bool InAttackRange;
+    public List<string> Log = new();
+    public Status Attack() { Log.Add("attack"); return Status.Success; }
+    public Status Chase() { Log.Add("chase"); return Status.Running; }
+    public Status Patrol() { Log.Add("patrol"); return Status.Running; }
+}
+--- solution
+enum Status { Success, Failure, Running }
+
+abstract class Node
+{
+    public abstract Status Tick();
+}
+
+class Sequence(params Node[] children) : Node
+{
+    public override Status Tick()
+    {
+        foreach (var c in children)
+        {
+            var s = c.Tick();
+            if (s != Status.Success) return s;
+        }
+        return Status.Success;
+    }
+}
+
+class Selector(params Node[] children) : Node
+{
+    public override Status Tick()
+    {
+        foreach (var c in children)
+        {
+            var s = c.Tick();
+            if (s != Status.Failure) return s;
+        }
+        return Status.Failure;
+    }
+}
+
+class Condition(Func<bool> check) : Node
+{
+    public override Status Tick() => check() ? Status.Success : Status.Failure;
+}
+
+class ActionNode(Func<Status> action) : Node
+{
+    public override Status Tick() => action();
+}
+
+class Inverter(Node child) : Node
+{
+    public override Status Tick() => child.Tick() switch
+    {
+        Status.Success => Status.Failure,
+        Status.Failure => Status.Success,
+        _ => Status.Running,
+    };
+}
+
+static class GuardAI
+{
+    public static Node Build(Guard g) => new Selector(
+        new Sequence(new Condition(() => g.CanSeePlayer), new Condition(() => g.InAttackRange), new ActionNode(g.Attack)),
+        new Sequence(new Condition(() => g.CanSeePlayer), new ActionNode(g.Chase)),
+        new ActionNode(g.Patrol));
+}
+
+class Guard
+{
+    public bool CanSeePlayer;
+    public bool InAttackRange;
+    public List<string> Log = new();
+    public Status Attack() { Log.Add("attack"); return Status.Success; }
+    public Status Chase() { Log.Add("chase"); return Status.Running; }
+    public Status Patrol() { Log.Add("patrol"); return Status.Running; }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Node Act(List<string> log, string name, Status s) => new ActionNode(() => { log.Add(name); return s; });
+
+    [Test("sequence and selector")]
+    public static void Composites()
+    {
+        var log = new List<string>();
+        var seq = new Sequence(Act(log, "a", Status.Success), Act(log, "b", Status.Failure), Act(log, "c", Status.Success));
+        CF.Equal(Status.Failure, seq.Tick(), "sequence with a failing child");
+        var sel = new Selector(Act(log, "d", Status.Failure), Act(log, "e", Status.Running), Act(log, "f", Status.Success));
+        CF.Equal(Status.Running, sel.Tick(), "selector with a running child");
+        CF.Sequence(new[] { "a", "b", "d", "e" }, log, "which children ran");
+        CF.Equal(Status.Success, new Sequence().Tick(), "an empty sequence succeeds");
+        CF.Equal(Status.Failure, new Selector().Tick(), "an empty selector fails");
+    }
+
+    [Test("condition and inverter")]
+    public static void Leaves()
+    {
+        bool flag = false;
+        var cond = new Condition(() => flag);
+        CF.Equal(Status.Failure, cond.Tick(), "condition when false");
+        flag = true;
+        CF.Equal(Status.Success, cond.Tick(), "condition when true");
+        CF.Equal(Status.Failure, new Inverter(cond).Tick(), "inverted success");
+        CF.Equal(Status.Running, new Inverter(new ActionNode(() => Status.Running)).Tick(), "inverted running");
+    }
+
+    [Test("the guard's brain")]
+    public static void Guard()
+    {
+        var g = new Guard();
+        var brain = GuardAI.Build(g);
+        CF.Equal(Status.Running, brain.Tick(), "nothing seen: patrol");
+        g.CanSeePlayer = true;
+        CF.Equal(Status.Running, brain.Tick(), "player seen far away: chase");
+        g.InAttackRange = true;
+        CF.Equal(Status.Success, brain.Tick(), "player in range: attack");
+        g.CanSeePlayer = false;
+        brain.Tick();
+        CF.Sequence(new[] { "patrol", "chase", "attack", "patrol" }, g.Log, "the guard's actions");
+    }
+}
+--- hints
+- A `Sequence` returns the first status that isn't `Success`; a `Selector` returns the first that isn't `Failure`.
+- `Condition` is one line: `check() ? Status.Success : Status.Failure`.
+- `ActionNode(g.Attack)` works because a method group converts to `Func<Status>`; wrap the fields in lambdas: `new Condition(() => g.CanSeePlayer)`.
+--- why
+Sequences and selectors are the "and" and "or" of behaviour. Since the tree is re-evaluated from the root each tick, higher-priority branches (attack) take over the instant their conditions become true, and designers can rearrange behaviour without rewriting code.
+--- mistakes
+- Letting a `Sequence` continue after a `Running` child, which would start the next action before the current one finishes.
+- Capturing `g.CanSeePlayer`'s value when building the tree instead of reading it each tick inside a lambda.
+
+=== lesson cs-69-03
+title: Procedural caves
+type: code
+difficulty: 4
+minutes: 16
+skills: games, procedural-generation, random, 2d-arrays
+--- objective
+Generate natural-looking caves from a seed with a cellular automaton.
+--- explain
+Roguelikes, Terraria, Minecraft and Spelunky generate their worlds with code: **procedural generation**. One of the simplest techniques for caves is a **cellular automaton**:
+
+1. **Fill** the map randomly: each cell becomes a wall with probability `fill` (about 45%). The border is always wall.
+2. **Smooth** it a few times. For each cell, count its walls among the 8 neighbours (cells outside the map count as walls):
+   - 5 or more walls around → it becomes a **wall**
+   - 3 or fewer → it becomes **floor**
+   - exactly 4 → it **stays** as it was
+
+   Compute the whole new map from the old one (don't update in place!).
+
+The noise clumps into smooth, organic caverns. With the same seed you always get the same cave, which is how games share "seeds" for worlds.
+--- task
+Write `static class Caves` with (`true` means wall):
+
+- `static bool[,] Step(bool[,] map)` — returns a new map after one smoothing pass, as above. Border cells (first/last row and column) always stay walls.
+- `static bool[,] Generate(int width, int height, int seed, double fill, int steps)` — creates `new Random(seed)`, fills the map row by row (`y` outer loop, `x` inner loop) calling `rng.NextDouble()` **once for every non-border cell only**, making it a wall if the value is `< fill`; then applies `Step` `steps` times. The map is indexed `[y, x]`.
+- `static int CountFloor(bool[,] map)`
+--- starter
+static class Caves
+{
+    public static bool[,] Step(bool[,] map) => map;
+
+    public static bool[,] Generate(int width, int height, int seed, double fill, int steps) => new bool[height, width];
+
+    public static int CountFloor(bool[,] map) => 0;
+}
+--- solution
+static class Caves
+{
+    public static bool[,] Step(bool[,] map)
+    {
+        int h = map.GetLength(0), w = map.GetLength(1);
+        var next = new bool[h, w];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                if (y == 0 || x == 0 || y == h - 1 || x == w - 1) { next[y, x] = true; continue; }
+                int walls = 0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0) continue;
+                        int ny = y + dy, nx = x + dx;
+                        if (ny < 0 || nx < 0 || ny >= h || nx >= w || map[ny, nx]) walls++;
+                    }
+                next[y, x] = walls >= 5 || (walls == 4 && map[y, x]);
+            }
+        }
+        return next;
+    }
+
+    public static bool[,] Generate(int width, int height, int seed, double fill, int steps)
+    {
+        var rng = new Random(seed);
+        var map = new bool[height, width];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                bool border = y == 0 || x == 0 || y == height - 1 || x == width - 1;
+                map[y, x] = border || rng.NextDouble() < fill;
+            }
+        for (int i = 0; i < steps; i++) map = Step(map);
+        return map;
+    }
+
+    public static int CountFloor(bool[,] map)
+    {
+        int n = 0;
+        foreach (bool wall in map) if (!wall) n++;
+        return n;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static bool[,] Parse(params string[] rows)
+    {
+        var m = new bool[rows.Length, rows[0].Length];
+        for (int y = 0; y < rows.Length; y++) for (int x = 0; x < rows[0].Length; x++) m[y, x] = rows[y][x] == '#';
+        return m;
+    }
+
+    static string Show(bool[,] m)
+    {
+        var lines = new List<string>();
+        for (int y = 0; y < m.GetLength(0); y++)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int x = 0; x < m.GetLength(1); x++) sb.Append(m[y, x] ? '#' : '.');
+            lines.Add(sb.ToString());
+        }
+        return string.Join("\n", lines);
+    }
+
+    [Test("one smoothing step")]
+    public static void OneStep()
+    {
+        var map = Parse(
+            "######",
+            "#.#..#",
+            "#..#.#",
+            "##...#",
+            "#.#..#",
+            "######");
+        CF.Output("######\n######\n##...#\n##...#\n###.##\n######", Show(Caves.Step(map)), "Step(map)");
+        CF.Equal("######\n#.#..#\n#..#.#\n##...#\n#.#..#\n######", Show(map), "Step must not change the map it was given");
+    }
+
+    [Test("same seed, same cave")]
+    public static void Seeded()
+    {
+        var a = Caves.Generate(30, 20, 7, 0.45, 4);
+        var b = Caves.Generate(30, 20, 7, 0.45, 4);
+        CF.Equal(Show(a), Show(b), "two caves from seed 7");
+        CF.Equal((20, 30), (a.GetLength(0), a.GetLength(1)), "(height, width)");
+        CF.True(Show(a) != Show(Caves.Generate(30, 20, 8, 0.45, 4)), "a different seed should give a different cave");
+    }
+
+    [Test("matches the reference generator", Hidden = true)]
+    public static void Reference()
+    {
+        var rng = new Random(123);
+        var map = new bool[12, 16];
+        for (int y = 0; y < 12; y++)
+            for (int x = 0; x < 16; x++)
+                map[y, x] = y == 0 || x == 0 || y == 11 || x == 15 || rng.NextDouble() < 0.45;
+        var expected = Caves.Step(Caves.Step(map));
+        var got = Caves.Generate(16, 12, 123, 0.45, 2);
+        CF.Equal(Show(expected), Show(got), "Generate(16, 12, 123, 0.45, 2)");
+        CF.Equal(Show(expected).Count(c => c == '.'), Caves.CountFloor(got), "CountFloor");
+        CF.Equal(0, Caves.CountFloor(Caves.Generate(5, 5, 1, 1.0, 3)), "a map filled with walls has no floor");
+    }
+}
+--- hints
+- Build a brand-new `bool[,]` in `Step` and read only from the old map.
+- Count the 8 neighbours with two nested loops from -1 to 1, skipping `(0, 0)`; out-of-bounds counts as a wall.
+- New value: `walls >= 5 || (walls == 4 && oldValue)`. Only call `NextDouble()` for non-border cells (the `||` short-circuit is handy).
+--- why
+Each smoothing pass makes a cell agree with the majority of its neighbours, so isolated specks disappear and walls clump into caverns. Reading from the old map and writing a new one keeps every cell's update based on the same generation, and a fixed seed with a fixed order of random calls makes the result reproducible.
+--- mistakes
+- Updating the map in place, so cells see a mix of old and new neighbours.
+- Calling `NextDouble()` for border cells too, which shifts the random sequence and changes the whole cave.
+
+=== lesson cs-69-04
+title: Versioned save files
+type: code
+difficulty: 4
+minutes: 15
+skills: games, json, versioning
+--- objective
+Save and load game state as JSON, upgrading old save files to the current format.
+--- explain
+Games change after release, and so does what's in a save file. Players get angry when an update breaks their 200-hour save, so a save format has a **version number**, and the loader **migrates** old versions:
+
+```json
+{ "Version": 1, "Name": "Kai", "Level": 7, "Coins": 120 }                       ← v1
+{ "Version": 2, "Name": "Kai", "Level": 7, "Gold": 120, "Inventory": ["Sword"] } ← v2
+```
+
+Version 2 renamed `Coins` to `Gold` and added an inventory. The loader reads the version first with `JsonDocument`, then reads the fields for that version:
+
+```csharp
+using var doc = JsonDocument.Parse(json);
+var root = doc.RootElement;
+int version = root.TryGetProperty("Version", out var v) ? v.GetInt32() : 1;
+```
+
+A save from a *newer* game version can't be loaded safely: refuse it with a clear error instead of corrupting it. (Mods face the same problem: many games store mod data in the save too.)
+--- task
+Write `static class SaveSystem` with `const int CurrentVersion = 2` and:
+
+- `static string Save(GameState s)` — JSON with properties `Version` (2), `Name`, `Level`, `Gold`, `Inventory`
+- `static GameState Load(string json)`:
+  - version 2: read the fields as saved
+  - version 1 (or no `Version` property): `Gold` comes from `Coins`, `Inventory` starts empty
+  - a version above 2: throw `InvalidDataException` whose message contains the version number
+
+`class GameState { string Name; int Level; int Gold; List<string> Inventory }` is provided (properties).
+--- starter
+using System.Text.Json;
+
+static class SaveSystem
+{
+    public const int CurrentVersion = 2;
+
+    public static string Save(GameState s) => JsonSerializer.Serialize(s);
+
+    public static GameState Load(string json) => JsonSerializer.Deserialize<GameState>(json)!;
+}
+
+class GameState
+{
+    public string Name { get; set; } = "";
+    public int Level { get; set; }
+    public int Gold { get; set; }
+    public List<string> Inventory { get; set; } = new();
+}
+--- solution
+using System.Text.Json;
+
+static class SaveSystem
+{
+    public const int CurrentVersion = 2;
+
+    public static string Save(GameState s) => JsonSerializer.Serialize(new
+    {
+        Version = CurrentVersion,
+        s.Name,
+        s.Level,
+        s.Gold,
+        s.Inventory,
+    });
+
+    public static GameState Load(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        int version = root.TryGetProperty("Version", out var v) ? v.GetInt32() : 1;
+        if (version > CurrentVersion)
+            throw new InvalidDataException($"This save was made by a newer version of the game (save version {version}).");
+
+        var state = new GameState
+        {
+            Name = root.GetProperty("Name").GetString() ?? "",
+            Level = root.GetProperty("Level").GetInt32(),
+        };
+        if (version == 1)
+        {
+            state.Gold = root.TryGetProperty("Coins", out var coins) ? coins.GetInt32() : 0;
+        }
+        else
+        {
+            state.Gold = root.GetProperty("Gold").GetInt32();
+            if (root.TryGetProperty("Inventory", out var inv))
+                state.Inventory = inv.EnumerateArray().Select(e => e.GetString() ?? "").ToList();
+        }
+        return state;
+    }
+}
+
+class GameState
+{
+    public string Name { get; set; } = "";
+    public int Level { get; set; }
+    public int Gold { get; set; }
+    public List<string> Inventory { get; set; } = new();
+}
+--- tests
+using CodeForge.Testing;
+using System.Text.Json;
+
+public static class LessonTests
+{
+    [Test("save includes the version")]
+    public static void SaveVersion()
+    {
+        var json = SaveSystem.Save(new GameState { Name = "Kai", Level = 7, Gold = 120, Inventory = { "Sword", "Map" } });
+        using var doc = JsonDocument.Parse(json);
+        CF.Equal(2, doc.RootElement.GetProperty("Version").GetInt32(), "Version in the saved JSON");
+        CF.Equal(120, doc.RootElement.GetProperty("Gold").GetInt32(), "Gold in the saved JSON");
+    }
+
+    [Test("round trip")]
+    public static void RoundTrip()
+    {
+        var s = SaveSystem.Load(SaveSystem.Save(new GameState { Name = "Ana", Level = 3, Gold = 9, Inventory = { "Bow" } }));
+        CF.Equal(("Ana", 3, 9), (s.Name, s.Level, s.Gold), "(Name, Level, Gold)");
+        CF.Sequence(new[] { "Bow" }, s.Inventory, "Inventory");
+    }
+
+    [Test("migrating version 1 saves")]
+    public static void Migrate()
+    {
+        var s = SaveSystem.Load("{\"Version\":1,\"Name\":\"Kai\",\"Level\":7,\"Coins\":120}");
+        CF.Equal(("Kai", 7, 120), (s.Name, s.Level, s.Gold), "(Name, Level, Gold) from a v1 save");
+        CF.Equal(0, s.Inventory.Count, "a v1 save has an empty inventory");
+        var old = SaveSystem.Load("{\"Name\":\"Old\",\"Level\":1,\"Coins\":5}");
+        CF.Equal(5, old.Gold, "a save with no Version is version 1");
+    }
+
+    [Test("saves from the future", Hidden = true)]
+    public static void Future()
+    {
+        try
+        {
+            SaveSystem.Load("{\"Version\":3,\"Name\":\"X\",\"Level\":1,\"Gold\":1}");
+            CF.True(false, "Loading a version 3 save should throw.");
+        }
+        catch (InvalidDataException e)
+        {
+            CF.True(e.Message.Contains('3'), "The error should say which version the save is.");
+        }
+    }
+}
+--- hints
+- Serialize an anonymous object `new { Version = CurrentVersion, s.Name, s.Level, s.Gold, s.Inventory }` so the version is included.
+- In `Load`, parse with `JsonDocument` and read `Version` with `TryGetProperty`, defaulting to 1.
+- For version 1 read `Coins`; for version 2 read `Gold` and `Inventory` (`EnumerateArray()`).
+--- why
+Reading the version first lets one loader understand every format the game has ever written, upgrading old saves into today's `GameState`. Refusing newer saves protects players from silently losing data they'd want if they updated the game.
+--- mistakes
+- Deserializing straight into `GameState`, which silently sets `Gold` to 0 for v1 saves.
+- Writing saves without a version, making future migrations guesswork.
+
+=== lesson cs-69-05
+title: Chapter exam — AI, generation and saves
+type: exam
+minutes: 6
+skills: games, ai
+--- question
+Why does A* use the Manhattan distance on a 4-direction grid?
+[x] It never overestimates the remaining distance, so the path found is the shortest
+[ ] It's the exact remaining distance even around walls
+[ ] It makes A* explore every tile
+> An admissible (never-overestimating) heuristic keeps A* optimal while letting it head towards the goal.
+--- question
+A Selector's first child fails and its second child returns Running. What does the Selector return?
+[x] Running, without ticking the third child
+[ ] Failure
+[ ] Success
+> A Selector stops at the first child that doesn't fail and returns its status.
+--- predict
+What does this print?
+```csharp
+var a = new Random(5);
+var b = new Random(5);
+Console.WriteLine(a.Next(100) == b.Next(100));
+```
+> Two generators with the same seed produce the same sequence.
+--- predict
+What does this print?
+```csharp
+var q = new PriorityQueue<string, int>();
+q.Enqueue("far", 9);
+q.Enqueue("near", 2);
+q.Enqueue("mid", 5);
+Console.WriteLine(q.Dequeue() + " " + q.Dequeue());
+```
+> PriorityQueue dequeues the lowest priority value first.
+--- question
+A player opens a save made by a newer version of the game. What should an older version do?
+[x] Refuse to load it with a clear message
+[ ] Load it and ignore the fields it doesn't know
+[ ] Delete it
+> Loading and re-saving would throw away the newer data; refusing protects the player's save.

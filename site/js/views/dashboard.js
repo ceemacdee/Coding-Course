@@ -14,7 +14,7 @@ export function render(root) {
   const courseId = st.activeCourse;
   const idx = getIndex(courseId);
   const next = idx ? S.currentLesson(idx) : null;
-  const name = st.name || 'engineer';
+  const name = st.name || 'game dev';
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
@@ -56,7 +56,7 @@ export function render(root) {
     columnChart(days, { caption: 'XP earned per day over the last seven days', unit: 'XP' }));
 
   // Course progress
-  const courseCards = ['python', 'csharp'].map((c) => {
+  const courseCards = ['csharp', 'python'].map((c) => {
     const ix = getIndex(c);
     if (!ix) return null;
     const p = S.courseProgress(ix);

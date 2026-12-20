@@ -1,0 +1,196 @@
+chapter: py-62
+title: Capstone — a moddable arena
+level: gamesadv
+summary: A turn-based arena built for mods from the start — damage modifiers and death hooks that mods plug into — and a mod loader that handles dependencies and broken mods.
+
+=== lesson py-62-01
+title: The moddable arena
+type: project
+difficulty: 5
+minutes: 28
+skills: games, modding, classes, functions
+project: py-moddable-arena
+--- objective
+Build a combat engine whose rules mods can change, and the loader that installs those mods.
+--- explain
+Moddable games have the same shape whatever the language:
+
+- **The game** routes the important calculations through **hooks** instead of hard-coding them. Here, every hit's damage passes through a list of **modifiers**, and every defeat is announced to a list of **death handlers**.
+- **Mods** are plain data plus a `setup(arena)` function that adds modifiers and handlers.
+- **The loader** installs mods so that dependencies come first, logs what happened, and survives broken mods.
+
+Units are dictionaries: `{"name": "Kai", "hp": 20, "attack": 8, "armor": 1}`.
+--- task
+**1. `class Arena`** with attributes `modifiers` (list), `death_handlers` (list) and `log` (list of strings), and:
+
+- `damage(attacker, defender)` — starts at `max(1, attacker["attack"] - defender["armor"])`, then passes it through each modifier in order: `value = modifier(attacker, defender, value)`. Returns the result, but never below 0.
+- `fight(a, b, max_rounds=50)` — each round `a` attacks `b`, then (if `b` is still standing) `b` attacks `a`. An attack lowers the defender's `hp` by the damage (never below 0) and logs `"<attacker> hits <defender> for <d> (<defender> HP <hp>)"`. When `hp` reaches 0, log `"<name> is defeated"`, call every death handler with the defeated unit, and return the winner's name. Return `"Draw"` after `max_rounds` rounds.
+
+**2. `load_mods(arena, mods)`**, where each mod is a dict with `"id"`, `"requires"` (list) and `"setup"` (function). Repeatedly pick the alphabetically first remaining mod whose requirements have **all loaded successfully** and call `setup(arena)`: log `"Loaded <id>"`, or `"Failed <id>: <message>"` if it raised. When none can be picked, log `"Skipped <id>"` for each one left, alphabetically. Return the list of loaded ids. Logs go to `arena.log`.
+--- starter
+class Arena:
+    def __init__(self):
+        self.log = []
+
+    def fight(self, a, b, max_rounds=50):
+        return "Draw"
+
+
+def load_mods(arena, mods):
+    return []
+--- solution
+class Arena:
+    def __init__(self):
+        self.modifiers = []
+        self.death_handlers = []
+        self.log = []
+
+    def damage(self, attacker, defender):
+        value = max(1, attacker["attack"] - defender["armor"])
+        for modifier in self.modifiers:
+            value = modifier(attacker, defender, value)
+        return max(0, value)
+
+    def _strike(self, attacker, defender):
+        d = self.damage(attacker, defender)
+        defender["hp"] = max(0, defender["hp"] - d)
+        self.log.append(f"{attacker['name']} hits {defender['name']} for {d} ({defender['name']} HP {defender['hp']})")
+        if defender["hp"] > 0:
+            return False
+        self.log.append(f"{defender['name']} is defeated")
+        for handler in list(self.death_handlers):
+            handler(defender)
+        return True
+
+    def fight(self, a, b, max_rounds=50):
+        for _ in range(max_rounds):
+            if self._strike(a, b):
+                return a["name"]
+            if self._strike(b, a):
+                return b["name"]
+        return "Draw"
+
+
+def load_mods(arena, mods):
+    pending = sorted(mods, key=lambda m: m["id"])
+    loaded = []
+    while True:
+        ready = [m for m in pending if all(req in loaded for req in m["requires"])]
+        if not ready:
+            break
+        mod = ready[0]
+        pending.remove(mod)
+        try:
+            mod["setup"](arena)
+        except Exception as e:
+            arena.log.append(f"Failed {mod['id']}: {e}")
+        else:
+            loaded.append(mod["id"])
+            arena.log.append(f"Loaded {mod['id']}")
+    for mod in pending:
+        arena.log.append(f"Skipped {mod['id']}")
+    return loaded
+--- tests
+def unit(name, hp, attack, armor):
+    return {"name": name, "hp": hp, "attack": attack, "armor": armor}
+
+@cf.test("a plain fight")
+def _():
+    arena = cf.guard(cf.cls("Arena"))
+    cf.equal("Kai", arena.fight(unit("Kai", 20, 8, 1), unit("Goblin", 12, 5, 2)), "winner")
+    cf.equal(["Kai hits Goblin for 6 (Goblin HP 6)", "Goblin hits Kai for 4 (Kai HP 16)",
+              "Kai hits Goblin for 6 (Goblin HP 0)", "Goblin is defeated"], arena.log, "log")
+
+@cf.test("draws and minimum damage")
+def _():
+    arena = cf.cls("Arena")()
+    a, b = unit("Wall", 100, 1, 50), unit("Rock", 100, 1, 50)
+    cf.equal("Draw", arena.fight(a, b, 3), "result after 3 rounds")
+    cf.equal((97, 97), (a["hp"], b["hp"]), "each hit does at least 1 damage")
+
+@cf.test("mods change damage and react to deaths")
+def _():
+    m = cf.module()
+    arena = m.Arena()
+    deaths = []
+    mods = [
+        {"id": "sharp-blades", "requires": [], "setup": lambda ar: ar.modifiers.append(lambda a, d, v: v + 2)},
+        {"id": "graveyard", "requires": [], "setup": lambda ar: ar.death_handlers.append(lambda u: deaths.append(u["name"]))},
+        {"id": "ghost-armor", "requires": ["sharp-blades"],
+         "setup": lambda ar: ar.modifiers.append(lambda a, d, v: 0 if d["name"] == "Ghost" else v)},
+    ]
+    cf.equal(["graveyard", "sharp-blades", "ghost-armor"], m.load_mods(arena, mods), "load order")
+    arena.log.clear()
+    cf.equal("Ghost", arena.fight(unit("Kai", 10, 3, 0), unit("Ghost", 5, 4, 0)), "the ghost takes no damage")
+    cf.equal("Kai hits Ghost for 0 (Ghost HP 5)", arena.log[0], "first log line")
+    cf.equal(["Kai"], deaths, "death handlers")
+
+@cf.test("dependencies, failures and skips", hidden=True)
+def _():
+    m = cf.module()
+    arena = m.Arena()
+    order = []
+
+    def mod(mod_id, *requires):
+        return {"id": mod_id, "requires": list(requires), "setup": lambda ar: order.append(mod_id)}
+
+    def broken(ar):
+        raise ValueError("bad data")
+
+    mods = [mod("weapons", "core"), mod("core"), {"id": "broken", "requires": [], "setup": broken},
+            mod("needs-broken", "broken"), mod("needs-missing", "physics"), mod("cycle-a", "cycle-b"),
+            mod("cycle-b", "cycle-a"), mod("aaa-skins", "weapons")]
+    cf.equal(["core", "weapons", "aaa-skins"], m.load_mods(arena, mods), "loaded ids")
+    cf.equal(["core", "weapons", "aaa-skins"], order, "setups called")
+    cf.equal(["Failed broken: bad data", "Loaded core", "Loaded weapons", "Loaded aaa-skins", "Skipped cycle-a",
+              "Skipped cycle-b", "Skipped needs-broken", "Skipped needs-missing"], arena.log, "log")
+--- hints
+- Write a helper `_strike(attacker, defender)` that returns `True` when the defender is defeated; `fight` then alternates two calls per round.
+- `damage` starts from the base formula and feeds the value through every modifier with `value = modifier(attacker, defender, value)`.
+- For the loader: sort by id once; in a loop, find the first mod whose `requires` are all in `loaded`; stop when there is none.
+--- why
+Because damage and deaths always flow through the arena's hook lists, any mod can change or observe combat without the game knowing it exists. The loader's single rule ("first mod whose requirements loaded") covers dependency order, missing mods, failed dependencies and cycles at once.
+--- mistakes
+- Computing damage inside `fight` and bypassing the modifiers.
+- Letting a defeated unit strike back in the same round.
+- Loading a mod whose dependency failed.
+
+=== lesson py-62-02
+title: Final exam — games and mods
+type: exam
+minutes: 8
+skills: games, modding
+--- question
+What makes a game easy to mod with data alone?
+[x] Keeping its content in data files the game loads at start-up
+[ ] Writing it in Python
+[ ] Using lots of global variables
+> Data-driven content can be patched without touching code.
+--- question
+Which standard-library module gives you a topological sort for mod load order?
+[x] graphlib
+[ ] heapq
+[ ] itertools
+> graphlib.TopologicalSorter orders nodes so each comes after its dependencies.
+--- predict
+What does this print?
+```python
+modifiers = [lambda v: v + 2, lambda v: v * 3]
+value = 4
+for m in modifiers:
+    value = m(value)
+print(value)
+```
+> Modifiers run in order: (4 + 2) × 3 = 18. Reversing the order would give 14, which is why mod order matters.
+--- question
+An enemy needs to walk around walls to reach the player. Which technique fits?
+[x] A* pathfinding
+[ ] A cellular automaton
+[ ] Monkey patching
+> A* finds shortest paths; cellular automata generate caves.
+--- question
+A mod crashes in its setup function. What should a good loader do?
+[x] Log the failure, skip mods that depend on it, and load the rest
+[ ] Stop loading all mods
+[ ] Ignore the error and mark the mod as loaded
+> Isolating failures keeps the game playable and tells the player which mod is broken.

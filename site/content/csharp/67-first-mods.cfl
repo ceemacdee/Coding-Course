@@ -1,0 +1,627 @@
+chapter: cs-67
+title: Your first mods
+level: games
+summary: What modding is and how games make room for it — read item data from text, apply balance mods, handle load order and conflicts, read config mods safely, and build a fully moddable shop.
+
+=== lesson cs-67-01
+title: What is a mod?
+type: quiz
+minutes: 6
+skills: modding
+--- explain
+A **mod** (modification) changes or adds to a game made by someone else. Modding has launched careers and even whole genres (Counter-Strike and Dota both started as mods). There are two big families:
+
+- **Data mods** change the game's *content*: item stats, enemy health, recipes, maps, textures, text. Many games load this content from data files (JSON, XML, CSV, plain text), so a data mod is "just" a different file. RimWorld's XML "Defs" and Minecraft's data packs work this way.
+- **Code mods** add *new behaviour*. The game (or a community tool) loads the mod's compiled code and lets it hook into the game. Many C# games are modded like this: **BepInEx** with **Harmony** for Unity games, **tModLoader** for Terraria and **SMAPI** for Stardew Valley.
+
+Games that want mods are designed for it: they keep content in data files, read settings from config files, and expose **hooks** (events) that mods can attach to. In this chapter you'll write the data side; the advanced tier builds a real mod loader with hooks and patches.
+
+**Modding responsibly:** back up your saves, install mods only from sources you trust (a code mod runs with the same rights as the game), read the game's rules about mods, and never use mods to cheat against other players online.
+--- question
+A mod changes a sword's damage from 12 to 15 by shipping a different `items.json`. What kind of mod is it?
+[x] A data mod
+[ ] A code mod
+[ ] A texture pack
+> It only changes content the game reads from a file; no new code runs.
+--- question
+Why does keeping item stats in a data file (instead of hard-coding them) help modders?
+[x] Mods can change the content without recompiling the game
+[ ] Data files make the game run faster
+[ ] C# can't store numbers in code
+> Data-driven design separates content from code, so designers and modders can change content freely.
+--- question
+Which of these is a sensible safety rule for installing code mods?
+[ ] Code mods are sandboxed, so any source is fine
+[x] Only install them from sources you trust, because they run with the game's permissions
+[ ] Delete your saves first
+> A code mod is a program. It can do anything the game can do on your computer.
+--- question
+BepInEx, tModLoader and SMAPI are examples of…
+[x] Mod loaders/frameworks that load C# code mods into games
+[ ] Game engines
+[ ] Programming languages
+> Each one loads mods' code into a game and gives them ways to hook into it.
+
+=== lesson cs-67-02
+title: Reading item data
+type: code
+difficulty: 2
+minutes: 9
+skills: modding, strings, exceptions, tuples
+--- objective
+Parse one line of an item data file into a name, damage and price, rejecting bad lines with a clear error.
+--- explain
+A simple item file has one item per line, with values separated by commas (the CSV idea):
+
+```
+Sword, 12, 50
+Bow, 8, 65
+```
+
+Parsing a line means: split it, trim the spaces, and convert the numbers.
+
+```csharp
+string[] parts = line.Split(',');
+string name = parts[0].Trim();
+int damage = int.Parse(parts[1].Trim());
+```
+
+Data written by modders *will* have mistakes. A game should report the bad line clearly instead of crashing somewhere deep inside: throw a `FormatException` with a helpful message, and let the loader decide what to do with it.
+--- task
+Write `(string Name, int Damage, int Price) ParseItem(string line)`.
+
+- The line must have exactly 3 comma-separated parts, a non-empty name, and two whole numbers.
+- Trim spaces around every part.
+- On any problem, throw a `FormatException` whose message contains the original line.
+--- starter
+(string Name, int Damage, int Price) ParseItem(string line)
+{
+    string[] parts = line.Split(',');
+    return (parts[0], int.Parse(parts[1]), int.Parse(parts[2]));
+}
+--- solution
+(string Name, int Damage, int Price) ParseItem(string line)
+{
+    string[] parts = line.Split(',');
+    if (parts.Length != 3) throw new FormatException($"Expected name, damage, price in: {line}");
+    string name = parts[0].Trim();
+    if (name.Length == 0) throw new FormatException($"Missing item name in: {line}");
+    if (!int.TryParse(parts[1].Trim(), out int damage) || !int.TryParse(parts[2].Trim(), out int price))
+        throw new FormatException($"Damage and price must be whole numbers in: {line}");
+    return (name, damage, price);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("a normal line")]
+    public static void Normal() => CF.Equal(("Sword", 12, 50), CF.Call<(string, int, int)>("ParseItem", "Sword, 12, 50"), "ParseItem(\"Sword, 12, 50\")");
+
+    [Test("extra spaces")]
+    public static void Spaces() => CF.Equal(("Fire Staff", 20, 120), CF.Call<(string, int, int)>("ParseItem", "  Fire Staff ,20,  120 "), "ParseItem with extra spaces");
+
+    [Test("bad lines are rejected")]
+    public static void Bad()
+    {
+        CF.Throws<FormatException>(() => CF.Call("ParseItem", "Sword, 12"), "a line with only 2 parts");
+        CF.Throws<FormatException>(() => CF.Call("ParseItem", "Sword, lots, 50"), "a damage that isn't a number");
+    }
+
+    [Test("helpful error messages", Hidden = true)]
+    public static void Messages()
+    {
+        foreach (var line in new[] { " , 3, 4", "Axe, 1, 2, 3", "Axe, 5, cheap" })
+        {
+            Exception? thrown = null;
+            try { CF.Call("ParseItem", line); }
+            catch (Exception e) { thrown = e.InnerException ?? e; }
+            CF.True(thrown is FormatException, $"\"{line}\" should be rejected with a FormatException");
+            CF.True(thrown!.Message.Contains(line), $"The error for \"{line}\" should include the line");
+        }
+    }
+}
+--- hints
+- Check `parts.Length` before reading `parts[1]` and `parts[2]`.
+- Use `int.TryParse` so a bad number becomes your own `FormatException` with a better message.
+- Put the original line in every message, e.g. ``$"... in: {line}"``.
+--- why
+Validating each piece and throwing one kind of exception with the offending line in the message gives modders an error they can act on, and lets the game's loader catch, report and skip bad lines.
+--- mistakes
+- Letting `IndexOutOfRangeException` escape for lines with too few parts.
+- Forgetting to trim, so `" Sword"` and `"Sword"` become different items.
+
+=== lesson cs-67-03
+title: A balance mod
+type: code
+difficulty: 3
+minutes: 11
+skills: modding, arrays, strings
+--- objective
+Apply a mod file's changes to the game's item stats.
+--- explain
+Most mods don't replace a whole data file; they **patch** it: "make the sword stronger" rather than "here is a whole new items file". That way, two mods that change different items can both work.
+
+Our patch format has one change per line:
+
+```
+// Balance pass by Kai
+Sword = 15      ← set the sword's damage to 15
+Bow += 4        ← add 4 to the bow's damage
+Axe += -3       ← negative changes are allowed
+```
+
+Item stats are kept in **parallel arrays**: `names[i]` and `damage[i]` describe the same item. To apply a line, find the item's index, then change `damage` at that index. Arrays are passed by reference, so changing `damage[i]` inside a method changes the caller's array.
+--- task
+Write `int ApplyMod(string[] names, int[] damage, string[] modLines)` that applies each line in order and returns how many lines were applied.
+
+- `Name = value` sets the damage; `Name += value` adds to it.
+- Item names match ignoring case; spaces around names and numbers are ignored.
+- Skip (don't count) blank lines, lines starting with `//`, lines for unknown items and lines whose value isn't a whole number.
+- Damage can't go below 0.
+--- starter
+int ApplyMod(string[] names, int[] damage, string[] modLines)
+{
+    int applied = 0;
+    foreach (string line in modLines)
+    {
+        string[] parts = line.Split('=');
+        int index = Array.IndexOf(names, parts[0]);
+        damage[index] = int.Parse(parts[1]);
+        applied++;
+    }
+    return applied;
+}
+--- solution
+int ApplyMod(string[] names, int[] damage, string[] modLines)
+{
+    int applied = 0;
+    foreach (string raw in modLines)
+    {
+        string line = raw.Trim();
+        if (line.Length == 0 || line.StartsWith("//")) continue;
+        int eq = line.IndexOf('=');
+        if (eq < 0) continue;
+        string left = line.Substring(0, eq).Trim();
+        bool add = left.EndsWith("+");
+        if (add) left = left.Substring(0, left.Length - 1).Trim();
+        if (!int.TryParse(line.Substring(eq + 1).Trim(), out int value)) continue;
+
+        int index = -1;
+        for (int i = 0; i < names.Length; i++)
+        {
+            if (string.Equals(names[i], left, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+        }
+        if (index < 0) continue;
+
+        damage[index] = Math.Max(0, add ? damage[index] + value : value);
+        applied++;
+    }
+    return applied;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (int, int[]) Apply(string[] names, int[] dmg, params string[] lines)
+    {
+        int n = CF.Call<int>("ApplyMod", names, dmg, lines);
+        return (n, dmg);
+    }
+
+    [Test("set and add")]
+    public static void SetAdd()
+    {
+        var (n, d) = Apply(new[] { "Sword", "Bow", "Axe" }, new[] { 12, 8, 14 }, "Sword = 15", "Bow += 4", "Axe+=-3");
+        CF.Equal(3, n, "lines applied");
+        CF.Sequence(new[] { 15, 12, 11 }, d, "damage after the mod");
+    }
+
+    [Test("comments, blanks and case")]
+    public static void Comments()
+    {
+        var (n, d) = Apply(new[] { "Sword", "Bow" }, new[] { 12, 8 }, "// balance pass", "", "  sWoRd   =  20 ", "BOW+=1");
+        CF.Equal(2, n, "lines applied");
+        CF.Sequence(new[] { 20, 9 }, d, "damage after the mod");
+    }
+
+    [Test("bad lines are skipped", Hidden = true)]
+    public static void Skips()
+    {
+        var (n, d) = Apply(new[] { "Sword", "Bow" }, new[] { 12, 8 }, "Laser = 99", "Sword = lots", "nonsense", "Bow += -50", "Sword += 1", "Sword += 1");
+        CF.Equal(3, n, "lines applied");
+        CF.Sequence(new[] { 14, 0 }, d, "damage after the mod (never below 0, applied in order)");
+    }
+}
+--- hints
+- Split each line at the first `'='` with `IndexOf`; if the left part ends with `+`, it's an "add" line.
+- Find the index with a loop and `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)`.
+- Use `continue` to skip a line as soon as you know it's invalid, and `Math.Max(0, …)` to keep damage non-negative.
+--- why
+Patching individual values instead of replacing the whole file is what lets several mods coexist. Skipping invalid lines (rather than crashing) keeps one typo from breaking the player's whole game.
+--- mistakes
+- Using `Array.IndexOf`, which is case-sensitive and gives `-1` for unknown items (then `damage[-1]` crashes).
+- Splitting `Bow += 4` at `'='` and trying to find an item called `"Bow +"`.
+
+=== lesson cs-67-04
+title: Load order and conflicts
+type: code
+difficulty: 3
+minutes: 12
+skills: modding, arrays, nested-loops
+--- objective
+Work out which mod "wins" each item and count conflicts between mods.
+--- explain
+Players often install many mods. When two mods change the same thing, the game needs a rule. The most common one is **load order**: mods are applied in a list order, and the **last one to change something wins**. Mod managers (and games such as Skyrim and RimWorld) show and let you edit this order.
+
+A **conflict** is when more than one mod touches the same item. Conflicts aren't always bugs, but a good mod manager reports them so players know which mod is overriding which.
+
+The mods are given as a **jagged array** `string[][] mods`: `mods[0]` is the first mod's lines, `mods[1]` the second's, and so on. Each line looks like `Item = value` or `Item += value`; only the item name before the `=` (and an optional `+`) matters here.
+--- task
+Write `(string[] Owners, int Conflicts) LoadOrder(string[] items, string[] modNames, string[][] mods)`.
+
+- `Owners[i]` is the name of the last mod (in load order) that changes `items[i]`, or `"base"` if none do.
+- `Conflicts` is the number of items changed by **two or more different** mods (a mod changing the same item twice doesn't conflict with itself).
+- Item names match ignoring case; ignore blank lines, `//` comments and lines for unknown items.
+--- starter
+(string[] Owners, int Conflicts) LoadOrder(string[] items, string[] modNames, string[][] mods)
+{
+    string[] owners = new string[items.Length];
+    for (int m = 0; m < mods.Length; m++)
+    {
+        foreach (string line in mods[m])
+        {
+            int i = Array.IndexOf(items, line.Split('=')[0]);
+            owners[i] = modNames[m];
+        }
+    }
+    return (owners, 0);
+}
+--- solution
+(string[] Owners, int Conflicts) LoadOrder(string[] items, string[] modNames, string[][] mods)
+{
+    string[] owners = new string[items.Length];
+    int[] modCount = new int[items.Length];
+    for (int i = 0; i < items.Length; i++) owners[i] = "base";
+
+    for (int m = 0; m < mods.Length; m++)
+    {
+        bool[] touchedByThisMod = new bool[items.Length];
+        foreach (string raw in mods[m])
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith("//")) continue;
+            string name = line.Split('=')[0].Trim().TrimEnd('+').Trim();
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (!string.Equals(items[i], name, StringComparison.OrdinalIgnoreCase)) continue;
+                owners[i] = modNames[m];
+                if (!touchedByThisMod[i])
+                {
+                    touchedByThisMod[i] = true;
+                    modCount[i]++;
+                }
+            }
+        }
+    }
+
+    int conflicts = 0;
+    foreach (int c in modCount) if (c >= 2) conflicts++;
+    return (owners, conflicts);
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (string[], int) Run(string[] items, string[] names, params string[][] mods)
+        => CF.Call<(string[], int)>("LoadOrder", items, names, mods);
+
+    [Test("last mod wins")]
+    public static void LastWins()
+    {
+        var (owners, conflicts) = Run(new[] { "Sword", "Bow", "Axe" }, new[] { "IronMod", "BalanceMod" },
+            new[] { "Sword = 20", "Bow += 2" }, new[] { "Sword = 15" });
+        CF.Sequence(new[] { "BalanceMod", "IronMod", "base" }, owners, "owners");
+        CF.Equal(1, conflicts, "conflicts");
+    }
+
+    [Test("no mods")]
+    public static void NoMods()
+    {
+        var (owners, conflicts) = Run(new[] { "Sword" }, new string[0]);
+        CF.Sequence(new[] { "base" }, owners, "owners");
+        CF.Equal(0, conflicts, "conflicts");
+    }
+
+    [Test("a mod doesn't conflict with itself", Hidden = true)]
+    public static void Self()
+    {
+        var (owners, conflicts) = Run(new[] { "Sword", "Bow", "Axe" }, new[] { "A", "B", "C" },
+            new[] { "sword = 1", "SWORD += 2", "// Axe = 3", "", "Laser = 9" },
+            new[] { "Bow+=1" },
+            new[] { " bow = 4 ", "Sword+=1" });
+        CF.Sequence(new[] { "C", "C", "base" }, owners, "owners");
+        CF.Equal(2, conflicts, "conflicts");
+    }
+}
+--- hints
+- Start every owner as `"base"`, then overwrite it each time a mod changes that item: the last write is the winner.
+- For conflicts, count how many **different** mods touched each item: an `int[]` counter plus a `bool[]` per mod that remembers what this mod already counted.
+- Get the item name with `line.Split('=')[0].Trim().TrimEnd('+').Trim()`.
+--- why
+Processing mods in load order and overwriting the owner naturally implements "last one wins". Counting distinct mods per item (rather than lines) gives a conflict report that matches what players care about: which mods are fighting over the same thing.
+--- mistakes
+- Counting every line, so one mod that changes an item twice shows a false conflict.
+- Forgetting the `"base"` default for items no mod touches.
+
+=== lesson cs-67-05
+title: Config files and safe defaults
+type: code
+difficulty: 2
+minutes: 9
+skills: modding, strings, validation
+--- objective
+Read a setting from a config file, falling back to a default and clamping to a safe range.
+--- explain
+Nearly every moddable game reads settings from a **config file**, and many simple mods are just config changes (more inventory slots, faster crafting, a different difficulty):
+
+```
+# GameSettings.cfg
+maxPlayers = 8
+inventorySlots = 40
+inventorySlots = 60   # a later line overrides an earlier one
+```
+
+A player or mod can write anything in there, so the game must be defensive:
+
+- missing or unreadable value → use the **default**
+- value out of range → **clamp** it to the allowed range (`Math.Clamp`)
+- comments after `#` are ignored
+--- task
+Write `int ReadSetting(string[] lines, string key, int defaultValue, int min, int max)`.
+
+- Each setting line is `key = value`. Text after a `#` on any line is a comment.
+- Keys match ignoring case and surrounding spaces. If the key appears more than once, the **last** valid one counts.
+- If there's no valid value for the key, return `defaultValue`; otherwise return the value clamped to `min..max`.
+--- starter
+int ReadSetting(string[] lines, string key, int defaultValue, int min, int max)
+{
+    foreach (string line in lines)
+    {
+        string[] parts = line.Split('=');
+        if (parts[0] == key) return int.Parse(parts[1]);
+    }
+    return defaultValue;
+}
+--- solution
+int ReadSetting(string[] lines, string key, int defaultValue, int min, int max)
+{
+    int? found = null;
+    foreach (string raw in lines)
+    {
+        string line = raw;
+        int hash = line.IndexOf('#');
+        if (hash >= 0) line = line.Substring(0, hash);
+        int eq = line.IndexOf('=');
+        if (eq < 0) continue;
+        if (!string.Equals(line.Substring(0, eq).Trim(), key.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+        if (int.TryParse(line.Substring(eq + 1).Trim(), out int value)) found = value;
+    }
+    return found is int v ? Math.Clamp(v, min, max) : defaultValue;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static readonly string[] Cfg =
+    {
+        "# GameSettings.cfg",
+        "maxPlayers = 8",
+        "inventorySlots = 40",
+        "InventorySlots = 60   # mod: bigger bags",
+        "difficulty = hard",
+        "spawnRate = 999",
+    };
+
+    [Test("reads a value")]
+    public static void Reads() => CF.Equal(8, CF.Call<int>("ReadSetting", Cfg, "maxPlayers", 4, 1, 16), "maxPlayers");
+
+    [Test("last value wins, comments ignored")]
+    public static void Last() => CF.Equal(60, CF.Call<int>("ReadSetting", Cfg, "inventorySlots", 20, 10, 100), "inventorySlots");
+
+    [Test("defaults and clamping")]
+    public static void Defaults()
+    {
+        CF.Equal(3, CF.Call<int>("ReadSetting", Cfg, "lives", 3, 1, 9), "a missing key");
+        CF.Equal(2, CF.Call<int>("ReadSetting", Cfg, "difficulty", 2, 1, 3), "a value that isn't a number");
+        CF.Equal(100, CF.Call<int>("ReadSetting", Cfg, "spawnRate", 50, 1, 100), "a value above the maximum");
+    }
+
+    [Test("a bad later line keeps the earlier good one", Hidden = true)]
+    public static void BadLater()
+    {
+        string[] cfg = { "volume = 70", "volume = loud", "  VOLUME=-5  # too quiet", "# volume = 100" };
+        CF.Equal(0, CF.Call<int>("ReadSetting", cfg, "volume", 50, 0, 100), "volume");
+        string[] cfg2 = { "volume = 70", "volume = loud" };
+        CF.Equal(70, CF.Call<int>("ReadSetting", cfg2, "volume", 50, 0, 100), "volume");
+    }
+}
+--- hints
+- Cut each line at `'#'` first, then split at the first `'='`.
+- Keep the last valid value in an `int?` (nullable int), starting as `null`.
+- At the end: `null` → default, otherwise `Math.Clamp(value, min, max)`.
+--- why
+Treating the config file as untrusted input — comments stripped, invalid values ignored, numbers clamped — means a typo in a mod can't crash the game or set it to an impossible state.
+--- mistakes
+- Returning the first match, so later overrides (from mods) are ignored.
+- Clamping the default too, or using the default when the value was merely out of range.
+
+=== lesson cs-67-06
+title: A moddable shop
+type: project
+difficulty: 3
+minutes: 18
+skills: modding, user-input, arrays, strings
+project: cs-moddable-shop
+--- objective
+Build a shop whose items come from data and whose stats can be changed by a mod, reporting bad mod lines.
+--- explain
+This project puts the chapter together into the kind of data pipeline real games run at start-up:
+
+1. **Load** the base item data.
+2. **Apply** mod patches in order, skipping (and reporting) anything invalid.
+3. **Show** the final content.
+
+This time a mod can change two stats, so a patch line names the item **and** the stat: `Sword.damage = 15`, `Bow.price += 10`.
+--- task
+Input format:
+
+1. A line with the number of items `n`, then `n` lines `Name, Damage, Price`
+2. A line with the number of mod lines `m`, then `m` mod lines
+
+Mod lines look like `Item.stat = value` or `Item.stat += value`, where stat is `damage` or `price` (both ignoring case, like item names). Values can't go below 0. Blank lines and `//` comments are ignored silently. Any other line that can't be applied prints `Skipped: <the line, trimmed>`.
+
+Finally print each item in the original order as `Name: D dmg, P gold`.
+
+Example input:
+
+```
+2
+Sword, 12, 50
+Bow, 8, 65
+2
+sword.DAMAGE += 3
+Bow.speed = 2
+```
+
+prints `Skipped: Bow.speed = 2`, then `Sword: 15 dmg, 50 gold` and `Bow: 8 dmg, 65 gold`.
+--- starter
+int n = int.Parse(Console.ReadLine()!);
+string[] names = new string[n];
+int[] damage = new int[n];
+int[] price = new int[n];
+// load the items, apply the mod, print the shop
+--- solution
+int n = int.Parse(Console.ReadLine()!);
+string[] names = new string[n];
+int[] damage = new int[n];
+int[] price = new int[n];
+for (int i = 0; i < n; i++)
+{
+    string[] parts = Console.ReadLine()!.Split(',');
+    names[i] = parts[0].Trim();
+    damage[i] = int.Parse(parts[1].Trim());
+    price[i] = int.Parse(parts[2].Trim());
+}
+
+int m = int.Parse(Console.ReadLine()!);
+for (int k = 0; k < m; k++)
+{
+    string line = (Console.ReadLine() ?? "").Trim();
+    if (line.Length == 0 || line.StartsWith("//")) continue;
+    if (!TryApply(line)) Console.WriteLine($"Skipped: {line}");
+}
+
+for (int i = 0; i < n; i++) Console.WriteLine($"{names[i]}: {damage[i]} dmg, {price[i]} gold");
+
+bool TryApply(string line)
+{
+    int eq = line.IndexOf('=');
+    if (eq < 0) return false;
+    string left = line.Substring(0, eq).Trim();
+    bool add = left.EndsWith("+");
+    if (add) left = left.Substring(0, left.Length - 1).Trim();
+    if (!int.TryParse(line.Substring(eq + 1).Trim(), out int value)) return false;
+    int dot = left.LastIndexOf('.');
+    if (dot < 0) return false;
+    string item = left.Substring(0, dot).Trim();
+    string stat = left.Substring(dot + 1).Trim().ToLower();
+    int index = -1;
+    for (int i = 0; i < n; i++)
+    {
+        if (string.Equals(names[i], item, StringComparison.OrdinalIgnoreCase)) index = i;
+    }
+    if (index < 0) return false;
+    if (stat == "damage") damage[index] = Math.Max(0, add ? damage[index] + value : value);
+    else if (stat == "price") price[index] = Math.Max(0, add ? price[index] + value : value);
+    else return false;
+    return true;
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    const string Items = "3\nSword, 12, 50\nBow, 8, 65\nFire Staff, 20, 120\n";
+
+    [Test("the example")]
+    public static void Example() => CF.Output("Skipped: Bow.speed = 2\nSword: 15 dmg, 50 gold\nBow: 8 dmg, 65 gold",
+        CF.Run("2\nSword, 12, 50\nBow, 8, 65\n2\nsword.DAMAGE += 3\nBow.speed = 2"));
+
+    [Test("no mod lines")]
+    public static void NoMod() => CF.Output("Sword: 12 dmg, 50 gold\nBow: 8 dmg, 65 gold\nFire Staff: 20 dmg, 120 gold", CF.Run(Items + "0"));
+
+    [Test("prices, names with spaces and comments")]
+    public static void Prices() => CF.Output("Sword: 12 dmg, 40 gold\nBow: 8 dmg, 65 gold\nFire Staff: 25 dmg, 0 gold",
+        CF.Run(Items + "4\n// cheaper gear\nSword.price += -10\nfire staff.Damage = 25\nFire Staff.price += -500"));
+
+    [Test("everything that should be skipped", Hidden = true)]
+    public static void Skips() => CF.Output("Skipped: Laser.damage = 5\nSkipped: Sword.damage = lots\nSkipped: Bow damage 3\nSkipped: Sword = 3\nSword: 12 dmg, 50 gold\nBow: 0 dmg, 65 gold\nFire Staff: 20 dmg, 120 gold",
+        CF.Run(Items + "6\nLaser.damage = 5\n  Sword.damage = lots  \nBow damage 3\n\nSword = 3\nbow.damage += -99"));
+}
+--- hints
+- Load the items exactly as in the item-data lesson, into parallel arrays.
+- For each mod line: split at the first `=`, strip a trailing `+`, then split the left side at its **last** `.` into item and stat.
+- Put the "apply one line" logic in a method that returns `true`/`false`, and print `Skipped:` when it returns `false`.
+--- why
+Splitting the work into load → patch → show mirrors how real games build their content at start-up. Reporting each skipped line, instead of crashing or silently ignoring it, is what makes a game pleasant to mod.
+--- mistakes
+- Splitting at the first `.`, which breaks for item names containing dots.
+- Printing `Skipped:` for blank lines or comments.
+- Applying a change to a stat that doesn't exist.
+
+=== lesson cs-67-07
+title: Chapter exam — your first mods
+type: exam
+minutes: 6
+skills: modding
+--- question
+Two mods both set the sword's damage. With "last one wins" load order, which value does the game use?
+[x] The value from the mod loaded last
+[ ] The value from the mod loaded first
+[ ] The average of the two
+> Mods are applied in order, so the last write is the one that stays.
+--- question
+A config file says `spawnRate = 999`, but the allowed range is 1–100. What should a robust game do?
+[x] Clamp it to 100
+[ ] Crash with an error
+[ ] Use 999 anyway
+> Clamping keeps the game in a valid state even when a mod or player writes an extreme value.
+--- predict
+What does this print?
+```csharp
+string line = "  Bow += 4 ";
+int eq = line.IndexOf('=');
+string left = line.Substring(0, eq).Trim();
+Console.WriteLine(left.EndsWith("+") + " " + left.TrimEnd('+').Trim());
+```
+> The text before '=' is "  Bow +", trimmed to "Bow +". It ends with '+', and trimming the '+' and spaces leaves "Bow".
+--- predict
+What does this print?
+```csharp
+int[] damage = { 12, 8 };
+Buff(damage);
+Console.WriteLine(damage[0]);
+
+void Buff(int[] d) => d[0] += 5;
+```
+> Arrays are reference types: the method changes the caller's array, so damage[0] becomes 17.
+--- question
+Why is it better for a mod to *patch* single values than to replace the game's whole data file?
+[x] Several mods that change different things can then work together
+[ ] Patches load faster
+[ ] Whole files can't be modded
+> If every mod shipped a full copy of the file, only the last mod's copy would survive.

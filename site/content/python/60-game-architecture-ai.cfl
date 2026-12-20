@@ -1,0 +1,594 @@
+chapter: py-60
+title: Game architecture and AI
+level: gamesadv
+summary: The structures behind real games — an entity-component system, an event bus with decorators, A* pathfinding with heapq, and seeded cellular-automata caves.
+
+=== lesson py-60-01
+title: An entity-component system
+type: code
+difficulty: 4
+minutes: 15
+skills: games, architecture, dataclasses, dictionaries
+--- objective
+Build a small entity-component system where systems query for entities that have certain components.
+--- explain
+Games prefer **composition** over deep inheritance:
+
+- an **entity** is just an id,
+- a **component** is plain data attached to it (`Position`, `Velocity`, `Health`),
+- a **system** is a function that runs over every entity that has the components it needs.
+
+```python
+world = World()
+ship = world.create_entity()
+world.add(ship, Position(0, 0))
+world.add(ship, Velocity(2, 1))
+for e in world.query(Position, Velocity):
+    ...
+```
+
+Store components per **type**: a dict from the component's class to a dict from entity id to component. `type(component)` gives the key. Mods love this design: a mod can invent its own component class and attach it to existing entities without touching the game's code.
+--- task
+Write `class World` with:
+
+- `create_entity()` — returns 1, 2, 3, … (ids are never reused)
+- `add(entity, component)` — adds or replaces the component of that type
+- `get(entity, component_type)` (raise `KeyError` if missing), `has(entity, component_type)`, `remove(entity, component_type)` (returns `True`/`False`)
+- `destroy(entity)` and `count()` (live entities)
+- `query(*component_types)` — sorted list of entity ids that have **all** the given types
+
+And `movement_system(world, dt)` that adds `velocity * dt` to the position of every entity with both. The `Position` and `Velocity` dataclasses are provided.
+--- starter
+from dataclasses import dataclass
+
+
+@dataclass
+class Position:
+    x: float
+    y: float
+
+
+@dataclass
+class Velocity:
+    x: float
+    y: float
+
+
+class World:
+    def create_entity(self):
+        return 0
+
+    def add(self, entity, component):
+        pass
+--- solution
+from dataclasses import dataclass
+
+
+@dataclass
+class Position:
+    x: float
+    y: float
+
+
+@dataclass
+class Velocity:
+    x: float
+    y: float
+
+
+class World:
+    def __init__(self):
+        self._stores = {}
+        self._alive = set()
+        self._next_id = 1
+
+    def create_entity(self):
+        entity = self._next_id
+        self._next_id += 1
+        self._alive.add(entity)
+        return entity
+
+    def add(self, entity, component):
+        self._stores.setdefault(type(component), {})[entity] = component
+
+    def get(self, entity, component_type):
+        if not self.has(entity, component_type):
+            raise KeyError(f"entity {entity} has no {component_type.__name__}")
+        return self._stores[component_type][entity]
+
+    def has(self, entity, component_type):
+        return entity in self._stores.get(component_type, {})
+
+    def remove(self, entity, component_type):
+        return self._stores.get(component_type, {}).pop(entity, None) is not None
+
+    def destroy(self, entity):
+        for store in self._stores.values():
+            store.pop(entity, None)
+        self._alive.discard(entity)
+
+    def count(self):
+        return len(self._alive)
+
+    def query(self, *component_types):
+        if not component_types:
+            return sorted(self._alive)
+        stores = [self._stores.get(t, {}) for t in component_types]
+        return sorted(e for e in stores[0] if all(e in s for s in stores[1:]))
+
+
+def movement_system(world, dt):
+    for e in world.query(Position, Velocity):
+        pos = world.get(e, Position)
+        vel = world.get(e, Velocity)
+        pos.x += vel.x * dt
+        pos.y += vel.y * dt
+--- tests
+from dataclasses import dataclass
+
+@dataclass
+class Health:
+    hp: int
+
+@cf.test("entities and components")
+def _():
+    m = cf.module()
+    w = cf.guard(m.World)
+    a, b = w.create_entity(), w.create_entity()
+    cf.equal((1, 2), (a, b), "the first two ids")
+    w.add(a, Health(10))
+    cf.true(w.has(a, Health), "a should have Health")
+    cf.true(not w.has(b, Health), "b has no Health")
+    cf.equal(10, w.get(a, Health).hp, "a's health")
+    w.add(a, Health(7))
+    cf.equal(7, w.get(a, Health).hp, "add replaces an existing component")
+    cf.raises(KeyError, w.get, b, Health, what="get() of a missing component")
+    cf.equal(True, w.remove(a, Health), "remove() of an existing component")
+    cf.equal(False, w.remove(a, Health), "remove() again")
+
+@cf.test("query and the movement system")
+def _():
+    m = cf.module()
+    w = m.World()
+    rock, ship, ghost, comet = (w.create_entity() for _ in range(4))
+    w.add(rock, m.Position(0, 0))
+    w.add(comet, m.Velocity(5, 5))
+    w.add(comet, m.Position(10, 10))
+    w.add(ship, m.Position(1, 2))
+    w.add(ship, m.Velocity(2, -1))
+    w.add(ghost, m.Velocity(9, 9))
+    cf.equal([ship, comet], w.query(m.Position, m.Velocity), "query(Position, Velocity)")
+    m.movement_system(w, 0.5)
+    cf.equal(m.Position(2, 1.5), w.get(ship, m.Position), "ship after 0.5 s")
+    cf.equal(m.Position(12.5, 12.5), w.get(comet, m.Position), "comet after 0.5 s")
+    cf.equal(m.Position(0, 0), w.get(rock, m.Position), "a rock without velocity doesn't move")
+
+@cf.test("destroying entities", hidden=True)
+def _():
+    m = cf.module()
+    w = m.World()
+    a, b = w.create_entity(), w.create_entity()
+    for e in (a, b):
+        w.add(e, m.Position(0, 0))
+        w.add(e, Health(1))
+    w.destroy(a)
+    cf.equal(1, w.count(), "count() after destroy")
+    cf.equal([b], w.query(m.Position, Health), "query after destroy")
+    cf.equal(3, w.create_entity(), "ids are never reused")
+--- hints
+- Keep `self._stores = {}` mapping each component class to `{entity: component}`; `setdefault` creates the inner dict.
+- For `query`, take the entities in the first type's store and keep those present in all the others, then `sorted(...)`.
+- Dataclass instances are mutable objects, so `movement_system` can change `pos.x` in place.
+--- why
+Storing components by type means adding a new kind of component (perhaps from a mod) needs no change to `World`. Systems only ask "which entities have these components?", which keeps data and behaviour separate and lets features be mixed freely.
+--- mistakes
+- Returning query results in dictionary order instead of sorting them.
+- Using the component's class name as the key, so two different classes with the same name collide.
+
+=== lesson py-60-02
+title: An event bus with decorators
+type: code
+difficulty: 4
+minutes: 13
+skills: games, events, decorators, closures
+--- objective
+Decouple game systems with an event bus whose handlers register themselves with decorators.
+--- explain
+When the player dies, the UI, audio, achievements and mods all want to react. Rather than the player calling each one, it **emits** an event and anyone interested **subscribes**. In Python, decorators make subscribing elegant:
+
+```python
+bus = EventBus()
+
+@bus.on("player_died")
+def show_game_over(name, cause):
+    print(f"{name} was defeated by {cause}")
+
+bus.emit("player_died", name="Kai", cause="lava")
+```
+
+`bus.on("player_died")` returns a decorator; the decorator registers the function and returns it **unchanged**, so it can still be called normally.
+
+A **once** handler removes itself after its first call (perfect for "first blood" achievements). Handlers may subscribe or unsubscribe while an event is being emitted, so loop over a **copy** of the handler list.
+--- task
+Write `class EventBus` with:
+
+- `on(event)` — decorator that subscribes the function to `event` and returns it unchanged
+- `once(event)` — like `on`, but the handler is removed just before its first call
+- `off(event, handler)` — unsubscribes; returns `True` if it was subscribed
+- `emit(event, **data)` — calls each handler subscribed at the moment `emit` starts, in subscription order, with `**data`, and returns how many were called
+--- starter
+class EventBus:
+    def __init__(self):
+        self.handlers = []
+
+    def on(self, event):
+        def decorator(fn):
+            self.handlers.append(fn)
+        return decorator
+
+    def emit(self, event, **data):
+        for fn in self.handlers:
+            fn(**data)
+        return len(self.handlers)
+--- solution
+class EventBus:
+    def __init__(self):
+        self._handlers = {}
+
+    def on(self, event):
+        def decorator(fn):
+            self._handlers.setdefault(event, []).append(fn)
+            return fn
+        return decorator
+
+    def once(self, event):
+        def decorator(fn):
+            def wrapper(**data):
+                self.off(event, wrapper)
+                return fn(**data)
+            self._handlers.setdefault(event, []).append(wrapper)
+            return fn
+        return decorator
+
+    def off(self, event, handler):
+        handlers = self._handlers.get(event, [])
+        if handler in handlers:
+            handlers.remove(handler)
+            return True
+        return False
+
+    def emit(self, event, **data):
+        snapshot = list(self._handlers.get(event, []))
+        for fn in snapshot:
+            fn(**data)
+        return len(snapshot)
+--- tests
+@cf.test("decorators subscribe handlers")
+def _():
+    bus = cf.guard(cf.cls("EventBus"))
+    log = []
+
+    @bus.on("player_died")
+    def ui(name, cause):
+        log.append(f"ui:{name}:{cause}")
+
+    @bus.on("player_died")
+    def audio(name, cause):
+        log.append("audio")
+
+    @bus.on("coin")
+    def coin(value):
+        log.append(f"coin:{value}")
+
+    cf.equal(2, bus.emit("player_died", name="Kai", cause="lava"), "handlers called for player_died")
+    cf.equal(1, bus.emit("coin", value=5), "handlers called for coin")
+    cf.equal(0, bus.emit("nothing"), "an event nobody listens to")
+    cf.equal(["ui:Kai:lava", "audio", "coin:5"], log, "calls")
+    cf.true(callable(ui) and ui.__name__ == "ui", "on() must return the function unchanged")
+
+@cf.test("off and once")
+def _():
+    bus = cf.cls("EventBus")()
+    calls = []
+
+    @bus.on("hit")
+    def logger():
+        calls.append("logger")
+
+    @bus.once("hit")
+    def first_blood():
+        calls.append("first blood")
+
+    bus.emit("hit")
+    bus.emit("hit")
+    cf.equal(["logger", "first blood", "logger"], calls, "calls")
+    cf.equal(True, bus.off("hit", logger), "off() of a subscribed handler")
+    cf.equal(False, bus.off("hit", logger), "off() again")
+    cf.equal(0, bus.emit("hit"), "nothing left after off()")
+
+@cf.test("subscribing during emit", hidden=True)
+def _():
+    bus = cf.cls("EventBus")()
+    log = []
+
+    @bus.on("tick")
+    def spawner():
+        log.append("spawner")
+        bus.on("tick")(lambda: log.append("late"))
+
+    cf.equal(1, bus.emit("tick"), "first emit")
+    cf.equal(2, bus.emit("tick"), "second emit")
+    cf.equal(["spawner", "spawner", "late"], log, "calls")
+--- hints
+- Store `{event: [handlers]}`. `on(event)` returns an inner `decorator(fn)` that appends `fn` and **returns** `fn`.
+- For `once`, register a small `wrapper(**data)` that calls `self.off(event, wrapper)` and then `fn(**data)`.
+- In `emit`, loop over `list(...)` of the handlers, so changes during the loop don't affect it.
+--- why
+Decorators keep registration right next to the handler's definition, and returning the function unchanged means decorated functions remain ordinary functions. Emitting to a snapshot makes self-removing (`once`) and newly added handlers behave predictably.
+--- mistakes
+- Forgetting `return fn` in the decorator, which replaces the decorated function with `None`.
+- Looping over the live list while a `once` handler removes itself, which skips the next handler.
+
+=== lesson py-60-03
+title: A* pathfinding with heapq
+type: code
+difficulty: 5
+minutes: 18
+skills: games, ai, algorithms, heapq
+--- objective
+Find the shortest path on a tile map with A*, using `heapq` as a priority queue.
+--- explain
+Enemies that walk around walls to reach you use **A\***. It explores tiles in order of `f = g + h`, where `g` is the cost so far and `h` estimates the cost left. On a 4-direction grid, the **Manhattan distance** `abs(x1 - x2) + abs(y1 - y2)` never overestimates, so A* returns a shortest path.
+
+`heapq` turns a list into a priority queue: `heappush(heap, (priority, item))` and `heappop(heap)` always returns the smallest.
+
+1. Push `(h(start), start)`; record `g[start] = 0`.
+2. Pop the best tile. If it's the goal, follow `came_from` back to the start and reverse.
+3. For each walkable neighbour, if the cost through this tile beats the best known `g`, record it and push it with priority `g + h`.
+--- task
+Write `find_path(level, start, goal)` where `level` is a list of strings with `"#"` for walls and positions are `(x, y)` tuples. Return the shortest path as a list of positions **including** start and goal (`[start]` if they're equal), or `None` if there's no path or the start or goal is a wall or off the map. Moves are up, down, left and right.
+--- starter
+def find_path(level, start, goal):
+    return [start, goal]
+--- solution
+import heapq
+
+
+def find_path(level, start, goal):
+    def walkable(p):
+        x, y = p
+        return 0 <= y < len(level) and 0 <= x < len(level[y]) and level[y][x] != "#"
+
+    def h(p):
+        return abs(p[0] - goal[0]) + abs(p[1] - goal[1])
+
+    if not walkable(start) or not walkable(goal):
+        return None
+    heap = [(h(start), start)]
+    g = {start: 0}
+    came_from = {}
+    while heap:
+        f, current = heapq.heappop(heap)
+        if f > g[current] + h(current):
+            continue
+        if current == goal:
+            path = [current]
+            while current in came_from:
+                current = came_from[current]
+                path.append(current)
+            return path[::-1]
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nxt = (current[0] + dx, current[1] + dy)
+            if not walkable(nxt):
+                continue
+            cost = g[current] + 1
+            if cost < g.get(nxt, float("inf")):
+                g[nxt] = cost
+                came_from[nxt] = current
+                heapq.heappush(heap, (cost + h(nxt), nxt))
+    return None
+--- tests
+def check(level, start, goal, steps):
+    path = cf.call("find_path", level, start, goal)
+    cf.true(path is not None, f"A path from {start} to {goal} exists, but find_path returned None.")
+    cf.equal(start, tuple(path[0]), "the first position")
+    cf.equal(goal, tuple(path[-1]), "the last position")
+    cf.equal(steps, len(path) - 1, "the number of steps (shortest path)")
+    for i in range(1, len(path)):
+        (ax, ay), (bx, by) = path[i - 1], path[i]
+        cf.equal(1, abs(ax - bx) + abs(ay - by), f"step {i} must move exactly one tile")
+        cf.true(level[by][bx] != "#", f"step {i} walks into a wall at {(bx, by)}")
+
+@cf.test("around a wall")
+def _():
+    level = [".....", ".###.", "...#.", "##.#.", "....."]
+    check(level, (0, 2), (4, 2), 8)
+    check(level, (0, 0), (0, 0), 0)
+
+@cf.test("no path")
+def _():
+    level = ["..#..", "..#..", "..#.."]
+    cf.equal(None, cf.call("find_path", level, (0, 0), (4, 2)), "a wall splits the map")
+    cf.equal(None, cf.call("find_path", level, (0, 0), (2, 1)), "the goal is a wall")
+    cf.equal(None, cf.call("find_path", level, (0, 0), (9, 9)), "the goal is off the map")
+
+@cf.test("a maze", hidden=True)
+def _():
+    level = ["..........", "########..", "..........", ".#########", ".........."]
+    check(level, (0, 0), (9, 4), 29)
+    check(level, (9, 0), (0, 4), 13)
+--- hints
+- Keep `g` (best known cost) and `came_from` dictionaries; push `(priority, position)` tuples onto the heap.
+- When you pop the goal, walk `came_from` back to the start and reverse the list.
+- Check bounds yourself before indexing: `level[-1]` wouldn't raise an error.
+--- why
+The heap always hands A* the most promising tile, so it heads towards the goal and only spreads out around obstacles. With an admissible heuristic, the first time the goal is popped its path is the shortest.
+--- mistakes
+- Returning when the goal is *pushed* instead of *popped*, which can give a longer path.
+- Indexing `level[x][y]` instead of `level[y][x]`.
+
+=== lesson py-60-04
+title: Procedural caves
+type: code
+difficulty: 4
+minutes: 15
+skills: games, procedural-generation, random, lists
+--- objective
+Generate natural-looking caves from a seed with a cellular automaton.
+--- explain
+Roguelikes and sandbox games generate their worlds with code. A classic cave generator is a **cellular automaton**:
+
+1. **Fill** the map randomly: each inner cell is a wall `#` with probability `fill`, else floor `.`. The border is always wall.
+2. **Smooth** it several times. For each inner cell, count the walls among its 8 neighbours:
+   - 5 or more → wall
+   - 3 or fewer → floor
+   - exactly 4 → unchanged
+
+   Build the whole new map from the old one; never update in place.
+
+The same seed always produces the same cave, so players can share seeds.
+--- task
+Write (maps are lists of strings of `#` and `.`):
+
+- `step(cave)` — returns a new map after one smoothing pass; border cells stay `#`
+- `generate(width, height, seed, fill, steps)` — `rng = random.Random(seed)`; fill row by row (`y` outer, `x` inner), calling `rng.random()` **once per inner cell only** (wall if `< fill`); then apply `step` `steps` times
+- `count_floor(cave)`
+--- starter
+import random
+
+
+def step(cave):
+    return cave
+
+
+def generate(width, height, seed, fill, steps):
+    return ["#" * width] * height
+
+
+def count_floor(cave):
+    return 0
+--- solution
+import random
+
+
+def step(cave):
+    h, w = len(cave), len(cave[0])
+    new = []
+    for y in range(h):
+        row = []
+        for x in range(w):
+            if y in (0, h - 1) or x in (0, w - 1):
+                row.append("#")
+                continue
+            walls = sum(
+                cave[y + dy][x + dx] == "#"
+                for dy in (-1, 0, 1)
+                for dx in (-1, 0, 1)
+                if (dx, dy) != (0, 0)
+            )
+            if walls >= 5:
+                row.append("#")
+            elif walls <= 3:
+                row.append(".")
+            else:
+                row.append(cave[y][x])
+        new.append("".join(row))
+    return new
+
+
+def generate(width, height, seed, fill, steps):
+    rng = random.Random(seed)
+    cave = []
+    for y in range(height):
+        row = ""
+        for x in range(width):
+            border = y in (0, height - 1) or x in (0, width - 1)
+            row += "#" if border or rng.random() < fill else "."
+        cave.append(row)
+    for _ in range(steps):
+        cave = step(cave)
+    return cave
+
+
+def count_floor(cave):
+    return sum(row.count(".") for row in cave)
+--- tests
+import random
+
+@cf.test("one smoothing step")
+def _():
+    cave = ["######", "#.#..#", "#..#.#", "##...#", "#.#..#", "######"]
+    before = list(cave)
+    cf.equal(["######", "######", "##...#", "##...#", "###.##", "######"], cf.call("step", cave), "step(cave)")
+    cf.equal(before, cave, "step must not change the map it was given")
+
+@cf.test("same seed, same cave")
+def _():
+    a = cf.call("generate", 30, 20, 7, 0.45, 4)
+    cf.equal(a, cf.call("generate", 30, 20, 7, 0.45, 4), "two caves from seed 7")
+    cf.equal((20, 30), (len(a), len(a[0])), "(height, width)")
+    cf.true(a != cf.call("generate", 30, 20, 8, 0.45, 4), "a different seed should give a different cave")
+
+@cf.test("matches the reference generator", hidden=True)
+def _():
+    rng = random.Random(123)
+    cave = ["".join("#" if y in (0, 11) or x in (0, 15) or rng.random() < 0.45 else "." for x in range(16)) for y in range(12)]
+    step = cf.fn("step")
+    expected = step(step(cave))
+    got = cf.call("generate", 16, 12, 123, 0.45, 2)
+    cf.equal(expected, got, "generate(16, 12, 123, 0.45, 2)")
+    cf.equal(sum(r.count(".") for r in expected), cf.call("count_floor", got), "count_floor")
+    cf.equal(0, cf.call("count_floor", cf.call("generate", 5, 5, 1, 1.0, 3)), "a map full of walls")
+--- hints
+- Inner cells always have 8 neighbours inside the map, so only the border needs special handling.
+- Count walls with `sum(cave[y + dy][x + dx] == "#" for ...)`: `True` counts as 1.
+- Use `border or rng.random() < fill` so the random number is only drawn for inner cells (`or` short-circuits).
+--- why
+Smoothing makes each cell follow the majority of its neighbours, turning noise into caverns. Building a new map keeps every cell's update based on the same generation, and drawing random numbers in a fixed order makes a seed reproduce its cave exactly.
+--- mistakes
+- Changing the map while counting neighbours, so later cells see half-updated data.
+- Drawing a random number for border cells, which shifts every later number and changes the cave.
+
+=== lesson py-60-05
+title: Chapter exam — architecture and AI
+type: exam
+minutes: 6
+skills: games, ai
+--- predict
+What does this print?
+```python
+import heapq
+heap = []
+for item in [(9, "far"), (2, "near"), (5, "mid")]:
+    heapq.heappush(heap, item)
+print(heapq.heappop(heap)[1], heapq.heappop(heap)[1])
+```
+> heappop always returns the smallest tuple, compared by its first element.
+--- predict
+What does this print?
+```python
+def on(event):
+    def decorator(fn):
+        print("registered", fn.__name__, "for", event)
+        return fn
+    return decorator
+
+@on("hit")
+def flash():
+    return "flash!"
+
+print(flash())
+```
+> The decorator runs once, when the function is defined, then hands the same function back, so calling it still works.
+--- question
+In an entity-component system, where does an entity's behaviour live?
+[x] In systems that process entities with certain components
+[ ] In the entity's subclass
+[ ] In the component's methods only
+> Entities are ids, components are data, systems are behaviour.
+--- question
+Why must the cave smoothing step build a new map instead of editing the old one?
+[x] So every cell is updated from the same previous generation
+[ ] Strings can't be changed in Python
+[ ] It's faster
+> Editing in place would let some cells see already-updated neighbours.

@@ -1,7 +1,7 @@
 {
-  "name": "CodeForge — Learn Python & C#",
+  "name": "CodeForge — Learn game dev in C# & Python",
   "short_name": "CodeForge",
-  "description": "Learn Python and C# from zero to advanced with real in-browser compilers, automated tests and gamified progress.",
+  "description": "Learn to make games and game mods in C# and Python, from zero to advanced, with real in-browser compilers, automated tests and gamified progress.",
   "start_url": "./#/",
   "scope": "./",
   "display": "standalone",

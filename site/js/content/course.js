@@ -3,7 +3,7 @@ import { parseChapter } from './parser.js';
 
 const indexes = {};
 const chapterCache = new Map();
-export const COURSE_IDS = ['python', 'csharp'];
+export const COURSE_IDS = ['csharp', 'python'];
 
 export async function loadIndex(courseId) {
   if (indexes[courseId]) return indexes[courseId];

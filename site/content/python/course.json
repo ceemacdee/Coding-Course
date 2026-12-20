@@ -2,8 +2,8 @@
  "id": "python",
  "lang": "python",
  "title": "Python",
- "tagline": "From your first print() to async services, algorithms and databases.",
- "description": "A complete path from zero programming experience to advanced Python: data structures, OOP, testing, algorithms, generators, decorators, async, sqlite3 and software design \u2014 all running on real CPython in your browser.",
+ "tagline": "Make games and mods with Python: text adventures, data mods, ECS, A*, plugin systems and monkey patching.",
+ "description": "The second CodeForge track: learn Python by making games and game mods. Start from zero, build your first games and data mods straight after the foundations, then cover OOP, testing, algorithms, decorators and async, and finish with game architecture, A* pathfinding, procedural caves, and a real Python mod system with graphlib load order, loading mods from source and reversible monkey patching. All running on real CPython in your browser.",
  "difficulty": "Beginner \u2192 Advanced",
  "icon": "python",
  "mainFile": "main.py",
@@ -14,12 +14,20 @@
    "title": "Foundations"
   },
   {
+   "id": "games",
+   "title": "Games & mods: the basics"
+  },
+  {
    "id": "intermediate",
    "title": "Intermediate"
   },
   {
    "id": "advanced",
    "title": "Advanced"
+  },
+  {
+   "id": "gamesadv",
+   "title": "Games & mods: advanced"
   }
  ],
  "chapters": [
@@ -90,6 +98,14 @@
   {
    "file": "17-debugging.cfl",
    "n": 17
+  },
+  {
+   "file": "58-first-games.cfl",
+   "n": 58
+  },
+  {
+   "file": "59-first-mods.cfl",
+   "n": 59
   },
   {
    "file": "18-scope.cfl",
@@ -250,6 +266,18 @@
   {
    "file": "57-capstone.cfl",
    "n": 57
+  },
+  {
+   "file": "60-game-architecture-ai.cfl",
+   "n": 60
+  },
+  {
+   "file": "61-mod-systems.cfl",
+   "n": 61
+  },
+  {
+   "file": "62-games-capstone.cfl",
+   "n": 62
   }
  ],
  "plan": [
@@ -337,6 +365,16 @@
    "n": 17,
    "title": "Debugging",
    "level": "beginner"
+  },
+  {
+   "n": 58,
+   "title": "Your first games",
+   "level": "games"
+  },
+  {
+   "n": 59,
+   "title": "Your first mods",
+   "level": "games"
   },
   {
    "n": 18,
@@ -537,6 +575,21 @@
    "n": 57,
    "title": "Final capstone project",
    "level": "advanced"
+  },
+  {
+   "n": 60,
+   "title": "Game architecture and AI",
+   "level": "gamesadv"
+  },
+  {
+   "n": 61,
+   "title": "Building a mod system",
+   "level": "gamesadv"
+  },
+  {
+   "n": 62,
+   "title": "Capstone \u2014 a moddable arena",
+   "level": "gamesadv"
   }
  ],
  "projects": [
@@ -777,6 +830,45 @@
    "description": "Implement a PID controller with anti-windup and tune a simulated heater to its setpoint.",
    "lessons": [
     "py-57-05"
+   ]
+  },
+  {
+   "id": "py-text-adventure",
+   "title": "Text adventure",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "dictionaries"
+   ],
+   "description": "A data-driven text adventure with rooms, items, a locked door and a win condition.",
+   "lessons": [
+    "py-58-05"
+   ]
+  },
+  {
+   "id": "py-moddable-bestiary",
+   "title": "Moddable bestiary",
+   "kind": "independent",
+   "tags": [
+    "modding",
+    "dictionaries"
+   ],
+   "description": "Load monsters, apply patches from several named mods, and report the lines that can't be applied.",
+   "lessons": [
+    "py-59-05"
+   ]
+  },
+  {
+   "id": "py-moddable-arena",
+   "title": "Moddable arena",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "modding"
+   ],
+   "description": "A combat engine with damage modifiers and death hooks, plus a mod loader with dependencies and failure isolation.",
+   "lessons": [
+    "py-62-01"
    ]
   }
  ]

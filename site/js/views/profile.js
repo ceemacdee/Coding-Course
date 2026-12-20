@@ -17,7 +17,7 @@ export function render(root) {
   const header = h('section.card.row', { style: { gap: '18px', flexWrap: 'wrap' } },
     h('div.avatar', { 'data-frame': st.cosmetics.equipped.frame || '' }, initials),
     h('div.grow',
-      h('div.row-wrap', h('h1', { style: { margin: 0 } }, st.name || 'Anonymous engineer'),
+      h('div.row-wrap', h('h1', { style: { margin: 0 } }, st.name || 'Anonymous game dev'),
         h('button.btn.btn-ghost.btn-sm', { type: 'button', onclick: async () => { const n = await promptDialog('Your name', 'Shown on your profile and certificates (stored only on this device)', st.name); if (n !== null) { S.setName(n); location.reload(); } } }, icon('edit'), 'Edit')),
       h('div.muted', `Level ${lv.level} · ${lv.title}${title ? ' · ' + title : ''}`),
       h('div.row', { style: { marginTop: '10px', maxWidth: '420px' } }, h('div.progress.grow', h('span', { style: { width: lv.pct + '%' } })), h('span.faint', { style: { fontSize: '.8rem' } }, `${lv.into}/${lv.need} XP`))),
@@ -47,7 +47,7 @@ export function render(root) {
     h('div.legend-scale', { style: { marginTop: '8px' } }, 'Less', [0, 1, 2, 3, 4].map((l) => h('span', { class: 'hm', style: { background: l ? `color-mix(in srgb, var(--accent) ${[0, 30, 55, 78, 100][l]}%, var(--surface-3))` : 'var(--surface-3)' } })), 'More XP'));
 
   const mastery = h('section.card', h('h2', 'Language mastery'),
-    h('div.grid.grid-2', ['python', 'csharp'].map((c) => {
+    h('div.grid.grid-2', ['csharp', 'python'].map((c) => {
       const idx = getIndex(c);
       if (!idx) return null;
       const p = S.courseProgress(idx);

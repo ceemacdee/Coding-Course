@@ -6,7 +6,7 @@ import { setCrumbs } from '../app.js';
 
 export function render(root) {
   setCrumbs([{ label: 'Projects' }]);
-  const sections = ['python', 'csharp'].map((course) => {
+  const sections = ['csharp', 'python'].map((course) => {
     const idx = getIndex(course);
     if (!idx) return null;
     const projects = idx.projects || [];
@@ -36,7 +36,7 @@ export function render(root) {
       planned.length ? h('p.faint', { style: { fontSize: '.84rem', marginTop: '10px' } }, 'In development: ' + planned.join(' · ')) : null);
   });
   root.append(h('div.page',
-    h('div.page-head', h('div', h('span.eyebrow', 'Build real things'), h('h1', 'Projects'), h('p', 'Multi-step builds that combine everything you have learned — including electronics, robotics and engineering simulations that run entirely in the browser. Guided projects give step-by-step support; independent projects give you only the requirements and the tests.'))),
+    h('div.page-head', h('div', h('span.eyebrow', 'Build real things'), h('h1', 'Projects'), h('p', 'Builds that combine everything you have learned — playable games, moddable shops and arenas, a mod loader, plus engineering and robotics simulations — all running in the browser. Guided projects give step-by-step support; independent projects give you only the requirements and the tests.'))),
     sections,
     h('div.notice', icon('info'), h('div', 'Your project files are saved automatically in this browser. Use the download button in the editor toolbar to export them as a .zip.'))));
 }

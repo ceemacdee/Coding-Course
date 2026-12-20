@@ -1,0 +1,324 @@
+chapter: cs-72
+title: Capstone — a moddable arena
+level: gamesadv
+summary: Bring it all together — a turn-based arena whose combat runs through patchable hooks and events, and a mod manager that loads code mods in dependency order and survives broken ones.
+
+=== lesson cs-72-01
+title: The moddable arena
+type: project
+difficulty: 5
+minutes: 30
+skills: games, modding, delegates, events, interfaces
+project: cs-moddable-arena
+--- objective
+Build a small game engine designed for mods from day one, and the manager that loads those mods.
+--- explain
+This capstone combines the game-architecture and modding chapters into the shape real moddable games have:
+
+- **The game** runs combat, but routes the damage calculation through a **hook** (so mods can patch it) and announces deaths through an **event** (so mods can react).
+- **Mods** implement an interface and receive the arena in `Apply`, where they add patches and subscribe to events.
+- **The mod manager** loads mods so that dependencies come first, logs what happened, and keeps going when a mod is broken or can't be loaded.
+
+`Unit`, `IArenaMod` and a ready-made `Hook<TIn, TOut>` (prefixes and postfixes, run in the order added) are provided in the starter.
+--- task
+**1. `class Arena`**
+
+- `Hook<(Unit Attacker, Unit Defender), int> Damage` — its original calculation is `Math.Max(1, attacker.Attack - defender.Armor)`
+- `event Action<Unit>? Died` and `List<string> Log`
+- `string Fight(Unit a, Unit b, int maxRounds = 50)`: each round `a` attacks `b`, then (if `b` survived) `b` attacks `a`. An attack gets its damage from `Damage.Invoke((attacker, defender))` (treat a negative result as 0), lowers the defender's `Hp` (never below 0) and logs `"<attacker> hits <defender> for <d> (<defender> HP <hp>)"`. When a unit's `Hp` reaches 0, log `"<name> is defeated"`, raise `Died` with that unit and return the winner's name. After `maxRounds` rounds with no winner return `"Draw"`.
+
+**2. `static class ModManager`** with `static List<string> LoadAll(Arena arena, IEnumerable<IArenaMod> mods)` that returns the ids loaded, in load order:
+
+- Repeatedly pick the alphabetically first (ordinal) remaining mod whose dependencies have **all loaded successfully**, and call `Apply(arena)`. Log `"Loaded <id>"` or, if it throws, `"Failed <id>: <message>"`.
+- When no remaining mod can be picked, log `"Skipped <id>"` for each one left, alphabetically. (This covers missing dependencies, dependencies that failed, and cycles.)
+
+Both logs go to `arena.Log`.
+--- starter
+class Arena
+{
+    public List<string> Log { get; } = new();
+
+    public string Fight(Unit a, Unit b, int maxRounds = 50) => "Draw";
+}
+
+static class ModManager
+{
+    public static List<string> LoadAll(Arena arena, IEnumerable<IArenaMod> mods) => new();
+}
+
+class Unit(string name, int hp, int attack, int armor)
+{
+    public string Name { get; } = name;
+    public int Hp { get; set; } = hp;
+    public int Attack { get; set; } = attack;
+    public int Armor { get; set; } = armor;
+}
+
+interface IArenaMod
+{
+    string Id { get; }
+    string[] Dependencies { get; }
+    void Apply(Arena arena);
+}
+
+delegate bool Prefix<TIn, TOut>(TIn input, ref TOut result);
+delegate void Postfix<TIn, TOut>(TIn input, ref TOut result);
+
+class Hook<TIn, TOut>(Func<TIn, TOut> original)
+{
+    private readonly List<Prefix<TIn, TOut>> _prefixes = new();
+    private readonly List<Postfix<TIn, TOut>> _postfixes = new();
+
+    public void AddPrefix(Prefix<TIn, TOut> patch) => _prefixes.Add(patch);
+    public void AddPostfix(Postfix<TIn, TOut> patch) => _postfixes.Add(patch);
+
+    public TOut Invoke(TIn input)
+    {
+        TOut result = default!;
+        bool run = true;
+        foreach (var p in _prefixes.ToList()) if (!p(input, ref result)) run = false;
+        if (run) result = original(input);
+        foreach (var p in _postfixes.ToList()) p(input, ref result);
+        return result;
+    }
+}
+--- solution
+class Arena
+{
+    public Hook<(Unit Attacker, Unit Defender), int> Damage { get; } =
+        new(hit => Math.Max(1, hit.Attacker.Attack - hit.Defender.Armor));
+
+    public event Action<Unit>? Died;
+    public List<string> Log { get; } = new();
+
+    public string Fight(Unit a, Unit b, int maxRounds = 50)
+    {
+        for (int round = 0; round < maxRounds; round++)
+        {
+            if (Strike(a, b)) return a.Name;
+            if (Strike(b, a)) return b.Name;
+        }
+        return "Draw";
+    }
+
+    private bool Strike(Unit attacker, Unit defender)
+    {
+        int d = Math.Max(0, Damage.Invoke((attacker, defender)));
+        defender.Hp = Math.Max(0, defender.Hp - d);
+        Log.Add($"{attacker.Name} hits {defender.Name} for {d} ({defender.Name} HP {defender.Hp})");
+        if (defender.Hp > 0) return false;
+        Log.Add($"{defender.Name} is defeated");
+        Died?.Invoke(defender);
+        return true;
+    }
+}
+
+static class ModManager
+{
+    public static List<string> LoadAll(Arena arena, IEnumerable<IArenaMod> mods)
+    {
+        var pending = mods.OrderBy(m => m.Id, StringComparer.Ordinal).ToList();
+        var loaded = new List<string>();
+        while (true)
+        {
+            var next = pending.FirstOrDefault(m => m.Dependencies.All(loaded.Contains));
+            if (next == null) break;
+            pending.Remove(next);
+            try
+            {
+                next.Apply(arena);
+                loaded.Add(next.Id);
+                arena.Log.Add($"Loaded {next.Id}");
+            }
+            catch (Exception e)
+            {
+                arena.Log.Add($"Failed {next.Id}: {e.Message}");
+            }
+        }
+        foreach (var m in pending) arena.Log.Add($"Skipped {m.Id}");
+        return loaded;
+    }
+}
+
+class Unit(string name, int hp, int attack, int armor)
+{
+    public string Name { get; } = name;
+    public int Hp { get; set; } = hp;
+    public int Attack { get; set; } = attack;
+    public int Armor { get; set; } = armor;
+}
+
+interface IArenaMod
+{
+    string Id { get; }
+    string[] Dependencies { get; }
+    void Apply(Arena arena);
+}
+
+delegate bool Prefix<TIn, TOut>(TIn input, ref TOut result);
+delegate void Postfix<TIn, TOut>(TIn input, ref TOut result);
+
+class Hook<TIn, TOut>(Func<TIn, TOut> original)
+{
+    private readonly List<Prefix<TIn, TOut>> _prefixes = new();
+    private readonly List<Postfix<TIn, TOut>> _postfixes = new();
+
+    public void AddPrefix(Prefix<TIn, TOut> patch) => _prefixes.Add(patch);
+    public void AddPostfix(Postfix<TIn, TOut> patch) => _postfixes.Add(patch);
+
+    public TOut Invoke(TIn input)
+    {
+        TOut result = default!;
+        bool run = true;
+        foreach (var p in _prefixes.ToList()) if (!p(input, ref result)) run = false;
+        if (run) result = original(input);
+        foreach (var p in _postfixes.ToList()) p(input, ref result);
+        return result;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+class LambdaMod(string id, string[] deps, Action<Arena> apply) : IArenaMod
+{
+    public string Id => id;
+    public string[] Dependencies => deps;
+    public void Apply(Arena arena) => apply(arena);
+}
+
+public static class LessonTests
+{
+    [Test("a plain fight")]
+    public static void PlainFight()
+    {
+        var arena = new Arena();
+        var kai = new Unit("Kai", 20, 8, 1);
+        var gob = new Unit("Goblin", 12, 5, 2);
+        CF.Equal("Kai", arena.Fight(kai, gob), "winner");
+        CF.Sequence(new[]
+        {
+            "Kai hits Goblin for 6 (Goblin HP 6)",
+            "Goblin hits Kai for 4 (Kai HP 16)",
+            "Kai hits Goblin for 6 (Goblin HP 0)",
+            "Goblin is defeated",
+        }, arena.Log, "arena log");
+    }
+
+    [Test("draws and minimum damage")]
+    public static void Draw()
+    {
+        var arena = new Arena();
+        var a = new Unit("Wall", 100, 1, 50);
+        var b = new Unit("Rock", 100, 1, 50);
+        CF.Equal("Draw", arena.Fight(a, b, 3), "winner after 3 rounds");
+        CF.Equal(6, arena.Log.Count, "6 attacks in 3 rounds");
+        CF.Equal((97, 97), (a.Hp, b.Hp), "each hit does at least 1 damage");
+    }
+
+    [Test("mods patch damage and react to deaths")]
+    public static void Mods()
+    {
+        var arena = new Arena();
+        var deaths = new List<string>();
+        var mods = new IArenaMod[]
+        {
+            new LambdaMod("sharp-blades", new string[0], ar => ar.Damage.AddPostfix((hit, ref d) => d += 2)),
+            new LambdaMod("graveyard", new string[0], ar => ar.Died += u => deaths.Add(u.Name)),
+            new LambdaMod("ghost-armor", new string[0], ar => ar.Damage.AddPrefix((hit, ref d) => { if (hit.Defender.Name != "Ghost") return true; d = 0; return false; })),
+        };
+        CF.Sequence(new[] { "ghost-armor", "graveyard", "sharp-blades" }, ModManager.LoadAll(arena, mods), "load order");
+        arena.Log.Clear();
+        var kai = new Unit("Kai", 10, 3, 0);
+        var ghost = new Unit("Ghost", 5, 4, 0);
+        CF.Equal("Ghost", arena.Fight(kai, ghost), "hits on the ghost skip the original and only get the postfix's +2");
+        CF.Equal("Kai hits Ghost for 2 (Ghost HP 3)", arena.Log[0], "first log line");
+        CF.Sequence(new[] { "Kai" }, deaths, "Died events seen by the graveyard mod");
+    }
+
+    [Test("dependencies, failures and skips", Hidden = true)]
+    public static void Manager()
+    {
+        var arena = new Arena();
+        var order = new List<string>();
+        IArenaMod M(string id, params string[] deps) => new LambdaMod(id, deps, _ => order.Add(id));
+        var mods = new IArenaMod[]
+        {
+            M("weapons", "core"),
+            M("core"),
+            new LambdaMod("broken", new string[0], _ => throw new InvalidOperationException("bad data")),
+            M("needs-broken", "broken"),
+            M("needs-missing", "physics"),
+            M("cycle-a", "cycle-b"),
+            M("cycle-b", "cycle-a"),
+            M("aaa-skins", "weapons"),
+        };
+        var loaded = ModManager.LoadAll(arena, mods);
+        CF.Sequence(new[] { "core", "weapons", "aaa-skins" }, loaded, "loaded ids");
+        CF.Sequence(new[]
+        {
+            "Failed broken: bad data",
+            "Loaded core",
+            "Loaded weapons",
+            "Loaded aaa-skins",
+            "Skipped cycle-a",
+            "Skipped cycle-b",
+            "Skipped needs-broken",
+            "Skipped needs-missing",
+        }, arena.Log, "arena log");
+    }
+}
+--- hints
+- Initialise `Damage` with a lambda for the original calculation: `new(hit => Math.Max(1, hit.Attacker.Attack - hit.Defender.Armor))`.
+- A private `Strike(attacker, defender)` method that returns `true` when the defender is defeated keeps `Fight` short.
+- For the manager, sort the mods by id once, then loop: `FirstOrDefault(m => m.Dependencies.All(loaded.Contains))`; stop when it returns `null` and skip whatever is left.
+--- why
+The game never needs to know which mods exist: damage always flows through the hook and deaths through the event, so any mod can change or observe combat. The manager's "pick the first mod whose dependencies are loaded" loop handles dependency order, failed dependencies, missing mods and cycles with one simple rule, and per-mod `try`/`catch` keeps one broken mod from stopping the rest.
+--- mistakes
+- Calculating damage directly in `Fight`, bypassing the hook so patches have no effect.
+- Raising `Died` before logging, or letting the defeated unit attack once more.
+- Loading a mod whose dependency failed, because it was in the list even though it didn't load.
+
+=== lesson cs-72-02
+title: Final exam — games and mods
+type: exam
+minutes: 8
+skills: games, modding
+--- question
+A game wants modders to change item stats without touching its code. What's the first thing it should do?
+[x] Load item stats from data files
+[ ] Make every class public
+[ ] Publish its source code
+> Data-driven content is the foundation of easy modding.
+--- question
+Which tool lets C# mods change the behaviour of methods in Unity games they don't have the source for?
+[x] Harmony (often loaded through BepInEx)
+[ ] LINQ
+[ ] System.Text.Json
+> Harmony patches methods at runtime with prefixes and postfixes.
+--- question
+Which technique would you use so an enemy finds its way around walls to the player?
+[ ] A cellular automaton
+[x] A* pathfinding
+[ ] The command pattern
+> A* finds a shortest path on the map; cellular automata generate maps, and commands give you undo.
+--- predict
+What does this print?
+```csharp
+var loaded = new List<string> { "core" };
+var deps = new Dictionary<string, string[]> { ["ui"] = new string[0], ["weapons"] = new[] { "core" }, ["skins"] = new[] { "weapons" } };
+var ready = deps.Where(kv => kv.Value.All(loaded.Contains)).Select(kv => kv.Key).OrderBy(k => k);
+Console.WriteLine(string.Join(",", ready));
+```
+> ui has no dependencies and weapons only needs core, which is loaded; skins still waits for weapons.
+--- question
+Why do games keep the mod-facing API separate from their internal classes?
+[x] Internals can change in updates without breaking every mod
+[ ] It makes the game run faster
+[ ] Mods can't use classes
+> A stable API is a promise to modders; internals stay free to change.
+--- question
+A Behaviour-tree Sequence's second child returns Running. What does the Sequence do?
+[x] Returns Running without ticking the later children
+[ ] Skips to the third child
+[ ] Returns Failure
+> A Sequence stops at the first child that doesn't succeed and passes its status up.

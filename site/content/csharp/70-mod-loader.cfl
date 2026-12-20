@@ -1,0 +1,632 @@
+chapter: cs-70
+title: Building a mod loader
+level: gamesadv
+summary: Build the machinery that loads code mods — a mod API with isolated failures, dependency ordering with cycle detection, discovering mods with reflection and attributes, and version requirements.
+
+=== lesson cs-70-01
+title: A mod API and a loader
+type: code
+difficulty: 4
+minutes: 15
+skills: modding, interfaces, exceptions
+--- objective
+Define the contract between a game and its code mods, and load mods so that one broken mod can't take the game down.
+--- explain
+A code-mod framework is a deal between the game and the mods:
+
+- The **mod** implements an interface the game defines: an id, a version and an entry point (`OnLoad`).
+- The **game** hands each mod an **API object** (`IGameApi`) with the things mods are allowed to do: register items, log messages, subscribe to events. Mods talk to the API, not to the game's internals, so the game can change its internals without breaking every mod.
+
+```csharp
+public interface IMod
+{
+    string Id { get; }
+    string Version { get; }
+    void OnLoad(IGameApi api);
+}
+```
+
+The loader must be **defensive**: a mod written by a stranger may throw. Catch the exception, log which mod failed and keep loading the others. Two mods claiming the same id is also an error worth reporting rather than crashing.
+
+> **For real:** BepInEx plugins inherit `BaseUnityPlugin` and start in `Awake()`; tModLoader mods inherit `Mod`; SMAPI mods implement `Entry(IModHelper helper)`, where the helper is exactly this kind of API object.
+--- task
+Write:
+
+- `interface IGameApi { void RegisterItem(string id, int damage); void Log(string message); }`
+- `interface IMod { string Id { get; } string Version { get; } void OnLoad(IGameApi api); }`
+- `class ModLoader(IGameApi api)` with `List<string> LoadAll(IEnumerable<IMod> mods)` that loads mods in the order given and returns the ids that loaded successfully.
+
+Rules: if a mod's id was already loaded, call `api.Log($"Duplicate mod {id} skipped")` and skip it. If `OnLoad` throws, call `api.Log($"Mod {id} failed: {message}")` and carry on. After each successful load call `api.Log($"Loaded {id} {version}")`.
+--- starter
+interface IGameApi
+{
+    void RegisterItem(string id, int damage);
+    void Log(string message);
+}
+
+interface IMod
+{
+    string Id { get; }
+    string Version { get; }
+    void OnLoad(IGameApi api);
+}
+
+class ModLoader(IGameApi api)
+{
+    public List<string> LoadAll(IEnumerable<IMod> mods)
+    {
+        var loaded = new List<string>();
+        foreach (var mod in mods)
+        {
+            mod.OnLoad(api);
+            loaded.Add(mod.Id);
+        }
+        return loaded;
+    }
+}
+--- solution
+interface IGameApi
+{
+    void RegisterItem(string id, int damage);
+    void Log(string message);
+}
+
+interface IMod
+{
+    string Id { get; }
+    string Version { get; }
+    void OnLoad(IGameApi api);
+}
+
+class ModLoader(IGameApi api)
+{
+    public List<string> LoadAll(IEnumerable<IMod> mods)
+    {
+        var loaded = new List<string>();
+        foreach (var mod in mods)
+        {
+            if (loaded.Contains(mod.Id))
+            {
+                api.Log($"Duplicate mod {mod.Id} skipped");
+                continue;
+            }
+            try
+            {
+                mod.OnLoad(api);
+            }
+            catch (Exception e)
+            {
+                api.Log($"Mod {mod.Id} failed: {e.Message}");
+                continue;
+            }
+            loaded.Add(mod.Id);
+            api.Log($"Loaded {mod.Id} {mod.Version}");
+        }
+        return loaded;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    class FakeGame : IGameApi
+    {
+        public List<string> Log = new();
+        public Dictionary<string, int> Items = new();
+        public void RegisterItem(string id, int damage) => Items[id] = damage;
+        void IGameApi.Log(string message) => Log.Add(message);
+    }
+
+    class ItemMod(string id, string item, int dmg) : IMod
+    {
+        public string Id => id;
+        public string Version => "1.0.0";
+        public void OnLoad(IGameApi api) => api.RegisterItem(item, dmg);
+    }
+
+    class BrokenMod : IMod
+    {
+        public string Id => "broken";
+        public string Version => "0.1.0";
+        public void OnLoad(IGameApi api) => throw new InvalidOperationException("texture missing");
+    }
+
+    [Test("mods load through the API")]
+    public static void Loads()
+    {
+        var game = new FakeGame();
+        var ids = new ModLoader(game).LoadAll(new IMod[] { new ItemMod("swords", "Katana", 30), new ItemMod("bows", "Longbow", 18) });
+        CF.Sequence(new[] { "swords", "bows" }, ids, "loaded ids");
+        CF.Equal(30, game.Items["Katana"], "Katana registered by the swords mod");
+        CF.Sequence(new[] { "Loaded swords 1.0.0", "Loaded bows 1.0.0" }, game.Log, "log");
+    }
+
+    [Test("a broken mod doesn't stop the others")]
+    public static void Broken()
+    {
+        var game = new FakeGame();
+        var ids = new ModLoader(game).LoadAll(new IMod[] { new BrokenMod(), new ItemMod("swords", "Katana", 30) });
+        CF.Sequence(new[] { "swords" }, ids, "loaded ids");
+        CF.Sequence(new[] { "Mod broken failed: texture missing", "Loaded swords 1.0.0" }, game.Log, "log");
+    }
+
+    [Test("duplicate ids", Hidden = true)]
+    public static void Duplicates()
+    {
+        var game = new FakeGame();
+        var ids = new ModLoader(game).LoadAll(new IMod[] { new ItemMod("a", "X", 1), new ItemMod("a", "Y", 2), new BrokenMod(), new BrokenMod() });
+        CF.Sequence(new[] { "a" }, ids, "loaded ids");
+        CF.False(game.Items.ContainsKey("Y"), "the duplicate mod must not run");
+        CF.Sequence(new[] { "Loaded a 1.0.0", "Duplicate mod a skipped", "Mod broken failed: texture missing", "Mod broken failed: texture missing" }, game.Log, "log");
+    }
+}
+--- hints
+- Wrap only `mod.OnLoad(api)` in `try`/`catch (Exception e)` and `continue` in the `catch`.
+- Check for duplicates against the list of ids that loaded successfully.
+- Log the success message only after `OnLoad` returned normally.
+--- why
+The interface is the stable contract mods compile against; the API object limits what they can touch. Catching exceptions per mod isolates failures, so one bad download produces a log line instead of a crash on start-up.
+--- mistakes
+- One `try` around the whole loop, so the first broken mod stops every later mod loading.
+- Treating a failed mod's id as "taken", so a fixed copy later in the list is reported as a duplicate.
+
+=== lesson cs-70-02
+title: Dependencies and load order
+type: code
+difficulty: 5
+minutes: 17
+skills: modding, graphs, algorithms
+--- objective
+Order mods so every mod loads after the mods it depends on, detecting missing dependencies and cycles.
+--- explain
+Big mods are often split up: a "Core Library" mod provides shared code, and many mods **depend** on it. Dependencies must load first. Ordering items so that every item comes after its dependencies is a **topological sort**. Kahn's algorithm does it:
+
+1. Count, for each mod, how many of its dependencies haven't been placed yet.
+2. Every mod whose count is 0 is ready. Repeatedly take a ready mod, place it, and decrease the count of every mod that depends on it.
+3. If mods remain but none are ready, there's a **cycle** (A needs B, B needs A).
+
+When several mods are ready at once, pick them **alphabetically** (a `SortedSet<string>` makes this easy), so every player with the same mods gets the same order, which makes bug reports reproducible.
+
+A dependency that isn't installed at all is a different, very common error: report which mod needs what.
+--- task
+Write `static class LoadOrder` with `static List<string> Resolve(Dictionary<string, string[]> mods)`, where the key is a mod id and the value lists the ids it depends on.
+
+- Return an order where each mod comes after all of its dependencies; among mods that are ready at the same time, alphabetical order (ordinal) comes first.
+- If a mod depends on an id that isn't in the dictionary, throw `InvalidOperationException` with message `"<mod> requires missing mod <dep>"` (check mods in alphabetical order, and their dependencies in the order listed).
+- If there's a cycle, throw `InvalidOperationException` whose message starts with `"Dependency cycle"`.
+--- starter
+static class LoadOrder
+{
+    public static List<string> Resolve(Dictionary<string, string[]> mods)
+    {
+        return mods.Keys.ToList();
+    }
+}
+--- solution
+static class LoadOrder
+{
+    public static List<string> Resolve(Dictionary<string, string[]> mods)
+    {
+        foreach (var id in mods.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            foreach (var dep in mods[id])
+                if (!mods.ContainsKey(dep)) throw new InvalidOperationException($"{id} requires missing mod {dep}");
+
+        var waiting = mods.ToDictionary(kv => kv.Key, kv => kv.Value.Distinct().Count());
+        var dependents = mods.Keys.ToDictionary(k => k, _ => new List<string>());
+        foreach (var (id, deps) in mods)
+            foreach (var dep in deps.Distinct()) dependents[dep].Add(id);
+
+        var ready = new SortedSet<string>(waiting.Where(kv => kv.Value == 0).Select(kv => kv.Key), StringComparer.Ordinal);
+        var order = new List<string>();
+        while (ready.Count > 0)
+        {
+            string next = ready.Min!;
+            ready.Remove(next);
+            order.Add(next);
+            foreach (var d in dependents[next])
+                if (--waiting[d] == 0) ready.Add(d);
+        }
+
+        if (order.Count < mods.Count)
+        {
+            var stuck = mods.Keys.Except(order).OrderBy(k => k, StringComparer.Ordinal);
+            throw new InvalidOperationException("Dependency cycle between: " + string.Join(", ", stuck));
+        }
+        return order;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static List<string> R(Dictionary<string, string[]> m) => LoadOrder.Resolve(m);
+
+    [Test("dependencies first")]
+    public static void DepsFirst()
+    {
+        var mods = new Dictionary<string, string[]>
+        {
+            ["MoreSwords"] = new[] { "CoreLib" },
+            ["CoreLib"] = new string[0],
+            ["BetterUI"] = new string[0],
+            ["SwordSkins"] = new[] { "MoreSwords", "BetterUI" },
+        };
+        CF.Sequence(new[] { "BetterUI", "CoreLib", "MoreSwords", "SwordSkins" }, R(mods), "load order");
+    }
+
+    [Test("alphabetical when ready together")]
+    public static void Alphabetical()
+    {
+        var mods = new Dictionary<string, string[]>
+        {
+            ["zeta"] = new string[0],
+            ["alpha"] = new[] { "zeta" },
+            ["beta"] = new string[0],
+        };
+        CF.Sequence(new[] { "beta", "zeta", "alpha" }, R(mods), "load order");
+    }
+
+    [Test("missing dependencies")]
+    public static void Missing()
+    {
+        var mods = new Dictionary<string, string[]> { ["Weapons"] = new[] { "CoreLib", "Physics" }, ["CoreLib"] = new string[0] };
+        try
+        {
+            R(mods);
+            CF.True(false, "A missing dependency should throw.");
+        }
+        catch (InvalidOperationException e)
+        {
+            CF.Equal("Weapons requires missing mod Physics", e.Message, "the error message");
+        }
+    }
+
+    [Test("cycles", Hidden = true)]
+    public static void Cycles()
+    {
+        var mods = new Dictionary<string, string[]>
+        {
+            ["A"] = new[] { "B" },
+            ["B"] = new[] { "C" },
+            ["C"] = new[] { "A" },
+            ["D"] = new string[0],
+        };
+        try
+        {
+            R(mods);
+            CF.True(false, "A cycle should throw.");
+        }
+        catch (InvalidOperationException e)
+        {
+            CF.True(e.Message.StartsWith("Dependency cycle"), "The message should start with \"Dependency cycle\".");
+        }
+        var dup = new Dictionary<string, string[]> { ["X"] = new[] { "Y", "Y" }, ["Y"] = new string[0] };
+        CF.Sequence(new[] { "Y", "X" }, R(dup), "a dependency listed twice");
+        CF.Equal(0, R(new Dictionary<string, string[]>()).Count, "no mods");
+    }
+}
+--- hints
+- Check every dependency exists first, looping over the mod ids sorted with `StringComparer.Ordinal`.
+- Keep a count of unplaced dependencies per mod, and a map from each mod to the mods that depend on it.
+- Use a `SortedSet<string>` of ready mods and take `.Min` each time; if the result is shorter than the input, there's a cycle.
+--- why
+Kahn's algorithm only places a mod once all its dependencies are placed, which is exactly the load-order rule. Always choosing the alphabetically smallest ready mod makes the order deterministic, and leftover mods can only be stuck on each other — a cycle.
+--- mistakes
+- Picking ready mods in dictionary order, so two players with the same mods get different load orders.
+- Counting a dependency listed twice as two, so the mod never becomes ready.
+
+=== lesson cs-70-03
+title: Discovering mods with reflection
+type: code
+difficulty: 4
+minutes: 14
+skills: modding, reflection, attributes
+--- objective
+Find and create every mod class in an assembly by looking for an attribute.
+--- explain
+How does a mod loader find the mod inside a DLL it has never seen? **Reflection**: code that inspects types at runtime. The loader loads the assembly (in a real game, `Assembly.LoadFrom("Mods/MoreSwords.dll")`), then looks for classes marked with an **attribute**:
+
+```csharp
+[AttributeUsage(AttributeTargets.Class)]
+class ModAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+    public int Priority { get; set; }
+}
+
+[Mod("more-swords", Priority = 10)]
+class MoreSwords : IMod { … }
+```
+
+The loader then checks each candidate: it must be a non-abstract class, implement `IMod`, and have a public parameterless constructor so the loader can create it with `Activator.CreateInstance(type)`.
+
+```csharp
+foreach (Type t in assembly.GetTypes())
+{
+    var attr = t.GetCustomAttribute<ModAttribute>();   // null if not marked
+    …
+}
+```
+
+> **For real:** BepInEx looks for classes marked `[BepInPlugin("guid", "name", "version")]` in exactly this way.
+
+(In this lesson everything is compiled into one assembly, so the tests pass you `typeof(LessonTests).Assembly`.)
+--- task
+Write:
+
+- `class ModAttribute(string id) : Attribute` with `string Id` and a settable `int Priority`, usable only on classes
+- `interface IMod { void OnLoad(List<string> log); }`
+- `static class ModDiscovery` with `static List<(string Id, IMod Mod)> Discover(Assembly assembly)` — returns an instance of every class that has `[Mod]`, is not abstract, implements `IMod` and has a public parameterless constructor, sorted by `Priority` (highest first) then by `Id` (ordinal). Classes marked `[Mod]` that break a rule are skipped.
+--- starter
+using System.Reflection;
+
+class ModAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+}
+
+interface IMod
+{
+    void OnLoad(List<string> log);
+}
+
+static class ModDiscovery
+{
+    public static List<(string Id, IMod Mod)> Discover(Assembly assembly) => new();
+}
+--- solution
+using System.Reflection;
+
+[AttributeUsage(AttributeTargets.Class)]
+class ModAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+    public int Priority { get; set; }
+}
+
+interface IMod
+{
+    void OnLoad(List<string> log);
+}
+
+static class ModDiscovery
+{
+    public static List<(string Id, IMod Mod)> Discover(Assembly assembly)
+    {
+        var found = new List<(string Id, int Priority, IMod Mod)>();
+        foreach (var type in assembly.GetTypes())
+        {
+            var attr = type.GetCustomAttribute<ModAttribute>();
+            if (attr == null || !type.IsClass || type.IsAbstract) continue;
+            if (!typeof(IMod).IsAssignableFrom(type)) continue;
+            if (type.GetConstructor(Type.EmptyTypes) == null) continue;
+            found.Add((attr.Id, attr.Priority, (IMod)Activator.CreateInstance(type)!));
+        }
+        return found
+            .OrderByDescending(f => f.Priority)
+            .ThenBy(f => f.Id, StringComparer.Ordinal)
+            .Select(f => (f.Id, f.Mod))
+            .ToList();
+    }
+}
+--- tests
+using CodeForge.Testing;
+using System.Reflection;
+
+[Mod("more-swords", Priority = 10)]
+public class MoreSwords : IMod { public void OnLoad(List<string> log) => log.Add("swords"); }
+
+[Mod("better-ui")]
+public class BetterUI : IMod { public void OnLoad(List<string> log) => log.Add("ui"); }
+
+[Mod("audio-pack")]
+public class AudioPack : IMod { public void OnLoad(List<string> log) => log.Add("audio"); }
+
+[Mod("abstract-base")]
+public abstract class AbstractMod : IMod { public abstract void OnLoad(List<string> log); }
+
+[Mod("not-a-mod")]
+public class NotAMod { }
+
+[Mod("needs-args")]
+public class NeedsArgs(int x) : IMod { public void OnLoad(List<string> log) => log.Add("args" + x); }
+
+public class Unmarked : IMod { public void OnLoad(List<string> log) => log.Add("unmarked"); }
+
+public static class LessonTests
+{
+    [Test("finds marked mods in priority then id order")]
+    public static void Finds()
+    {
+        var mods = ModDiscovery.Discover(typeof(LessonTests).Assembly);
+        CF.Sequence(new[] { "more-swords", "audio-pack", "better-ui" }, mods.Select(m => m.Id), "discovered ids");
+        var log = new List<string>();
+        foreach (var (_, mod) in mods) mod.OnLoad(log);
+        CF.Sequence(new[] { "swords", "audio", "ui" }, log, "the created mods run");
+    }
+
+    [Test("the attribute")]
+    public static void Attribute()
+    {
+        var usage = typeof(ModAttribute).GetCustomAttribute<AttributeUsageAttribute>();
+        CF.True(usage != null && usage.ValidOn == AttributeTargets.Class, "ModAttribute should be limited to classes with [AttributeUsage(AttributeTargets.Class)].");
+        var a = new ModAttribute("x") { Priority = 3 };
+        CF.Equal(("x", 3), (a.Id, a.Priority), "(Id, Priority)");
+    }
+
+    [Test("invalid mod classes are skipped", Hidden = true)]
+    public static void Skips()
+    {
+        var ids = ModDiscovery.Discover(typeof(LessonTests).Assembly).Select(m => m.Id).ToList();
+        foreach (var bad in new[] { "abstract-base", "not-a-mod", "needs-args" })
+            CF.False(ids.Contains(bad), $"'{bad}' must be skipped");
+        CF.Equal(3, ids.Count, "number of mods found");
+    }
+}
+--- hints
+- `type.GetCustomAttribute<ModAttribute>()` returns `null` for classes without the attribute.
+- `typeof(IMod).IsAssignableFrom(type)` checks the interface; `type.GetConstructor(Type.EmptyTypes)` finds a parameterless constructor (or `null`).
+- Collect `(Id, Priority, instance)` tuples, then `OrderByDescending(Priority).ThenBy(Id, StringComparer.Ordinal)`.
+--- why
+Attributes let mod authors describe their mod declaratively, and reflection lets the loader find and construct mods it was never compiled against. Validating each type first means a mistake in one class is skipped instead of crashing discovery.
+--- mistakes
+- Calling `Activator.CreateInstance` on abstract classes or classes without a parameterless constructor, which throws.
+- Forgetting `[AttributeUsage]`, so the attribute can be put on methods and fields by mistake.
+
+=== lesson cs-70-04
+title: Version requirements
+type: code
+difficulty: 4
+minutes: 13
+skills: modding, parsing, versioning
+--- objective
+Check whether an installed mod's version satisfies another mod's requirement.
+--- explain
+Mods (and games) use **semantic versioning**: `MAJOR.MINOR.PATCH`.
+
+- **PATCH** goes up for bug fixes,
+- **MINOR** for new features that don't break anyone,
+- **MAJOR** for breaking changes.
+
+So a mod built against `CoreLib 1.4.0` should work with `1.4.2` or `1.7.0`, but probably not `2.0.0`. Mods state requirements like these:
+
+| Requirement | Meaning |
+|---|---|
+| `*` | any version |
+| `1.4.0` | exactly 1.4.0 |
+| `>=1.4.0` | 1.4.0 or newer |
+| `^1.4.0` | 1.4.0 or newer, but the same major version (`< 2.0.0`) |
+
+Compare versions **numerically**, part by part: `1.10.0` is newer than `1.9.0`, even though `"1.10.0"` comes first alphabetically.
+--- task
+Write `static class SemVer` with:
+
+- `static (int Major, int Minor, int Patch) Parse(string v)` — exactly three non-negative whole numbers separated by dots, else throw `FormatException`
+- `static int Compare(string a, string b)` — negative, 0 or positive
+- `static bool Satisfies(string version, string requirement)` — supports the four forms above; spaces around the requirement are ignored
+--- starter
+static class SemVer
+{
+    public static bool Satisfies(string version, string requirement) =>
+        string.Compare(version, requirement.TrimStart('>', '=', '^')) >= 0;
+}
+--- solution
+static class SemVer
+{
+    public static (int Major, int Minor, int Patch) Parse(string v)
+    {
+        var parts = v.Trim().Split('.');
+        if (parts.Length != 3) throw new FormatException($"'{v}' is not MAJOR.MINOR.PATCH");
+        var n = new int[3];
+        for (int i = 0; i < 3; i++)
+            if (!int.TryParse(parts[i], out n[i]) || n[i] < 0) throw new FormatException($"'{v}' is not MAJOR.MINOR.PATCH");
+        return (n[0], n[1], n[2]);
+    }
+
+    public static int Compare(string a, string b)
+    {
+        var x = Parse(a);
+        var y = Parse(b);
+        if (x.Major != y.Major) return x.Major.CompareTo(y.Major);
+        if (x.Minor != y.Minor) return x.Minor.CompareTo(y.Minor);
+        return x.Patch.CompareTo(y.Patch);
+    }
+
+    public static bool Satisfies(string version, string requirement)
+    {
+        string r = requirement.Trim();
+        if (r == "*") return true;
+        if (r.StartsWith(">=")) return Compare(version, r[2..]) >= 0;
+        if (r.StartsWith("^"))
+        {
+            string min = r[1..];
+            return Compare(version, min) >= 0 && Parse(version).Major == Parse(min).Major;
+        }
+        return Compare(version, r) == 0;
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("parsing and comparing")]
+    public static void Compare()
+    {
+        CF.Equal((1, 10, 3), SemVer.Parse("1.10.3"), "Parse(\"1.10.3\")");
+        CF.True(SemVer.Compare("1.10.0", "1.9.0") > 0, "1.10.0 is newer than 1.9.0");
+        CF.True(SemVer.Compare("2.0.0", "10.0.0") < 0, "2.0.0 is older than 10.0.0");
+        CF.Equal(0, SemVer.Compare("3.2.1", "3.2.1"), "Compare of equal versions");
+        CF.Throws<FormatException>(() => SemVer.Parse("1.2"), "Parse(\"1.2\")");
+    }
+
+    [Test("requirements")]
+    public static void Requirements()
+    {
+        CF.True(SemVer.Satisfies("1.7.0", ">=1.4.0"), "1.7.0 satisfies >=1.4.0");
+        CF.True(SemVer.Satisfies("2.0.0", ">=1.4.0"), "2.0.0 satisfies >=1.4.0");
+        CF.True(SemVer.Satisfies("1.10.0", "^1.4.0"), "1.10.0 satisfies ^1.4.0");
+        CF.False(SemVer.Satisfies("2.0.0", "^1.4.0"), "2.0.0 doesn't satisfy ^1.4.0");
+        CF.False(SemVer.Satisfies("1.3.9", "^1.4.0"), "1.3.9 doesn't satisfy ^1.4.0");
+        CF.True(SemVer.Satisfies("0.0.1", "*"), "anything satisfies *");
+        CF.True(SemVer.Satisfies("1.4.0", " 1.4.0 "), "an exact requirement");
+        CF.False(SemVer.Satisfies("1.4.1", "1.4.0"), "1.4.1 isn't exactly 1.4.0");
+    }
+
+    [Test("bad versions", Hidden = true)]
+    public static void Bad()
+    {
+        CF.Throws<FormatException>(() => SemVer.Parse("1.2.x"), "Parse(\"1.2.x\")");
+        CF.Throws<FormatException>(() => SemVer.Parse("1.2.3.4"), "Parse(\"1.2.3.4\")");
+        CF.Throws<FormatException>(() => SemVer.Parse("1.-2.3"), "Parse(\"1.-2.3\")");
+        CF.False(SemVer.Satisfies("1.9.0", ">=1.10.0"), "1.9.0 doesn't satisfy >=1.10.0");
+    }
+}
+--- hints
+- Split on `'.'`, require exactly 3 parts, and `int.TryParse` each (rejecting negatives).
+- Compare majors, then minors, then patches with `CompareTo`.
+- In `Satisfies`, check `*`, then `>=`, then `^`, and treat anything else as an exact version. `r[2..]` slices off the first two characters.
+--- why
+Parsing versions into numbers makes `1.10.0 > 1.9.0` work. The caret rule encodes semantic versioning's promise: anything in the same major version is compatible, so a mod keeps working through minor updates but is flagged before a breaking one.
+--- mistakes
+- Comparing version strings alphabetically, so `"1.10.0" < "1.9.0"`.
+- Forgetting the upper bound of `^`, accepting a breaking major update.
+
+=== lesson cs-70-05
+title: Chapter exam — mod loaders
+type: exam
+minutes: 6
+skills: modding
+--- question
+Why do mods call an `IGameApi` object instead of the game's internal classes?
+[x] The game can change its internals without breaking every mod
+[ ] Interfaces run faster than classes
+[ ] C# can't call another assembly's classes
+> The API is a stable contract; internals stay free to change.
+--- question
+Mod A depends on B, and B depends on A. What should the loader do?
+[x] Report a dependency cycle
+[ ] Load A first
+[ ] Load both at the same time
+> No order satisfies both dependencies, so it's an error to report.
+--- predict
+What does this print?
+```csharp
+var versions = new[] { "1.9.0", "1.10.0", "1.2.0" };
+Console.WriteLine(string.Join(" ", versions.OrderBy(v => v, StringComparer.Ordinal)));
+```
+> Sorting as text compares character by character: "1.1…" < "1.2…" < "1.9…". That's why versions must be compared as numbers.
+--- question
+Which version satisfies `^2.3.0`?
+[ ] 2.2.9
+[x] 2.11.0
+[ ] 3.0.0
+> Caret means at least 2.3.0 but still major version 2.
+--- question
+What does `Activator.CreateInstance(type)` need from a mod class?
+[x] A public parameterless constructor
+[ ] A static Main method
+[ ] To be sealed
+> It calls the parameterless constructor; without one it throws.
