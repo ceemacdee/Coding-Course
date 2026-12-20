@@ -1,0 +1,382 @@
+chapter: py-66
+title: Pygame project — Meteor dodge
+level: games
+summary: Put the pygame chapters together into a complete arcade game — a player ship, meteors that fall faster and faster, lives, score, a game-over screen and restarting.
+
+=== lesson py-66-01
+title: Meteor dodge
+type: project
+difficulty: 4
+minutes: 30
+skills: pygame, sprites, game-state, timers
+project: py-meteor-dodge
+--- objective
+Write the rules of a complete arcade game: spawning, difficulty, scoring, lives, game over and restart.
+--- explain
+**Meteor dodge:** steer your ship left and right at the bottom of the screen. Meteors rain down, faster and faster; each one that falls past you scores a point, each one that hits you costs a life. Three hits and it's over. Press **R** to try again.
+
+Most of the game is already written: the `Player` and `Meteor` sprites, `reset()`, `draw()` and `main()` (with the game loop). You write the **rules**, in the `Game` class:
+
+- `spawn_meteor()`: a meteor of random size and speed, from the game's seeded `self.rng`.
+- `update(dt, keys)`: one step of the game world.
+- `handle_event(event)`: restarting.
+
+Keeping the rules in a class with `update`, `handle_event` and `draw` methods (instead of everything inside one big loop) is how most pygame games grow beyond a toy, and it means the rules can be tested without a window.
+
+The game has a **state**: `"playing"` or `"over"`. Checking it first in `update` freezes the world on the game-over screen.
+
+Press **Run** to watch a simulated round in the console (the simulation presses no keys, so your ship just sits there and gets hit). Then copy the file to your computer, `pip install pygame-ce`, and play it for real.
+--- task
+Complete the three methods of `Game`:
+
+1. `spawn_meteor(self)`: size `self.rng.randint(20, 48)`, x `self.rng.randint(0, WIDTH - size)`, speed `self.rng.uniform(150, 350)` (in that order), then add `Meteor(x, -size, size, speed)` to `self.meteors`.
+2. `update(self, dt, keys)`: do nothing unless the state is `"playing"`. Otherwise: update the player; add `dt` to `spawn_timer` and spawn a meteor for every full `spawn_every` seconds (keeping the leftover), lowering `spawn_every` by `SPEEDUP` after each spawn but never below `MIN_SPAWN_EVERY`; update the meteors; for each meteor whose `rect.top` is below the screen (`> HEIGHT`), remove it and add 1 to `score`; remove meteors touching the player and lose one life per meteor (lives never below 0). When lives reach 0, the state becomes `"over"` and `best` becomes the higher of `best` and `score`.
+3. `handle_event(self, event)`: when the game is over, a `KEYDOWN` for `K_r` calls `self.reset()`.
+--- starter
+import random
+import pygame
+
+WIDTH, HEIGHT = 480, 640
+START_SPAWN_EVERY = 1.0
+MIN_SPAWN_EVERY = 0.3
+SPEEDUP = 0.02
+
+
+class Player(pygame.sprite.Sprite):
+    SPEED = 320
+
+    def __init__(self):
+        super().__init__()
+        self.image = pygame.Surface((40, 24))
+        self.image.fill("dodgerblue")
+        self.rect = self.image.get_rect(midbottom=(WIDTH // 2, HEIGHT - 20))
+        self.x = float(self.rect.x)
+
+    def update(self, dt, keys):
+        direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
+        self.x = max(0, min(WIDTH - self.rect.width, self.x + direction * self.SPEED * dt))
+        self.rect.x = round(self.x)
+
+
+class Meteor(pygame.sprite.Sprite):
+    def __init__(self, x, y, size, speed):
+        super().__init__()
+        self.image = pygame.Surface((size, size))
+        self.image.fill("sienna")
+        self.rect = self.image.get_rect(topleft=(x, y))
+        self.y = float(y)
+        self.speed = speed
+
+    def update(self, dt):
+        self.y += self.speed * dt
+        self.rect.y = round(self.y)
+
+
+class Game:
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.best = 0
+        self.reset()
+
+    def reset(self):
+        self.player = Player()
+        self.meteors = pygame.sprite.Group()
+        self.lives = 3
+        self.score = 0
+        self.spawn_timer = 0.0
+        self.spawn_every = START_SPAWN_EVERY
+        self.state = "playing"
+
+    def spawn_meteor(self):
+        pass  # TODO
+
+    def update(self, dt, keys):
+        pass  # TODO
+
+    def handle_event(self, event):
+        pass  # TODO
+
+    def draw(self, screen, font):
+        screen.fill((10, 10, 30))
+        self.meteors.draw(screen)
+        screen.blit(self.player.image, self.player.rect)
+        screen.blit(font.render(f"Score: {self.score}  Best: {self.best}", True, "white"), (10, 10))
+        screen.blit(font.render(f"Lives: {self.lives}", True, "white"), (WIDTH - 90, 10))
+        if self.state == "over":
+            screen.blit(font.render("GAME OVER - press R", True, "yellow"), (WIDTH // 2 - 110, HEIGHT // 2))
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Meteor dodge")
+    font = pygame.font.Font(None, 28)
+    clock = pygame.time.Clock()
+    game = Game()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            game.handle_event(event)
+        dt = clock.tick(60) / 1000
+        game.update(dt, pygame.key.get_pressed())
+        game.draw(screen, font)
+        pygame.display.flip()
+    pygame.quit()
+    print(f"Final score: {game.score}, best: {game.best}, state: {game.state}")
+
+
+if __name__ == "__main__":
+    main()
+--- solution
+import random
+import pygame
+
+WIDTH, HEIGHT = 480, 640
+START_SPAWN_EVERY = 1.0
+MIN_SPAWN_EVERY = 0.3
+SPEEDUP = 0.02
+
+
+class Player(pygame.sprite.Sprite):
+    SPEED = 320
+
+    def __init__(self):
+        super().__init__()
+        self.image = pygame.Surface((40, 24))
+        self.image.fill("dodgerblue")
+        self.rect = self.image.get_rect(midbottom=(WIDTH // 2, HEIGHT - 20))
+        self.x = float(self.rect.x)
+
+    def update(self, dt, keys):
+        direction = (keys[pygame.K_RIGHT] or keys[pygame.K_d]) - (keys[pygame.K_LEFT] or keys[pygame.K_a])
+        self.x = max(0, min(WIDTH - self.rect.width, self.x + direction * self.SPEED * dt))
+        self.rect.x = round(self.x)
+
+
+class Meteor(pygame.sprite.Sprite):
+    def __init__(self, x, y, size, speed):
+        super().__init__()
+        self.image = pygame.Surface((size, size))
+        self.image.fill("sienna")
+        self.rect = self.image.get_rect(topleft=(x, y))
+        self.y = float(y)
+        self.speed = speed
+
+    def update(self, dt):
+        self.y += self.speed * dt
+        self.rect.y = round(self.y)
+
+
+class Game:
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.best = 0
+        self.reset()
+
+    def reset(self):
+        self.player = Player()
+        self.meteors = pygame.sprite.Group()
+        self.lives = 3
+        self.score = 0
+        self.spawn_timer = 0.0
+        self.spawn_every = START_SPAWN_EVERY
+        self.state = "playing"
+
+    def spawn_meteor(self):
+        size = self.rng.randint(20, 48)
+        x = self.rng.randint(0, WIDTH - size)
+        speed = self.rng.uniform(150, 350)
+        self.meteors.add(Meteor(x, -size, size, speed))
+
+    def update(self, dt, keys):
+        if self.state != "playing":
+            return
+
+        self.player.update(dt, keys)
+
+        self.spawn_timer += dt
+        while self.spawn_timer >= self.spawn_every:
+            self.spawn_timer -= self.spawn_every
+            self.spawn_meteor()
+            self.spawn_every = max(MIN_SPAWN_EVERY, self.spawn_every - SPEEDUP)
+
+        self.meteors.update(dt)
+
+        for meteor in self.meteors.sprites():
+            if meteor.rect.top > HEIGHT:
+                meteor.kill()
+                self.score += 1
+
+        hits = pygame.sprite.spritecollide(self.player, self.meteors, True)
+        if hits:
+            self.lives = max(0, self.lives - len(hits))
+            if self.lives == 0:
+                self.state = "over"
+                self.best = max(self.best, self.score)
+
+    def handle_event(self, event):
+        if self.state == "over" and event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+            self.reset()
+
+    def draw(self, screen, font):
+        screen.fill((10, 10, 30))
+        self.meteors.draw(screen)
+        screen.blit(self.player.image, self.player.rect)
+        screen.blit(font.render(f"Score: {self.score}  Best: {self.best}", True, "white"), (10, 10))
+        screen.blit(font.render(f"Lives: {self.lives}", True, "white"), (WIDTH - 90, 10))
+        if self.state == "over":
+            screen.blit(font.render("GAME OVER - press R", True, "yellow"), (WIDTH // 2 - 110, HEIGHT // 2))
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Meteor dodge")
+    font = pygame.font.Font(None, 28)
+    clock = pygame.time.Clock()
+    game = Game()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            game.handle_event(event)
+        dt = clock.tick(60) / 1000
+        game.update(dt, pygame.key.get_pressed())
+        game.draw(screen, font)
+        pygame.display.flip()
+    pygame.quit()
+    print(f"Final score: {game.score}, best: {game.best}, state: {game.state}")
+
+
+if __name__ == "__main__":
+    main()
+--- tests
+import random
+import pygame
+
+def no_keys():
+    pygame._sim.reset()
+    return pygame.key.get_pressed()
+
+def keys_for(*ks):
+    pygame._sim.reset()
+    for k in ks:
+        pygame._sim.press(k)
+    return pygame.key.get_pressed()
+
+def far_away(game):
+    # Park the ship out of the way so meteors can't hit it (tests only).
+    game.player.rect.x = -1000
+    game.player.x = -1000
+    game.player.update = lambda dt, keys: None
+
+@cf.test("spawn_meteor uses the seeded generator")
+def _():
+    g = cf.cls("Game")(seed=5)
+    g.spawn_meteor()
+    m = g.meteors.sprites()[0]
+    rng = random.Random(5)
+    size = rng.randint(20, 48)
+    x = rng.randint(0, 480 - size)
+    speed = rng.uniform(150, 350)
+    cf.equal((x, -size, size, size), tuple(m.rect), "The meteor's rect for seed 5")
+    cf.near(speed, m.speed, 1e-9, "The meteor's speed for seed 5")
+
+@cf.test("meteors spawn faster and faster")
+def _():
+    g = cf.cls("Game")(seed=1)
+    far_away(g)
+    keys = no_keys()
+    for _ in range(59):
+        g.update(1 / 60, keys)
+    cf.equal(0, len(g.meteors), "Meteors after 0.98 s")
+    g.update(1 / 60, keys)
+    g.update(1 / 60, keys)
+    cf.equal(1, len(g.meteors), "Meteors just after 1 s")
+    cf.near(0.98, g.spawn_every, 1e-9, "spawn_every after the first spawn")
+    for _ in range(60 * 60):
+        g.update(1 / 60, keys)
+    cf.near(0.3, g.spawn_every, 1e-9, "spawn_every never goes below MIN_SPAWN_EVERY")
+
+@cf.test("dodged meteors score")
+def _():
+    g = cf.cls("Game")(seed=2)
+    far_away(g)
+    keys = no_keys()
+    g.meteors.add(cf.cls("Meteor")(100, 600, 30, 300))
+    g.update(0.2, keys)          # falls to y = 660: off the bottom
+    cf.equal(1, g.score, "Score after a meteor falls off the screen")
+    cf.true(all(m.rect.top <= 640 for m in g.meteors), "Meteors below the screen should be removed")
+
+@cf.test("hits cost lives; three hits end the game")
+def _():
+    Game, Meteor = cf.cls("Game"), cf.cls("Meteor")
+    g = Game(seed=3)
+    keys = no_keys()
+    g.score = 7
+    for expected_lives in (2, 1):
+        g.meteors.add(Meteor(g.player.rect.x, g.player.rect.y, 30, 1))
+        g.update(0.001, keys)
+        cf.equal(expected_lives, g.lives, "Lives after being hit")
+        cf.equal("playing", g.state, "State with lives left")
+    g.meteors.add(Meteor(g.player.rect.x, g.player.rect.y, 30, 1), Meteor(g.player.rect.x + 5, g.player.rect.y, 30, 1))
+    g.update(0.001, keys)
+    cf.equal(0, g.lives, "Lives after two meteors hit at once (never below 0)")
+    cf.equal("over", g.state, "State after losing the last life")
+    cf.equal(7, g.best, "best after the game ends with score 7")
+
+@cf.test("game over freezes the game; R restarts", hidden=True)
+def _():
+    Game, Meteor = cf.cls("Game"), cf.cls("Meteor")
+    g = Game(seed=4)
+    keys = no_keys()
+    g.lives = 1
+    g.score = 3
+    g.meteors.add(Meteor(g.player.rect.x, g.player.rect.y, 30, 1))
+    g.update(0.001, keys)
+    cf.equal("over", g.state, "State")
+    x = g.player.rect.x
+    count = len(g.meteors)
+    for _ in range(120):
+        g.update(1 / 60, keys_for(pygame.K_LEFT))
+    cf.equal((x, count), (g.player.rect.x, len(g.meteors)), "Nothing should move or spawn after game over")
+    g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))
+    cf.equal("over", g.state, "Space must not restart")
+    g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+    cf.equal(("playing", 3, 0, 3), (g.state, g.lives, g.score, g.best), "(state, lives, score, best) after pressing R")
+
+@cf.test("R does nothing while playing", hidden=True)
+def _():
+    g = cf.cls("Game")(seed=6)
+    g.score = 4
+    g.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r))
+    cf.equal(4, g.score, "Score after pressing R during a game")
+
+@cf.test("a lower score keeps the best", hidden=True)
+def _():
+    Game, Meteor = cf.cls("Game"), cf.cls("Meteor")
+    g = Game(seed=7)
+    g.best = 50
+    g.lives = 1
+    g.meteors.add(Meteor(g.player.rect.x, g.player.rect.y, 30, 1))
+    g.update(0.001, no_keys())
+    cf.equal(50, g.best, "best after a game with a lower score")
+
+@cf.test("the whole program runs", hidden=True)
+def _():
+    pygame._sim.reset()
+    out = cf.run()
+    cf.contains("Final score:", out, "Output after a simulated 10-second round")
+--- hints
+- `spawn_meteor`: call `randint`, `randint`, `uniform` in that order and add `Meteor(x, -size, size, speed)`.
+- In `update`, after spawning and `self.meteors.update(dt)`, loop over `self.meteors.sprites()` (a copy) to remove meteors with `rect.top > HEIGHT` and add to the score. Then `hits = pygame.sprite.spritecollide(self.player, self.meteors, True)`.
+- After a hit: `self.lives = max(0, self.lives - len(hits))`; at 0 set `self.state = "over"` and `self.best = max(self.best, self.score)`.
+--- why
+Separating the rules (`update`, `handle_event`) from the loop and the drawing makes the game easy to reason about and to test: every rule is a few lines that change the game's data. The state check at the top of `update` is all it takes to freeze the world on the game-over screen, and `reset()` makes restarting just "start a new round" while keeping the best score.
+--- mistakes
+- Killing meteors while looping over the group itself instead of `sprites()`, a list copy.
+- Losing one life per frame of contact instead of removing the meteor that hit (`dokill=True`).
+- Forgetting the state check: meteors keep falling, and the score keeps rising, on the game-over screen.

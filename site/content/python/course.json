@@ -2,9 +2,9 @@
  "id": "python",
  "lang": "python",
  "title": "Python",
- "tagline": "Make games and mods with Python: text adventures, data mods, ECS, A*, plugin systems and monkey patching.",
- "description": "The second CodeForge track: learn Python by making games and game mods. Start from zero, build your first games and data mods straight after the foundations, then cover OOP, testing, algorithms, decorators and async, and finish with game architecture, A* pathfinding, procedural caves, and a real Python mod system with graphlib load order, loading mods from source and reversible monkey patching. All running on real CPython in your browser.",
- "difficulty": "Beginner \u2192 Advanced",
+ "tagline": "Make games and mods with Python: 2D games with pygame, text adventures, data mods, ECS, A*, plugin systems and monkey patching.",
+ "description": "The second CodeForge track: learn Python by making games and game mods. Start from zero, then make real-time 2D games with pygame (the game loop, events, delta time, Rect and Vector2, sprites and groups, and a complete Meteor dodge game) alongside your first data mods. Then cover OOP, testing, algorithms, decorators and async, and finish with game architecture, A* pathfinding, procedural caves, and a real Python mod system with graphlib load order, loading mods from source and reversible monkey patching. All running on real CPython in your browser, with a simulated pygame so game code runs and is tested right here.",
+ "difficulty": "Beginner → Advanced",
  "icon": "python",
  "mainFile": "main.py",
  "runtime": "Pyodide (CPython 3.14 on WebAssembly)",
@@ -15,7 +15,7 @@
   },
   {
    "id": "games",
-   "title": "Games & mods: the basics"
+   "title": "Pygame: simple 2D games & first mods"
   },
   {
    "id": "intermediate",
@@ -27,7 +27,7 @@
   },
   {
    "id": "gamesadv",
-   "title": "Games & mods: advanced"
+   "title": "Advanced games & mods"
   }
  ],
  "chapters": [
@@ -102,6 +102,22 @@
   {
    "file": "58-first-games.cfl",
    "n": 58
+  },
+  {
+   "file": "63-pygame-basics.cfl",
+   "n": 63
+  },
+  {
+   "file": "64-pygame-input.cfl",
+   "n": 64
+  },
+  {
+   "file": "65-pygame-sprites.cfl",
+   "n": 65
+  },
+  {
+   "file": "66-pygame-meteor-dodge.cfl",
+   "n": 66
   },
   {
    "file": "59-first-mods.cfl",
@@ -372,6 +388,26 @@
    "level": "games"
   },
   {
+   "n": 63,
+   "title": "Pygame basics — the window and the game loop",
+   "level": "games"
+  },
+  {
+   "n": 64,
+   "title": "Pygame — player input and collisions",
+   "level": "games"
+  },
+  {
+   "n": 65,
+   "title": "Pygame — sprites and groups",
+   "level": "games"
+  },
+  {
+   "n": 66,
+   "title": "Pygame project — Meteor dodge",
+   "level": "games"
+  },
+  {
    "n": 59,
    "title": "Your first mods",
    "level": "games"
@@ -588,7 +624,7 @@
   },
   {
    "n": 62,
-   "title": "Capstone \u2014 a moddable arena",
+   "title": "Capstone — a moddable arena",
    "level": "gamesadv"
   }
  ],
@@ -684,7 +720,7 @@
     "arithmetic",
     "booleans"
    ],
-   "description": "Ohm's law calculations and logic-gate truth tables \u2014 the maths behind every circuit.",
+   "description": "Ohm's law calculations and logic-gate truth tables — the maths behind every circuit.",
    "lessons": [
     "py-05-06",
     "py-07-04"
@@ -869,6 +905,19 @@
    "description": "A combat engine with damage modifiers and death hooks, plus a mod loader with dependencies and failure isolation.",
    "lessons": [
     "py-62-01"
+   ]
+  },
+  {
+   "id": "py-meteor-dodge",
+   "title": "Meteor dodge (pygame)",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "pygame"
+   ],
+   "description": "A complete pygame arcade game: falling meteors that speed up, lives, score, game over and restart.",
+   "lessons": [
+    "py-66-01"
    ]
   }
  ]

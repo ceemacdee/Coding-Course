@@ -1,0 +1,541 @@
+chapter: cs-77
+title: Unity basics — GameObjects, components and the frame loop
+level: unity
+summary: Move from 2D to 3D with Unity — GameObjects and components, MonoBehaviour scripts, Start and Update, Transform, Vector3 and Time.deltaTime, Inspector fields, and scripts that talk to each other through GetComponent and events.
+
+=== lesson cs-77-01
+title: How Unity runs your C# code
+type: quiz
+minutes: 9
+skills: unity, game-loop
+--- explain
+**Unity** is one of the most used game engines in the world, especially for 3D and mobile games. Its scripting language is C#, and by now you know enough C# to use it properly: classes, inheritance, events, lambdas and collections.
+
+Unity's building blocks are a little different from Godot's:
+
+- A **GameObject** is an empty "thing" in the scene: the player, a light, a coin, an invisible spawn point. On its own it does nothing.
+- **Components** give it abilities. Every GameObject has a `Transform` (position, rotation, scale). Add a `MeshRenderer` to draw it, a `Rigidbody` for physics, a `BoxCollider` for collisions… and **your scripts**.
+- A script is a class that extends **`MonoBehaviour`**:
+
+```csharp
+using UnityEngine;
+
+public class Spinner : MonoBehaviour
+{
+    [SerializeField] private float degreesPerSecond = 90f;   // editable in the Inspector
+
+    void Start()    // once, before the first frame
+    {
+        Debug.Log("Spinner started");
+    }
+
+    void Update()   // every frame
+    {
+        transform.Rotate(0f, degreesPerSecond * Time.deltaTime, 0f);
+    }
+}
+```
+
+Compared with Godot:
+
+- Unity's event methods (`Awake`, `Start`, `Update`, `FixedUpdate`, `OnTriggerEnter`…) are **not overrides**. Unity finds them by name, so spelling matters: `update()` or `Updtae()` is silently never called.
+- `Time.deltaTime` replaces the `delta` parameter, and it's already a `float`.
+- **Y is up** in Unity's 3D world, and Z points forward. Positions are `Vector3` with lower-case `x`, `y`, `z`.
+- `[SerializeField] private` fields show in the Inspector while staying private to other scripts, which is Unity's recommended style. Public fields show up too.
+- `Debug.Log` prints to the Console window.
+
+> **How CodeForge runs Unity scripts:** CodeForge compiles your script against a simulated `UnityEngine` API with the same names. On **Submit**, the tests create GameObjects, add your component, press keys and run frames (including simple physics, triggers and raycasts). The code works unchanged in a Unity 6 project.
+--- question
+In Unity, what gives a GameObject the ability to move with physics?
+[x] Adding a `Rigidbody` component
+[ ] Making the script extend `Rigidbody` instead of `MonoBehaviour`
+[ ] Setting its tag to "Physics"
+> Behaviour comes from components. A Rigidbody component makes Unity's physics engine move the object.
+--- question
+A learner writes `void update() { … }` in a MonoBehaviour. What happens?
+[x] It's never called, because Unity looks for a method named exactly `Update`
+[ ] It works the same as `Update`
+[ ] The project doesn't compile
+> Unity calls its message methods by exact name. The compiler can't know, so the mistake is silent.
+--- question
+Which is the up direction in Unity's 3D world?
+[x] `Vector3.up`, positive Y
+[ ] Negative Y, as in Godot 2D
+[ ] Positive Z
+> Unity is Y-up. Z is forward, X is right.
+--- question
+What does `[SerializeField] private float speed = 5f;` do?
+[x] Keeps `speed` private in code but shows it in the Inspector to be edited per object
+[ ] Makes `speed` public
+[ ] Saves `speed` to the player's save file
+> It's the usual Unity way to expose tuning values to designers without letting other scripts change them.
+--- question
+Where should frame-rate independent movement in `Update` get the frame's duration from?
+[x] `Time.deltaTime`
+[ ] A `delta` parameter of `Update`
+[ ] `Time.time`
+> `Update` has no parameters. `Time.deltaTime` is the seconds the last frame took; `Time.time` is the total time since the game started.
+
+=== lesson cs-77-02
+title: A spinning, bobbing pickup
+type: code
+difficulty: 2
+minutes: 10
+skills: unity, transform, deltatime
+--- objective
+Animate a pickup in code: spin it around the Y axis and bob it up and down around its starting height.
+--- explain
+Collectables in 3D games spin and float to catch the eye. Two tools:
+
+- **`transform.Rotate(x, y, z)`** turns the object by that many degrees around each axis. Multiply by `Time.deltaTime` for degrees per second.
+- **`Mathf.Sin(Time.time * speed)`** swings smoothly between -1 and 1 as time goes on. Multiply by a height to get a gentle bob.
+
+The bob must be **around where the pickup was placed**, so remember the starting position in `Start`:
+
+```csharp
+private Vector3 startPosition;
+
+void Start()
+{
+    startPosition = transform.position;
+}
+```
+
+Then each frame, set the position to the start plus an offset. `Vector3` is a struct: build a new one rather than changing `transform.position.y` (which doesn't compile).
+--- task
+Complete `Pickup`:
+
+- In `Start`, store `transform.position` in `startPosition`.
+- In `Update`, rotate by `spinSpeed * Time.deltaTime` degrees around the Y axis.
+- Then set `transform.position` to `startPosition` plus `Vector3.up * Mathf.Sin(Time.time * bobSpeed) * bobHeight`.
+--- starter: Pickup.cs
+using UnityEngine;
+
+public class Pickup : MonoBehaviour
+{
+    [SerializeField] private float spinSpeed = 90f;
+    [SerializeField] private float bobHeight = 0.25f;
+    [SerializeField] private float bobSpeed = 2f;
+
+    private Vector3 startPosition;
+
+    void Start()
+    {
+    }
+
+    void Update()
+    {
+        transform.Rotate(0f, spinSpeed, 0f);
+    }
+}
+--- solution: Pickup.cs
+using UnityEngine;
+
+public class Pickup : MonoBehaviour
+{
+    [SerializeField] private float spinSpeed = 90f;
+    [SerializeField] private float bobHeight = 0.25f;
+    [SerializeField] private float bobSpeed = 2f;
+
+    private Vector3 startPosition;
+
+    void Start()
+    {
+        startPosition = transform.position;
+    }
+
+    void Update()
+    {
+        transform.Rotate(0f, spinSpeed * Time.deltaTime, 0f);
+        transform.position = startPosition + Vector3.up * Mathf.Sin(Time.time * bobSpeed) * bobHeight;
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static GameObject Make(Vector3 at)
+    {
+        UnitySim.Start();
+        var go = new GameObject("Gem");
+        go.transform.position = at;
+        go.AddComponent<Pickup>();
+        return go;
+    }
+
+    [Test("spins 90 degrees per second")]
+    public static void Spins()
+    {
+        var go = Make(new Vector3(0, 1, 0));
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(90, go.transform.eulerAngles.y, 0.1, "Y rotation after one second");
+        UnitySim.Scene.Seconds(1.5f);
+        CF.Near(225, go.transform.eulerAngles.y, 0.1, "Y rotation after 2.5 seconds");
+    }
+
+    [Test("bobs around its start position")]
+    public static void Bobs()
+    {
+        var go = Make(new Vector3(3, 1, -2));
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(1 + Math.Sin(2.0) * 0.25, go.transform.position.y, 0.001, "Y after one second");
+        CF.Near(3, go.transform.position.x, 0.0001, "X must not change");
+        CF.Near(-2, go.transform.position.z, 0.0001, "Z must not change");
+        float lo = 99, hi = -99;
+        for (int i = 0; i < 200; i++) { UnitySim.Scene.Frame(); lo = Math.Min(lo, go.transform.position.y); hi = Math.Max(hi, go.transform.position.y); }
+        CF.Near(0.75, lo, 0.01, "Lowest point of the bob");
+        CF.Near(1.25, hi, 0.01, "Highest point of the bob");
+    }
+
+    [Test("same spin at any frame rate", Hidden = true)]
+    public static void FrameRate()
+    {
+        var go = Make(Vector3.zero);
+        UnitySim.Scene.Frames(30, 1f / 30f);
+        CF.Near(90, go.transform.eulerAngles.y, 0.1, "Y rotation after one second at 30 FPS");
+    }
+}
+--- hints
+- `startPosition = transform.position;` in `Start`.
+- `transform.Rotate(0f, spinSpeed * Time.deltaTime, 0f);`
+- `transform.position = startPosition + Vector3.up * Mathf.Sin(Time.time * bobSpeed) * bobHeight;`
+--- why
+Rotation accumulates, so it's done with a per-frame step scaled by `deltaTime`. The bob is computed from the total time instead, so it can never drift: the pickup always floats around exactly where the level designer put it.
+--- mistakes
+- Adding the sine offset to the *current* position every frame, so the pickup drifts away.
+- Saving the start position in a field initialiser or constructor: in Unity the object isn't placed yet. `Awake` or `Start` is the place.
+
+=== lesson cs-77-03
+title: Patrolling between waypoints
+type: code
+difficulty: 3
+minutes: 13
+skills: unity, vector3, arrays
+--- objective
+Move a guard along a list of waypoints, facing where it walks, and loop back to the first point.
+--- explain
+A **patrol route** is an array of points. The guard walks to the current point, then switches to the next, wrapping around with `%`:
+
+```csharp
+currentIndex = (currentIndex + 1) % waypoints.Length;
+```
+
+`Vector3.MoveTowards(from, to, maxStep)` moves at most `maxStep` towards a target without overshooting, just like Godot's `MoveToward`. When the guard is exactly on the point (`transform.position == target`), it has arrived. Unity's `==` on `Vector3` allows a tiny tolerance, so this check is safe with floats.
+
+`transform.LookAt(point)` turns the object so its forward axis (blue, `transform.forward`) points at `point`.
+
+In a real project, the waypoints are usually empty GameObjects dragged into a `Transform[]` field. Here they are plain positions in a `Vector3[]`, which also shows up in the Inspector.
+--- task
+Complete `Patrol`:
+
+- If there are no waypoints, do nothing.
+- Each frame, look at the current waypoint (`transform.LookAt`), then move towards it by `speed * Time.deltaTime`.
+- When the guard reaches it, move on to the next waypoint, looping back to 0 after the last one.
+- `CurrentIndex` reports the waypoint it's walking to.
+--- starter: Patrol.cs
+using UnityEngine;
+
+public class Patrol : MonoBehaviour
+{
+    public Vector3[] waypoints = new Vector3[0];
+    [SerializeField] private float speed = 2f;
+
+    public int CurrentIndex { get; private set; }
+
+    void Update()
+    {
+        transform.position = waypoints[CurrentIndex];
+        CurrentIndex++;
+    }
+}
+--- solution: Patrol.cs
+using UnityEngine;
+
+public class Patrol : MonoBehaviour
+{
+    public Vector3[] waypoints = new Vector3[0];
+    [SerializeField] private float speed = 2f;
+
+    public int CurrentIndex { get; private set; }
+
+    void Update()
+    {
+        if (waypoints.Length == 0) return;
+
+        Vector3 target = waypoints[CurrentIndex];
+        transform.LookAt(target);
+        transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
+
+        if (transform.position == target)
+        {
+            CurrentIndex = (CurrentIndex + 1) % waypoints.Length;
+        }
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Patrol Make(params Vector3[] points)
+    {
+        UnitySim.Start();
+        var go = new GameObject("Guard");
+        var p = go.AddComponent<Patrol>();
+        p.waypoints = points;
+        return p;
+    }
+
+    [Test("walks towards the first waypoint")]
+    public static void Walks()
+    {
+        var p = Make(new Vector3(0, 0, 10), new Vector3(10, 0, 10));
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(2, p.transform.position.z, 0.001, "Z after one second at speed 2");
+        CF.Equal(0, p.CurrentIndex, "CurrentIndex while walking to the first point");
+        CF.Near(1, Vector3.Dot(p.transform.forward, Vector3.forward), 0.001, "The guard should face its waypoint (forward · direction)");
+    }
+
+    [Test("moves on to the next waypoint")]
+    public static void Next()
+    {
+        var p = Make(new Vector3(0, 0, 4), new Vector3(6, 0, 4));
+        UnitySim.Scene.Seconds(2f);
+        CF.Equal(1, p.CurrentIndex, "CurrentIndex after reaching the first point");
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(2, p.transform.position.x, 0.001, "X one second after turning towards the second point");
+        CF.Near(4, p.transform.position.z, 0.001, "Z one second after turning");
+        CF.Near(1, Vector3.Dot(p.transform.forward, Vector3.right), 0.001, "The guard should now face +X");
+    }
+
+    [Test("loops back to the start")]
+    public static void Loops()
+    {
+        var p = Make(new Vector3(0, 0, 2), new Vector3(2, 0, 2), new Vector3(0, 0, 0));
+        UnitySim.Scene.Seconds(3.5f);   // 2 + 2 + 2.83 = 6.83 units of path at 2 units/s
+        CF.Equal(0, p.CurrentIndex, "CurrentIndex after the last waypoint");
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(2, p.transform.position.z, 0.01, "Z on the second lap");
+    }
+
+    [Test("no waypoints, no crash", Hidden = true)]
+    public static void Empty()
+    {
+        var p = Make();
+        p.transform.position = new Vector3(1, 2, 3);
+        UnitySim.Scene.Seconds(1f);
+        CF.True(p.transform.position == new Vector3(1, 2, 3), "A guard with no waypoints should stand still");
+    }
+
+    [Test("never overshoots", Hidden = true)]
+    public static void Overshoot()
+    {
+        var p = Make(new Vector3(0, 0, 0.5f), new Vector3(0, 0, -5));
+        p.transform.position = Vector3.zero;
+        UnitySim.Scene.Frame(1f);   // one huge frame: a step of 2 units, only 0.5 needed
+        CF.Near(0.5, p.transform.position.z, 0.0001, "Z after a 1-second frame towards a point 0.5 away");
+        CF.Equal(1, p.CurrentIndex, "CurrentIndex after arriving");
+    }
+}
+--- hints
+- Return straight away when `waypoints.Length == 0`.
+- `transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);`
+- After moving, `if (transform.position == target) CurrentIndex = (CurrentIndex + 1) % waypoints.Length;`
+--- why
+`MoveTowards` handles both "walk" and "arrive" in one call, and comparing with `==` (which allows a tiny difference) detects arrival reliably. The modulo keeps the index valid however many laps the guard walks.
+--- mistakes
+- Comparing positions with `Equals`, which demands an exact float match and may never be true.
+- Moving with `transform.forward * speed` after `LookAt`: the guard overshoots and circles the waypoint.
+- Forgetting the wrap-around, which throws `IndexOutOfRangeException` after the last point.
+
+=== lesson cs-77-04
+title: Components that work together
+type: code
+difficulty: 3
+minutes: 14
+skills: unity, getcomponent, events
+--- objective
+Write a reusable `Health` component and a `DamageOnTouch` component that finds and uses it with `TryGetComponent`.
+--- explain
+Unity favours **small components that combine**. One `Health` script can go on the player, enemies and crates. Other scripts find it on a GameObject with `GetComponent<T>()`, or better, `TryGetComponent`:
+
+```csharp
+if (other.TryGetComponent(out Health health))
+{
+    health.TakeDamage(5);
+}
+```
+
+When it's dead, a component can remove its whole GameObject with `Destroy(gameObject)`. Unity destroys it at the end of the frame.
+
+Components tell others what happened with C# **events**, so the UI, sound and score scripts can react without `Health` knowing they exist:
+
+```csharp
+public event System.Action<int> Changed;
+public event System.Action Died;
+```
+
+Note `System.Action`: Unity scripts usually don't have `using System;`, because `UnityEngine.Random` and `System.Random` would then clash.
+
+> **Unity's special null:** a destroyed object compares equal to `null` with `==`. The `?.` and `??` operators skip that check, so avoid `GetComponent<T>()?.Method()` with Unity objects.
+--- task
+Complete the two scripts:
+
+- `Health`: `TakeDamage(int amount)` lowers `Current` (not below 0) and raises `Changed` with the new value. Ignore damage of 0 or less, and damage when already dead. When `Current` reaches 0, raise `Died` once and destroy the GameObject. `Awake` already sets `Current` to `maxHealth`.
+- `DamageOnTouch`: `Touch(GameObject other)` deals `damage` to `other` if it has a `Health` component, and does nothing otherwise.
+--- starter: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+
+    public int Current { get; private set; }
+    public event System.Action<int> Changed;
+    public event System.Action Died;
+
+    void Awake()
+    {
+        Current = maxHealth;
+    }
+
+    public void TakeDamage(int amount)
+    {
+        Current -= amount;
+    }
+}
+--- starter: DamageOnTouch.cs
+using UnityEngine;
+
+public class DamageOnTouch : MonoBehaviour
+{
+    [SerializeField] private int damage = 3;
+
+    public void Touch(GameObject other)
+    {
+        other.GetComponent<Health>().TakeDamage(damage);
+    }
+}
+--- solution: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+
+    public int Current { get; private set; }
+    public event System.Action<int> Changed;
+    public event System.Action Died;
+
+    void Awake()
+    {
+        Current = maxHealth;
+    }
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        Changed?.Invoke(Current);
+        if (Current == 0)
+        {
+            Died?.Invoke();
+            Destroy(gameObject);
+        }
+    }
+}
+--- solution: DamageOnTouch.cs
+using UnityEngine;
+
+public class DamageOnTouch : MonoBehaviour
+{
+    [SerializeField] private int damage = 3;
+
+    public void Touch(GameObject other)
+    {
+        if (other.TryGetComponent(out Health health))
+        {
+            health.TakeDamage(damage);
+        }
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("damage lowers health and reports it")]
+    public static void Damage()
+    {
+        UnitySim.Start();
+        var hero = new GameObject("Hero");
+        var h = hero.AddComponent<Health>();
+        var seen = new List<int>();
+        h.Changed += seen.Add;
+        CF.Equal(10, h.Current, "Current after Awake");
+        h.TakeDamage(4);
+        h.TakeDamage(0);
+        h.TakeDamage(-3);
+        CF.Equal(6, h.Current, "Current after 4 damage (0 and negative damage do nothing)");
+        CF.Sequence(new[] { 6 }, seen, "Changed values");
+    }
+
+    [Test("dies once and is destroyed")]
+    public static void Dies()
+    {
+        UnitySim.Start();
+        var crate = new GameObject("Crate");
+        var h = crate.AddComponent<Health>();
+        int deaths = 0;
+        h.Died += () => deaths++;
+        h.TakeDamage(25);
+        h.TakeDamage(5);
+        CF.Equal(0, h.Current, "Current after a huge hit");
+        CF.Equal(1, deaths, "Died raised");
+        UnitySim.Scene.Frame();
+        CF.True(crate == null, "The GameObject should be destroyed after dying");
+    }
+
+    [Test("touching damages things with Health")]
+    public static void Touch()
+    {
+        UnitySim.Start();
+        var spikes = new GameObject("Spikes").AddComponent<DamageOnTouch>();
+        var hero = new GameObject("Hero");
+        var h = hero.AddComponent<Health>();
+        spikes.Touch(hero);
+        spikes.Touch(hero);
+        CF.Equal(4, h.Current, "Hero health after touching 3-damage spikes twice");
+    }
+
+    [Test("touching things without Health is safe", Hidden = true)]
+    public static void NoHealth()
+    {
+        UnitySim.Start();
+        var spikes = new GameObject("Spikes").AddComponent<DamageOnTouch>();
+        var wall = new GameObject("Wall");
+        spikes.Touch(wall);
+        CF.True(wall != null, "Touching an object without Health must not crash or destroy it");
+    }
+}
+--- hints
+- In `TakeDamage`, return early when `amount <= 0 || Current <= 0`.
+- Use `Mathf.Max(Current - amount, 0)`, raise `Changed`, and when `Current == 0` raise `Died` and call `Destroy(gameObject)`.
+- `if (other.TryGetComponent(out Health health)) health.TakeDamage(damage);`
+--- why
+`TryGetComponent` asks "do you have this ability?" and handles the "no" case without exceptions, so spikes can touch walls, coins or the player safely. The early return for dead objects stops a second hit in the same frame from raising `Died` twice before `Destroy` takes effect at the end of the frame.
+--- mistakes
+- `other.GetComponent<Health>().TakeDamage(…)` throws a NullReferenceException on objects without Health.
+- `GetComponent<Health>()?.TakeDamage(…)` looks safe but bypasses Unity's destroyed-object check.
+- Calling `Destroy(this)`, which removes only the Health script and leaves the object in the scene.

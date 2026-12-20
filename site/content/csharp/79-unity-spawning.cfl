@@ -1,0 +1,662 @@
+chapter: cs-79
+title: Unity — spawning, coroutines and data
+level: unity
+summary: Spawn prefabs over time with coroutines, keep track of what's alive with Unity's special null, describe enemy types as ScriptableObject data assets, and run escalating waves of enemies.
+
+=== lesson cs-79-01
+title: A coroutine spawner
+type: code
+difficulty: 3
+minutes: 15
+skills: unity, coroutines, instantiate, prefabs
+--- objective
+Spawn copies of a prefab around a point every few seconds with a coroutine, never keeping more than a set number alive.
+--- explain
+A **prefab** is a saved GameObject (with all its components) that you can copy into the scene at runtime with `Instantiate`:
+
+```csharp
+[SerializeField] private GameObject enemyPrefab;
+
+GameObject enemy = Instantiate(enemyPrefab, position, Quaternion.identity);
+```
+
+To do something *over time* without counting frames, Unity has **coroutines**: methods returning `IEnumerator` that can pause with `yield return`:
+
+```csharp
+IEnumerator SpawnLoop()
+{
+    while (true)
+    {
+        yield return new WaitForSeconds(interval);   // pause here, resume interval seconds later
+        Spawn();
+    }
+}
+
+void Start()
+{
+    StartCoroutine(SpawnLoop());
+}
+```
+
+The `while (true)` is fine: the coroutine pauses at each `yield`, so it never freezes the game.
+
+**Random positions:** `Random.insideUnitCircle` is a random point inside a circle of radius 1 (a `Vector2`). Scale it by the spawn radius and use its x and y for the X and Z of a ground position. Without `using System;` at the top, `Random` means `UnityEngine.Random`.
+
+**Counting what's alive:** keep the spawned objects in a `List<GameObject>`. When one is destroyed it isn't removed from the list, but it starts comparing equal to `null`. So clean the list before counting:
+
+```csharp
+alive.RemoveAll(e => e == null);
+```
+--- task
+Complete `Spawner`:
+
+- `Start` starts the `SpawnLoop` coroutine.
+- `SpawnLoop` waits `interval` seconds, then calls `Spawn()`, forever.
+- `Spawn()`: remove destroyed objects from `alive`; if `alive.Count` is already `maxAlive`, do nothing. Otherwise instantiate `prefab` at the spawner's position plus a random offset inside `radius` on the X/Z plane (same height as the spawner), add it to `alive`, and return it (`null` when nothing was spawned).
+--- starter: Spawner.cs
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class Spawner : MonoBehaviour
+{
+    public GameObject prefab;
+    [SerializeField] private float interval = 2f;
+    [SerializeField] private float radius = 5f;
+    [SerializeField] private int maxAlive = 3;
+
+    private readonly List<GameObject> alive = new List<GameObject>();
+
+    void Start()
+    {
+    }
+
+    IEnumerator SpawnLoop()
+    {
+        yield return null;
+    }
+
+    public GameObject Spawn()
+    {
+        GameObject spawned = Instantiate(prefab, transform.position, Quaternion.identity);
+        alive.Add(spawned);
+        return spawned;
+    }
+}
+--- solution: Spawner.cs
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class Spawner : MonoBehaviour
+{
+    public GameObject prefab;
+    [SerializeField] private float interval = 2f;
+    [SerializeField] private float radius = 5f;
+    [SerializeField] private int maxAlive = 3;
+
+    private readonly List<GameObject> alive = new List<GameObject>();
+
+    void Start()
+    {
+        StartCoroutine(SpawnLoop());
+    }
+
+    IEnumerator SpawnLoop()
+    {
+        while (true)
+        {
+            yield return new WaitForSeconds(interval);
+            Spawn();
+        }
+    }
+
+    public GameObject Spawn()
+    {
+        alive.RemoveAll(e => e == null);
+        if (alive.Count >= maxAlive) return null;
+
+        Vector2 offset = Random.insideUnitCircle * radius;
+        Vector3 position = transform.position + new Vector3(offset.x, 0f, offset.y);
+        GameObject spawned = Instantiate(prefab, position, Quaternion.identity);
+        alive.Add(spawned);
+        return spawned;
+    }
+}
+--- tests
+using System;
+using System.Linq;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Spawner Make(Vector3 at)
+    {
+        UnitySim.Start();
+        var prefab = UnitySim.Prefab("Slime", typeof(SphereCollider));
+        prefab.tag = "Enemy";
+        var go = new GameObject("Spawner");
+        go.transform.position = at;
+        var s = go.AddComponent<Spawner>();
+        s.prefab = prefab;
+        return s;
+    }
+
+    [Test("spawns on a timer")]
+    public static void Timer()
+    {
+        Make(Vector3.zero);
+        UnitySim.Scene.Seconds(1.9f);
+        CF.Equal(0, UnitySim.Scene.Count("Enemy"), "Enemies after 1.9 seconds with interval 2");
+        UnitySim.Scene.Seconds(0.2f);
+        CF.Equal(1, UnitySim.Scene.Count("Enemy"), "Enemies after 2.1 seconds");
+        UnitySim.Scene.Seconds(2f);
+        CF.Equal(2, UnitySim.Scene.Count("Enemy"), "Enemies after 4.1 seconds");
+    }
+
+    [Test("spawns around the spawner on the ground plane")]
+    public static void Around()
+    {
+        var s = Make(new Vector3(10, 2, -4));
+        var spots = Enumerable.Range(0, 3).Select(_ => s.Spawn()).ToList();
+        foreach (var e in spots)
+        {
+            CF.True(e != null, "Spawn() should return the new object");
+            var p = e.transform.position;
+            CF.Near(2, p.y, 0.0001, "Spawned objects should be at the spawner's height");
+            CF.True(Vector3.Distance(p, new Vector3(10, 2, -4)) <= 5.0001f, $"Spawn at {p} should be within 5 units of the spawner");
+        }
+        CF.True(spots.Select(e => e.transform.position).Distinct().Count() == 3, "Spawn positions should be random");
+    }
+
+    [Test("never more than maxAlive")]
+    public static void Cap()
+    {
+        var s = Make(Vector3.zero);
+        UnitySim.Scene.Seconds(20f);
+        CF.Equal(3, UnitySim.Scene.Count("Enemy"), "Enemies after 20 seconds with maxAlive 3");
+        CF.True(s.Spawn() == null, "Spawn() should return null when the cap is reached");
+    }
+
+    [Test("destroyed enemies free a slot", Hidden = true)]
+    public static void Slots()
+    {
+        var s = Make(Vector3.zero);
+        for (int i = 0; i < 3; i++) s.Spawn();
+        var victim = UnitySim.Scene.WithTag("Enemy")[0];
+        UnityEngine.Object.Destroy(victim);
+        UnitySim.Scene.Frame();
+        CF.True(s.Spawn() != null, "After one enemy is destroyed, Spawn() should make a new one");
+        CF.Equal(3, UnitySim.Scene.Count("Enemy"), "Enemies alive");
+    }
+}
+--- hints
+- `StartCoroutine(SpawnLoop());` in `Start`, and inside `SpawnLoop`: `while (true) { yield return new WaitForSeconds(interval); Spawn(); }`
+- `alive.RemoveAll(e => e == null);` then `if (alive.Count >= maxAlive) return null;`
+- `Vector2 offset = Random.insideUnitCircle * radius;` and `transform.position + new Vector3(offset.x, 0f, offset.y)`.
+--- why
+Coroutines read like a story ("wait, spawn, repeat") instead of timers spread across fields and `Update`. Cleaning the list with `e == null` relies on Unity's overloaded `==`, which is true for destroyed objects, so the count always reflects what's really alive.
+--- mistakes
+- Calling `SpawnLoop()` without `StartCoroutine`: it just creates an iterator and nothing runs.
+- `yield return new WaitForSeconds(interval)` *after* `Spawn()` spawns the first enemy immediately (sometimes wanted, but not here).
+- Using `insideUnitCircle`'s y as the world Y, which spawns enemies in the air or underground.
+
+=== lesson cs-79-02
+title: Enemy types as ScriptableObjects
+type: code
+difficulty: 3
+minutes: 15
+skills: unity, scriptableobject, data-driven
+--- objective
+Describe enemy types as data assets and write one `Enemy` script that behaves according to the data it's given.
+--- explain
+A slime, a bat and an ogre often share **all** their code and differ only in numbers. Unity's **ScriptableObject** is a class whose instances are saved as asset files, editable in the Inspector, like a data file with a custom editor:
+
+```csharp
+[CreateAssetMenu(fileName = "EnemyData", menuName = "Game/Enemy Data")]
+public class EnemyData : ScriptableObject
+{
+    public string displayName = "Slime";
+    public int maxHealth = 3;
+    public float moveSpeed = 2f;
+    public int scoreValue = 10;
+}
+```
+
+With `[CreateAssetMenu]`, designers right-click in the Project window → **Create → Game → Enemy Data** to make `Slime.asset`, `Bat.asset`… Each enemy prefab then gets the same `Enemy` script with a different asset in its `data` slot. This is the same **data-driven** idea as the modding chapters: content lives in data, not code.
+
+The enemy needs a target. In `Start`, find the player by tag:
+
+```csharp
+GameObject player = GameObject.FindWithTag("Player");
+if (player != null) target = player.transform;
+```
+
+To chase on the ground, aim at the target's X and Z but keep the enemy's own Y, so it doesn't fly up or sink into the floor.
+--- task
+Complete the scripts:
+
+- `EnemyData` is done (read it).
+- `Enemy.Start`: set `Health` to `data.maxHealth` and find the object tagged `"Player"` as the target.
+- `Enemy.Update`: if there is a target, turn to face it and move towards it at `data.moveSpeed` on the X/Z plane (keep the enemy's Y), stopping when it arrives.
+- `Enemy.TakeDamage(int amount)`: lower `Health`; at 0 or below, raise the static `Killed` event with this enemy's `data` (once) and destroy the GameObject.
+--- starter: EnemyData.cs
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "EnemyData", menuName = "Game/Enemy Data")]
+public class EnemyData : ScriptableObject
+{
+    public string displayName = "Slime";
+    public int maxHealth = 3;
+    public float moveSpeed = 2f;
+    public int scoreValue = 10;
+}
+--- starter: Enemy.cs
+using UnityEngine;
+
+public class Enemy : MonoBehaviour
+{
+    public EnemyData data;
+    public static event System.Action<EnemyData> Killed;
+
+    public int Health { get; private set; }
+    private Transform target;
+
+    void Start()
+    {
+        Health = 3;
+    }
+
+    void Update()
+    {
+    }
+
+    public void TakeDamage(int amount)
+    {
+        Health -= amount;
+    }
+}
+--- solution: EnemyData.cs
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "EnemyData", menuName = "Game/Enemy Data")]
+public class EnemyData : ScriptableObject
+{
+    public string displayName = "Slime";
+    public int maxHealth = 3;
+    public float moveSpeed = 2f;
+    public int scoreValue = 10;
+}
+--- solution: Enemy.cs
+using UnityEngine;
+
+public class Enemy : MonoBehaviour
+{
+    public EnemyData data;
+    public static event System.Action<EnemyData> Killed;
+
+    public int Health { get; private set; }
+    private Transform target;
+
+    void Start()
+    {
+        Health = data.maxHealth;
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player != null) target = player.transform;
+    }
+
+    void Update()
+    {
+        if (target == null) return;
+
+        Vector3 goal = new Vector3(target.position.x, transform.position.y, target.position.z);
+        if (transform.position != goal) transform.LookAt(goal);
+        transform.position = Vector3.MoveTowards(transform.position, goal, data.moveSpeed * Time.deltaTime);
+    }
+
+    public void TakeDamage(int amount)
+    {
+        if (Health <= 0) return;
+        Health -= amount;
+        if (Health <= 0)
+        {
+            Killed?.Invoke(data);
+            Destroy(gameObject);
+        }
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static EnemyData Data(string name, int hp, float speed, int score)
+    {
+        var d = ScriptableObject.CreateInstance<EnemyData>();
+        d.displayName = name; d.maxHealth = hp; d.moveSpeed = speed; d.scoreValue = score;
+        return d;
+    }
+
+    static (Enemy enemy, GameObject player) Level(EnemyData data, Vector3 enemyAt, Vector3 playerAt)
+    {
+        UnitySim.Start();
+        var player = new GameObject("Player") { tag = "Player" };
+        player.transform.position = playerAt;
+        var go = new GameObject(data.displayName);
+        go.transform.position = enemyAt;
+        var e = go.AddComponent<Enemy>();
+        e.data = data;
+        UnitySim.Scene.Frame();
+        return (e, player);
+    }
+
+    [Test("stats come from the data asset")]
+    public static void Stats()
+    {
+        var (ogre, _) = Level(Data("Ogre", 12, 1f, 50), Vector3.zero, new Vector3(0, 0, 50));
+        CF.Equal(12, ogre.Health, "Health of an enemy whose data says maxHealth 12");
+    }
+
+    [Test("chases the player on the ground")]
+    public static void Chases()
+    {
+        var (bat, _) = Level(Data("Bat", 1, 4f, 5), new Vector3(0, 1, 0), new Vector3(0, 3, 20));
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(4, bat.transform.position.z, 0.1, "Z after one second at moveSpeed 4");
+        CF.Near(1, bat.transform.position.y, 0.0001, "Y must stay at the enemy's own height");
+        CF.Near(1, Vector3.Dot(bat.transform.forward, Vector3.forward), 0.001, "The enemy should face the player");
+    }
+
+    [Test("stops at the player")]
+    public static void Arrives()
+    {
+        var (slime, player) = Level(Data("Slime", 3, 2f, 10), Vector3.zero, new Vector3(3, 0, 4));
+        UnitySim.Scene.Seconds(4f);
+        CF.True(slime.transform.position == player.transform.position, "The enemy should end up exactly at the player's position");
+    }
+
+    [Test("killed: event and destroy")]
+    public static void Killed()
+    {
+        var data = Data("Slime", 3, 0f, 10);
+        var (slime, _) = Level(data, Vector3.zero, new Vector3(0, 0, 9));
+        var kills = new List<EnemyData>();
+        Action<EnemyData> h = kills.Add;
+        Enemy.Killed += h;
+        try
+        {
+            slime.TakeDamage(2);
+            CF.Equal(1, slime.Health, "Health after 2 damage");
+            slime.TakeDamage(5);
+            slime.TakeDamage(5);
+            CF.Equal(1, kills.Count, "Killed raised exactly once");
+            CF.True(kills[0] == data, "Killed should pass the enemy's data");
+            UnitySim.Scene.Frame();
+            CF.True(slime == null, "The enemy should be destroyed");
+        }
+        finally { Enemy.Killed -= h; }
+    }
+
+    [Test("no player, no crash", Hidden = true)]
+    public static void NoPlayer()
+    {
+        UnitySim.Start();
+        var go = new GameObject("Lonely");
+        var e = go.AddComponent<Enemy>();
+        e.data = Data("Lonely", 2, 3f, 1);
+        UnitySim.Scene.Seconds(1f);
+        CF.True(go.transform.position == Vector3.zero, "Without a player the enemy should stay put");
+    }
+}
+--- hints
+- In `Start`: `Health = data.maxHealth;` and `GameObject player = GameObject.FindWithTag("Player"); if (player != null) target = player.transform;`
+- In `Update`: build `goal` from the target's x and z and your own y, `LookAt(goal)`, then `Vector3.MoveTowards(transform.position, goal, data.moveSpeed * Time.deltaTime)`.
+- In `TakeDamage`, return straight away if already dead, so `Killed` is raised once.
+--- why
+Moving every number into an `EnemyData` asset means a new enemy type is a new asset, not new code, and designers can balance the game without a programmer. A static `Killed` event lets the score, achievements and wave manager hear about every enemy without each enemy knowing about them.
+--- mistakes
+- Changing values on the ScriptableObject at runtime (e.g. `data.maxHealth -= 1`): every enemy sharing that asset changes, and in the editor the change is saved to the asset.
+- Chasing `target.position` directly, so enemies fly up to a jumping player.
+- Calling `FindWithTag` every frame in `Update`: it searches the whole scene each time. Do it once in `Start`.
+
+=== lesson cs-79-03
+title: Waves of enemies
+type: code
+difficulty: 4
+minutes: 18
+skills: unity, coroutines, waituntil, events
+--- objective
+Run a sequence of escalating enemy waves with a coroutine that waits until each wave is cleared.
+--- explain
+Wave-based games (tower defence, arena shooters) follow a script: *spawn wave 1, wait until it's beaten, short break, spawn a bigger wave 2…* A coroutine can express that directly:
+
+```csharp
+IEnumerator RunWaves()
+{
+    for (int wave = 1; wave <= waveCount; wave++)
+    {
+        // spawn this wave's enemies…
+        yield return new WaitUntil(() => AliveCount() == 0);   // check every frame until true
+        yield return new WaitForSeconds(breakTime);
+    }
+}
+```
+
+`WaitUntil` takes a lambda and resumes the coroutine on the first frame the lambda returns `true`.
+
+Wave size usually grows with a formula. Here: `firstWaveSize + (wave - 1) * extraPerWave`.
+
+Use events so the HUD can show "Wave 3" and a victory screen, without the wave manager knowing about UI:
+
+```csharp
+public event System.Action<int> WaveStarted;
+public event System.Action AllWavesCleared;
+```
+--- task
+Complete `WaveManager`:
+
+- `Start` starts `RunWaves`.
+- `RunWaves`: for each wave from 1 to `waveCount`: set `CurrentWave`, raise `WaveStarted`, spawn the wave's enemies by instantiating `enemyPrefab` at random points within `spawnRadius` of the manager (on the X/Z plane), wait until they're all destroyed, then wait `breakTime` seconds. After the last wave (no break needed), raise `AllWavesCleared`.
+- `AliveCount()` returns how many of the spawned enemies still exist.
+--- starter: WaveManager.cs
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class WaveManager : MonoBehaviour
+{
+    public GameObject enemyPrefab;
+    [SerializeField] private int waveCount = 3;
+    [SerializeField] private int firstWaveSize = 2;
+    [SerializeField] private int extraPerWave = 2;
+    [SerializeField] private float breakTime = 3f;
+    [SerializeField] private float spawnRadius = 8f;
+
+    public int CurrentWave { get; private set; }
+    public event System.Action<int> WaveStarted;
+    public event System.Action AllWavesCleared;
+
+    private readonly List<GameObject> alive = new List<GameObject>();
+
+    void Start()
+    {
+        StartCoroutine(RunWaves());
+    }
+
+    IEnumerator RunWaves()
+    {
+        for (int wave = 1; wave <= waveCount; wave++)
+        {
+            CurrentWave = wave;
+            for (int i = 0; i < firstWaveSize; i++)
+            {
+                alive.Add(Instantiate(enemyPrefab, transform.position, Quaternion.identity));
+            }
+            yield return new WaitForSeconds(breakTime);
+        }
+    }
+
+    public int AliveCount()
+    {
+        return alive.Count;
+    }
+}
+--- solution: WaveManager.cs
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class WaveManager : MonoBehaviour
+{
+    public GameObject enemyPrefab;
+    [SerializeField] private int waveCount = 3;
+    [SerializeField] private int firstWaveSize = 2;
+    [SerializeField] private int extraPerWave = 2;
+    [SerializeField] private float breakTime = 3f;
+    [SerializeField] private float spawnRadius = 8f;
+
+    public int CurrentWave { get; private set; }
+    public event System.Action<int> WaveStarted;
+    public event System.Action AllWavesCleared;
+
+    private readonly List<GameObject> alive = new List<GameObject>();
+
+    void Start()
+    {
+        StartCoroutine(RunWaves());
+    }
+
+    IEnumerator RunWaves()
+    {
+        for (int wave = 1; wave <= waveCount; wave++)
+        {
+            CurrentWave = wave;
+            WaveStarted?.Invoke(wave);
+
+            int size = firstWaveSize + (wave - 1) * extraPerWave;
+            for (int i = 0; i < size; i++)
+            {
+                Vector2 offset = Random.insideUnitCircle * spawnRadius;
+                Vector3 position = transform.position + new Vector3(offset.x, 0f, offset.y);
+                alive.Add(Instantiate(enemyPrefab, position, Quaternion.identity));
+            }
+
+            yield return new WaitUntil(() => AliveCount() == 0);
+            if (wave < waveCount)
+            {
+                yield return new WaitForSeconds(breakTime);
+            }
+        }
+        AllWavesCleared?.Invoke();
+    }
+
+    public int AliveCount()
+    {
+        alive.RemoveAll(e => e == null);
+        return alive.Count;
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (WaveManager wm, List<int> waves, Func<int> cleared) Make()
+    {
+        UnitySim.Start();
+        var prefab = UnitySim.Prefab("Zombie");
+        prefab.tag = "Enemy";
+        var go = new GameObject("Waves");
+        go.transform.position = new Vector3(0, 0, 20);
+        var wm = go.AddComponent<WaveManager>();
+        wm.enemyPrefab = prefab;
+        var waves = new List<int>();
+        int cleared = 0;
+        wm.WaveStarted += waves.Add;
+        wm.AllWavesCleared += () => cleared++;
+        UnitySim.Scene.Frame();
+        return (wm, waves, () => cleared);
+    }
+
+    static void KillAll()
+    {
+        foreach (var e in UnitySim.Scene.WithTag("Enemy")) UnityEngine.Object.Destroy(e);
+        UnitySim.Scene.Frame();
+    }
+
+    [Test("first wave")]
+    public static void First()
+    {
+        var (wm, waves, _) = Make();
+        CF.Equal(1, wm.CurrentWave, "CurrentWave at the start");
+        CF.Sequence(new[] { 1 }, waves, "WaveStarted values");
+        CF.Equal(2, UnitySim.Scene.Count("Enemy"), "Enemies in wave 1");
+        foreach (var e in UnitySim.Scene.WithTag("Enemy"))
+            CF.True(Vector3.Distance(e.transform.position, new Vector3(0, 0, 20)) <= 8.001f && Mathf.Abs(e.transform.position.y) < 0.0001f, $"Enemy at {e.transform.position} should spawn on the ground within 8 units of the manager");
+    }
+
+    [Test("waits until the wave is cleared")]
+    public static void Waits()
+    {
+        var (wm, _, _) = Make();
+        UnitySim.Scene.Seconds(10f);
+        CF.Equal(1, wm.CurrentWave, "CurrentWave while wave 1 is still alive");
+        CF.Equal(2, UnitySim.Scene.Count("Enemy"), "No extra enemies while wave 1 is alive");
+        UnityEngine.Object.Destroy(UnitySim.Scene.WithTag("Enemy")[0]);
+        UnitySim.Scene.Seconds(5f);
+        CF.Equal(1, wm.CurrentWave, "CurrentWave with one enemy of wave 1 left");
+        CF.Equal(1, wm.AliveCount(), "AliveCount() with one enemy left");
+    }
+
+    [Test("bigger waves after a break")]
+    public static void Next()
+    {
+        var (wm, waves, _) = Make();
+        KillAll();
+        UnitySim.Scene.Seconds(2.5f);
+        CF.Equal(1, wm.CurrentWave, "CurrentWave during the 3-second break");
+        UnitySim.Scene.Seconds(1f);
+        CF.Equal(2, wm.CurrentWave, "CurrentWave after the break");
+        CF.Equal(4, UnitySim.Scene.Count("Enemy"), "Enemies in wave 2 (2 + 2)");
+        CF.Sequence(new[] { 1, 2 }, waves, "WaveStarted values");
+    }
+
+    [Test("victory after the last wave", Hidden = true)]
+    public static void Victory()
+    {
+        var (wm, waves, cleared) = Make();
+        KillAll();
+        UnitySim.Scene.Seconds(3.5f);
+        KillAll();
+        UnitySim.Scene.Seconds(3.5f);
+        CF.Equal(6, UnitySim.Scene.Count("Enemy"), "Enemies in wave 3 (2 + 2 + 2)");
+        CF.Equal(0, cleared(), "AllWavesCleared must wait for the last wave to be beaten");
+        KillAll();
+        UnitySim.Scene.Frame();
+        CF.Equal(1, cleared(), "AllWavesCleared after beating wave 3 (no break needed)");
+        CF.Sequence(new[] { 1, 2, 3 }, waves, "WaveStarted values");
+        UnitySim.Scene.Seconds(10f);
+        CF.Equal(0, UnitySim.Scene.Count("Enemy"), "No more enemies after the last wave");
+        CF.Equal(1, cleared(), "AllWavesCleared raised once");
+    }
+}
+--- hints
+- Wave size: `int size = firstWaveSize + (wave - 1) * extraPerWave;` and raise `WaveStarted?.Invoke(wave)` before spawning.
+- `yield return new WaitUntil(() => AliveCount() == 0);`, then the break only `if (wave < waveCount)`.
+- `AliveCount()` should first `alive.RemoveAll(e => e == null);`.
+--- why
+The coroutine reads exactly like the design ("spawn, wait until clear, rest, repeat"), and `WaitUntil` re-checks its condition every frame for you. Events keep the manager independent of the HUD, music and achievements that react to waves.
+--- mistakes
+- Waiting a fixed time instead of `WaitUntil`, so the next wave arrives while the last is still alive.
+- `AliveCount()` returning `alive.Count` without removing destroyed enemies: it never reaches 0.
+- Raising `AllWavesCleared` inside the loop, or after an extra break the player has to sit through.

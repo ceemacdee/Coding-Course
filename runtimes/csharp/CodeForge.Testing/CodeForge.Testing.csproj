@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The CF test helpers used by every lesson's tests. Built once here and referenced by the runner (browser) and
+  <!-- The CF test helpers used by every lesson's tests, plus the simulated Godot and Unity APIs. Built once here and referenced by the runner (browser) and
        the native validator, instead of being compiled at runtime in the browser on every session start. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -11,5 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../CodeForge.Runner/Embedded/CodeForgeTesting.cs" Link="CodeForgeTesting.cs" />
+    <!-- Game-engine API simulators (namespaces Godot and UnityEngine) for the Godot and Unity chapters. -->
+    <Compile Include="../CodeForge.Runner/Embedded/GodotShim.cs" Link="GodotShim.cs" />
+    <Compile Include="../CodeForge.Runner/Embedded/UnityShim.cs" Link="UnityShim.cs" />
   </ItemGroup>
 </Project>

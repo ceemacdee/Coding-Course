@@ -17,10 +17,17 @@ _Last updated: 2026-12-20_
 
 ## Curriculum
 
+Track layout (2026-12-20): C# teaches simple 2D games in **Godot** right after the foundations (chapters 73–76, next to
+the first-games and first-mods chapters 66–67), and more complex 3D games in **Unity** after the Advanced tier
+(chapters 77–80), before "Advanced games & mods". Python teaches 2D games with **pygame** after its foundations
+(chapters 63–66). Engine code runs against simulated engine APIs: `runtimes/csharp/CodeForge.Runner/Embedded/GodotShim.cs`,
+`UnityShim.cs` (compiled into the CodeForge.Testing assembly, referenced for RUN and SUBMIT) and
+`site/js/runtime/python/pygame.py`.
+
 | Course | Chapters | Lessons | Projects | Validated (Node/native) | Validated (browser runtime) |
 |---|---|---|---|---|---|
-| Python | 62 / 62 | 274 | 20 | ✅ 539/539 checks | ✅ 202/202 code lessons (Pyodide) before the games chapters; new chapters 58–62 not yet run in the browser validator |
-| C# | 72 / 72 | 268 | 24 | ✅ 495/495 checks | ✅ 181/181 code lessons (.NET WebAssembly) before the games chapters; new chapters 66–72 not yet run in the browser validator |
+| Python | 66 / 66 | 286 | 21 | ✅ 561/561 checks | ✅ 202/202 code lessons (Pyodide) before the games chapters; ✅ Pygame chapters 63–66 (11/11); chapters 58–62 not yet run in the browser validator |
+| C# | 80 / 80 | 292 | 26 | ✅ 539/539 checks | ✅ 181/181 code lessons (.NET WebAssembly) before the games chapters; ✅ Godot and Unity chapters 73–80 (22/22); chapters 66–72 not yet run in the browser validator |
 
 Quiz and exam lessons have no code to submit; their predict-the-output snippets are run by `validate.mjs`.
 

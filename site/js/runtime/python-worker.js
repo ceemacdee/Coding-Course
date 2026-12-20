@@ -15,13 +15,15 @@ async function boot(baseUrl, interruptBuffer) {
   if (interruptBuffer) { interruptView = new Uint8Array(interruptBuffer); py.setInterruptBuffer(interruptView); }
   post({ type: 'status', text: 'Preparing the CodeForge test harness…' });
   const here = new URL('./python/', import.meta.url);
-  const [rt, cf] = await Promise.all([
+  const [rt, cf, pg] = await Promise.all([
     fetch(new URL('cf_runtime.py', here)).then((r) => r.text()),
     fetch(new URL('cf.py', here)).then((r) => r.text()),
+    fetch(new URL('pygame.py', here)).then((r) => r.text()),   // the simulated pygame used by the Pygame chapters
   ]);
   py.FS.mkdirTree('/codeforge');
   py.FS.writeFile('/codeforge/cf_runtime.py', rt);
   py.FS.writeFile('/codeforge/cf.py', cf);
+  py.FS.writeFile('/codeforge/pygame.py', pg);
   py.registerJsModule('cf_host', {
     write: (text, isErr) => post({ type: isErr ? 'stderr' : 'stdout', text }),
     read_line: () => stdin.readLine(),

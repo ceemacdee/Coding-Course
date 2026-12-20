@@ -1,0 +1,495 @@
+chapter: py-63
+title: Pygame basics — the window and the game loop
+level: games
+summary: Start making real-time 2D games with pygame — the game loop, events, drawing, the clock and delta time, Vector2 movement with bouncing, and Rect collisions for a Pong paddle.
+
+=== lesson py-63-01
+title: How a pygame game works
+type: quiz
+minutes: 8
+skills: pygame, game-loop
+--- explain
+**pygame** is the classic Python library for 2D games: it opens a window, draws shapes and images, plays sounds and reads the keyboard, mouse and gamepads. The community edition, **pygame-ce**, is the actively maintained version; on your own computer you install it with `pip install pygame-ce` and still write `import pygame`.
+
+Unlike Godot or Unity, pygame isn't an editor: **you** write the main loop that runs the game. Every pygame game has the same shape:
+
+```python
+import pygame
+
+pygame.init()
+screen = pygame.display.set_mode((640, 480))   # the window, as a Surface to draw on
+clock = pygame.time.Clock()
+running = True
+
+while running:
+    # 1. handle events (key presses, closing the window…)
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    # 2. update the game world
+    # …move things, check collisions…
+
+    # 3. draw everything, then show the finished frame
+    screen.fill("black")
+    pygame.draw.circle(screen, "yellow", (320, 240), 40)
+    pygame.display.flip()
+
+    clock.tick(60)        # wait so the loop runs at most 60 times a second
+
+pygame.quit()
+```
+
+- `pygame.event.get()` returns everything that happened since the last frame, and **must** be called every frame or the window stops responding.
+- You **redraw the whole screen every frame**: `fill` wipes the last frame, then everything is drawn again in its new place. `display.flip()` shows the result.
+- `(0, 0)` is the **top-left** corner and **y grows downwards**, like Godot 2D.
+- `clock.tick(60)` returns how many **milliseconds** the frame took. Divide by 1000 for seconds: that's the **delta time** (`dt`) used to move things at a steady speed.
+
+> **How CodeForge runs pygame:** the browser sandbox has no window, so CodeForge provides a simulated `pygame` with the same functions. Drawing calls are recorded instead of shown, the clock doesn't sleep, and the tests press keys for you. If you press **Run** on a full game loop, the simulation closes the window after 600 frames (10 seconds of game time). Your code works unchanged with real pygame-ce on a computer.
+--- question
+Why must a pygame program call `pygame.event.get()` every frame?
+[x] To process input and window events; otherwise the game can't react and the window freezes
+[ ] To draw the screen
+[ ] To limit the frame rate
+> Events are how pygame delivers key presses and the close button. If they're never read, the operating system thinks the program has hung.
+--- question
+What does `screen.fill("black")` at the start of drawing do?
+[x] Clears the previous frame so moving things don't leave trails
+[ ] Ends the game
+[ ] Makes the window black permanently
+> Each frame is drawn from scratch: wipe, draw everything in its new position, then flip.
+--- question
+`clock.tick(60)` returned `17`. What is the frame's delta time in seconds?
+[x] `0.017`
+[ ] `17`
+[ ] `60`
+> `tick` returns milliseconds; divide by 1000 to get seconds.
+--- question
+A ball is at `(100, 300)`. Where is `(100, 200)` on the screen?
+[x] Higher up, 100 pixels above the ball
+[ ] Lower down, 100 pixels below the ball
+[ ] 100 pixels to the left
+> In pygame, a smaller y is higher on the screen.
+--- question
+What does `pygame.display.flip()` do?
+[x] Shows the frame you just finished drawing
+[ ] Flips the screen upside down
+[ ] Swaps the x and y axes
+> You draw on a hidden buffer; `flip` puts it on the screen all at once, so players never see a half-drawn frame.
+
+=== lesson py-63-02
+title: Your first game loop
+type: code
+difficulty: 2
+minutes: 12
+skills: pygame, game-loop, events, drawing
+--- objective
+Write a complete pygame main loop that draws a scene and ends when the window is closed or Escape is pressed.
+--- explain
+Put the game in a `main()` function so it can be started (and tested) cleanly, and start it from the usual guard:
+
+```python
+if __name__ == "__main__":
+    main()
+```
+
+To quit on **Escape**, look for a `KEYDOWN` event whose `key` is `pygame.K_ESCAPE`:
+
+```python
+for event in pygame.event.get():
+    if event.type == pygame.QUIT:
+        running = False
+    elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+        running = False
+```
+
+Colours can be names (`"skyblue"`, `"yellow"`), RGB tuples like `(255, 200, 0)`, or `pygame.Color` objects. `pygame.display.set_caption("…")` sets the window title.
+--- task
+Complete `main()`:
+
+- Initialise pygame, open a `WIDTH` × `HEIGHT` window, set the caption to `Sunny day`, and make a `Clock`.
+- Loop until the window is closed (`QUIT`) or Escape is pressed (`KEYDOWN` with `K_ESCAPE`).
+- Each frame: fill the screen with `"skyblue"`, draw a `"yellow"` circle of radius 40 in the centre of the window, flip the display, tick the clock at 60 FPS and count the frame.
+- After the loop, call `pygame.quit()` and return the number of frames that ran.
+--- starter
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    clock = pygame.time.Clock()
+    frames = 0
+    running = True
+
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        pygame.display.flip()
+        clock.tick(60)
+
+    pygame.quit()
+    return frames
+
+
+if __name__ == "__main__":
+    print("Frames:", main())
+--- solution
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Sunny day")
+    clock = pygame.time.Clock()
+    frames = 0
+    running = True
+
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                running = False
+
+        screen.fill("skyblue")
+        pygame.draw.circle(screen, "yellow", (WIDTH // 2, HEIGHT // 2), 40)
+        pygame.display.flip()
+        clock.tick(60)
+        frames += 1
+
+    pygame.quit()
+    return frames
+
+
+if __name__ == "__main__":
+    print("Frames:", main())
+--- tests
+import pygame
+
+@cf.test("Escape ends the game")
+def _():
+    pygame._sim.reset()
+    pygame._sim.at_frame(12, "press", pygame.K_ESCAPE)
+    cf.equal(12, cf.call("main"), "Frames run when Escape is pressed on frame 12")
+
+@cf.test("closing the window ends the game")
+def _():
+    pygame._sim.reset()
+    pygame._sim.max_frames = 30
+    cf.equal(31, cf.call("main"), "Frames run when the window is closed after 30 frames")
+
+@cf.test("draws a sunny sky")
+def _():
+    pygame._sim.reset()
+    pygame._sim.at_frame(3, "press", pygame.K_ESCAPE)
+    cf.call("main")
+    screen = pygame.display.get_surface()
+    cf.equal((640, 480), screen.get_size(), "Window size")
+    cf.equal("Sunny day", pygame.display.get_caption()[0], "Window caption")
+    cf.equal((135, 206, 235, 255), tuple(screen.fill_color), "Background colour (skyblue)")
+    circles = [op for op in screen.log if op[0] == "circle"]
+    cf.equal(1, len(circles), "Circles drawn in the last frame")
+    cf.equal((255, 255, 0, 255), tuple(circles[0][1]), "Circle colour (yellow)")
+    cf.equal((320, 240), circles[0][2].center, "Circle centre")
+    cf.equal(80, circles[0][2].width, "Circle diameter (radius 40)")
+
+@cf.test("other keys don't quit", hidden=True)
+def _():
+    pygame._sim.reset()
+    pygame._sim.at_frame(2, "press", pygame.K_SPACE)
+    pygame._sim.at_frame(5, "press", pygame.K_a)
+    pygame._sim.at_frame(9, "press", pygame.K_ESCAPE)
+    cf.equal(9, cf.call("main"), "Frames run when Space and A are pressed before Escape")
+--- hints
+- Add an `elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:` branch that sets `running = False`.
+- Draw before flipping: `screen.fill("skyblue")` then `pygame.draw.circle(screen, "yellow", (WIDTH // 2, HEIGHT // 2), 40)`.
+- Add `frames += 1` at the end of each loop, and `pygame.display.set_caption("Sunny day")` after creating the window.
+--- why
+The loop runs "events → update → draw → flip → tick" forever until something sets `running` to `False`. Handling quitting through a flag (instead of `break` or `sys.exit()`) lets the current frame finish and the cleanup after the loop always run.
+--- mistakes
+- Drawing after `display.flip()`: that drawing only appears one frame later, and is wiped by the next `fill`.
+- Checking `event.key` without first checking `event.type == pygame.KEYDOWN`: mouse and window events have no `key` attribute.
+- Forgetting `clock.tick(60)`: on a real computer the loop runs thousands of times a second and uses a whole CPU core.
+
+=== lesson py-63-03
+title: A bouncing ball with delta time
+type: code
+difficulty: 2
+minutes: 12
+skills: pygame, vector2, delta-time
+--- objective
+Move a ball with a velocity in pixels per second and bounce it off all four edges of the window.
+--- explain
+`pygame.Vector2` holds an x and a y and does the maths for you:
+
+```python
+pos = pygame.Vector2(100, 100)
+vel = pygame.Vector2(200, -150)     # pixels per second
+pos += vel * dt                      # dt = seconds since the last frame
+```
+
+With `dt`, the ball moves 200 pixels per second whether the game runs at 30 or 144 FPS.
+
+To **bounce**, check each edge. The ball's `pos` is its centre, so it touches the left wall when `pos.x - radius < 0`. Then:
+
+1. put it back inside (`pos.x = radius`), so it can't get stuck in the wall, and
+2. make the velocity point away from the wall (`vel.x = abs(vel.x)`).
+
+Using `abs` instead of flipping the sign (`vel.x = -vel.x`) means a ball that's already moving away is never flipped back into the wall.
+
+The `Ball` class keeps the ball's data and behaviour together. `self.pos` means "this ball's position".
+--- task
+Complete `Ball.update(self, dt)`:
+
+- Move `pos` by `vel * dt`.
+- Bounce off the left, right, top and bottom of a `WIDTH` × `HEIGHT` window, using `radius`, as described above (right wall: `pos.x = WIDTH - radius` and `vel.x = -abs(vel.x)`; the same idea for y).
+--- starter
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+
+
+class Ball:
+    def __init__(self, x, y, vx, vy, radius=10):
+        self.pos = pygame.Vector2(x, y)
+        self.vel = pygame.Vector2(vx, vy)
+        self.radius = radius
+
+    def update(self, dt):
+        self.pos += self.vel
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    clock = pygame.time.Clock()
+    ball = Ball(320, 240, 240, 180)
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+        dt = clock.tick(60) / 1000
+        ball.update(dt)
+        screen.fill("black")
+        pygame.draw.circle(screen, "white", ball.pos, ball.radius)
+        pygame.display.flip()
+    pygame.quit()
+    print("Ball ended at", ball.pos)
+
+
+if __name__ == "__main__":
+    main()
+--- solution
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+
+
+class Ball:
+    def __init__(self, x, y, vx, vy, radius=10):
+        self.pos = pygame.Vector2(x, y)
+        self.vel = pygame.Vector2(vx, vy)
+        self.radius = radius
+
+    def update(self, dt):
+        self.pos += self.vel * dt
+        if self.pos.x - self.radius < 0:
+            self.pos.x = self.radius
+            self.vel.x = abs(self.vel.x)
+        if self.pos.x + self.radius > WIDTH:
+            self.pos.x = WIDTH - self.radius
+            self.vel.x = -abs(self.vel.x)
+        if self.pos.y - self.radius < 0:
+            self.pos.y = self.radius
+            self.vel.y = abs(self.vel.y)
+        if self.pos.y + self.radius > HEIGHT:
+            self.pos.y = HEIGHT - self.radius
+            self.vel.y = -abs(self.vel.y)
+
+
+def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    clock = pygame.time.Clock()
+    ball = Ball(320, 240, 240, 180)
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+        dt = clock.tick(60) / 1000
+        ball.update(dt)
+        screen.fill("black")
+        pygame.draw.circle(screen, "white", ball.pos, ball.radius)
+        pygame.display.flip()
+    pygame.quit()
+    print("Ball ended at", ball.pos)
+
+
+if __name__ == "__main__":
+    main()
+--- tests
+@cf.test("moves in pixels per second")
+def _():
+    Ball = cf.cls("Ball")
+    b = Ball(100, 100, 200, -50)
+    b.update(0.5)
+    cf.near(200, b.pos.x, 1e-6, "x after 0.5 s at 200 px/s")
+    cf.near(75, b.pos.y, 1e-6, "y after 0.5 s at -50 px/s")
+
+@cf.test("bounces off the right wall")
+def _():
+    Ball = cf.cls("Ball")
+    b = Ball(620, 200, 100, 0, radius=10)
+    b.update(0.2)
+    cf.near(630, b.pos.x, 1e-6, "x after hitting the right wall (radius 10 in a 640-wide window)")
+    cf.true(b.vel.x < 0, "After hitting the right wall the ball should move left")
+    b.update(0.1)
+    cf.near(620, b.pos.x, 1e-6, "x 0.1 s after bouncing")
+
+@cf.test("bounces off the floor and ceiling")
+def _():
+    Ball = cf.cls("Ball")
+    b = Ball(300, 470, 0, 300, radius=10)
+    b.update(0.1)
+    cf.near(470, b.pos.y, 1e-6, "y after hitting the bottom")
+    cf.true(b.vel.y < 0, "After hitting the bottom the ball should move up")
+    t = Ball(300, 15, 0, -300, radius=10)
+    t.update(0.1)
+    cf.near(10, t.pos.y, 1e-6, "y after hitting the top")
+    cf.true(t.vel.y > 0, "After hitting the top the ball should move down")
+
+@cf.test("never escapes", hidden=True)
+def _():
+    Ball = cf.cls("Ball")
+    b = Ball(320, 240, 700, -900, radius=12)
+    for i in range(2000):
+        b.update(1 / 60 if i % 3 else 1 / 20)
+        cf.true(12 <= b.pos.x <= 628 and 12 <= b.pos.y <= 468, f"The ball left the window: {b.pos}")
+    cf.near(700, abs(b.vel.x), 1e-6, "Bouncing must not change the speed")
+
+@cf.test("a ball moving away isn't flipped back", hidden=True)
+def _():
+    Ball = cf.cls("Ball")
+    b = Ball(5, 200, 50, 0, radius=10)   # already overlapping the left wall but moving right
+    b.update(0.01)
+    cf.true(b.vel.x > 0, "A ball moving away from a wall should keep moving away")
+--- hints
+- `self.pos += self.vel * dt` makes the speed independent of the frame rate.
+- Left wall: `if self.pos.x - self.radius < 0: self.pos.x = self.radius; self.vel.x = abs(self.vel.x)` (on separate lines).
+- Right wall: compare `self.pos.x + self.radius > WIDTH`; then do the same for y with `HEIGHT`.
+--- why
+Moving by `vel * dt` keeps the speed in pixels per second. Pushing the ball back inside and forcing the velocity's direction with `abs` makes the bounce robust: even after a long, laggy frame the ball can't end up outside the window or stuck jittering in a wall.
+--- mistakes
+- `self.vel.x *= -1` on every frame the ball overlaps the wall: after a long frame it stays inside the wall and flips back and forth forever.
+- Testing the centre against the edge instead of `centre ± radius`, so half the ball goes through the wall.
+
+=== lesson py-63-04
+title: A Pong paddle with Rect
+type: code
+difficulty: 3
+minutes: 14
+skills: pygame, rect, collisions
+--- objective
+Use `pygame.Rect` to move a paddle inside the screen and bounce a ball off it.
+--- explain
+`pygame.Rect(x, y, width, height)` is a rectangle with handy attributes: `left`, `right`, `top`, `bottom`, `centerx`, `centery`, `center`, `width`, `height`… Setting one moves the whole rectangle (`rect.bottom = 480` puts it on the floor).
+
+Two methods do most of the work in simple games:
+
+- `rect.clamp_ip(screen_rect)` moves a rectangle so it's fully inside another (`_ip` means *in place*).
+- `rect.colliderect(other)` is `True` when two rectangles overlap.
+
+`screen.get_rect()` gives the window's rectangle, `Rect(0, 0, 640, 480)`.
+
+Rects use **whole pixels**. That's fine for paddles that move in whole steps; for smooth movement you keep a `Vector2` position and copy it into the rect each frame (next chapter).
+
+**Pong bounce:** when the ball's rect hits the left paddle *and* the ball is moving left (`vel.x < 0`), send it right. The direction check stops the ball from being "caught" and flipped several frames in a row while it's still overlapping the paddle.
+--- task
+Write two functions:
+
+- `move_paddle(paddle, dy, screen_rect)`: move the `paddle` rect by `dy` pixels vertically, then clamp it inside `screen_rect`.
+- `bounce(ball_rect, vel, paddle)`: if `ball_rect` overlaps `paddle` and `vel.x < 0`, return a new velocity with `x` flipped to positive. Otherwise return `vel` unchanged.
+--- starter
+import pygame
+
+
+def move_paddle(paddle, dy, screen_rect):
+    paddle.y += dy
+
+
+def bounce(ball_rect, vel, paddle):
+    return pygame.Vector2(-vel.x, vel.y)
+--- solution
+import pygame
+
+
+def move_paddle(paddle, dy, screen_rect):
+    paddle.y += dy
+    paddle.clamp_ip(screen_rect)
+
+
+def bounce(ball_rect, vel, paddle):
+    if ball_rect.colliderect(paddle) and vel.x < 0:
+        return pygame.Vector2(-vel.x, vel.y)
+    return vel
+--- tests
+import pygame
+
+SCREEN = pygame.Rect(0, 0, 640, 480)
+
+@cf.test("moves the paddle")
+def _():
+    p = pygame.Rect(20, 200, 10, 80)
+    cf.call("move_paddle", p, 15, SCREEN)
+    cf.equal((20, 215, 10, 80), tuple(p), "Paddle after moving down 15")
+    cf.call("move_paddle", p, -40, SCREEN)
+    cf.equal((20, 175, 10, 80), tuple(p), "Paddle after moving up 40")
+
+@cf.test("stays on screen")
+def _():
+    p = pygame.Rect(20, 20, 10, 80)
+    cf.call("move_paddle", p, -100, SCREEN)
+    cf.equal(0, p.top, "Paddle top after moving far up")
+    cf.call("move_paddle", p, 1000, SCREEN)
+    cf.equal(480, p.bottom, "Paddle bottom after moving far down")
+
+@cf.test("ball bounces off the paddle")
+def _():
+    paddle = pygame.Rect(20, 200, 10, 80)
+    ball = pygame.Rect(25, 230, 12, 12)
+    v = cf.call("bounce", ball, pygame.Vector2(-300, 40), paddle)
+    cf.equal((300.0, 40.0), tuple(v), "Velocity after hitting the paddle")
+
+@cf.test("misses and already-bounced balls are unchanged")
+def _():
+    paddle = pygame.Rect(20, 200, 10, 80)
+    far = pygame.Rect(300, 230, 12, 12)
+    v = pygame.Vector2(-300, 40)
+    cf.equal((-300.0, 40.0), tuple(cf.call("bounce", far, v, paddle)), "Velocity when the ball is nowhere near")
+    leaving = pygame.Rect(25, 230, 12, 12)
+    cf.equal((300.0, 40.0), tuple(cf.call("bounce", leaving, pygame.Vector2(300, 40), paddle)), "Velocity of a ball already moving away")
+
+@cf.test("edges just touching don't count", hidden=True)
+def _():
+    paddle = pygame.Rect(20, 200, 10, 80)
+    touching = pygame.Rect(30, 230, 12, 12)   # its left edge is the paddle's right edge
+    cf.equal((-300.0, 40.0), tuple(cf.call("bounce", touching, pygame.Vector2(-300, 40), paddle)), "Rects that only share an edge do not overlap")
+--- hints
+- After moving, call `paddle.clamp_ip(screen_rect)`.
+- In `bounce`, combine both conditions: `if ball_rect.colliderect(paddle) and vel.x < 0:`
+- Return `pygame.Vector2(-vel.x, vel.y)` in that case, and `vel` otherwise.
+--- why
+`clamp_ip` handles every edge in one call, so the paddle can't leave the screen however fast it moves. Checking the ball's direction as well as the overlap makes each hit bounce exactly once.
+--- mistakes
+- Flipping the velocity whenever the rects overlap: the ball gets stuck vibrating inside the paddle.
+- Writing `paddle = paddle.clamp(screen_rect)` inside the function: that makes a new local rect and the caller's paddle doesn't move.

@@ -1,0 +1,405 @@
+chapter: py-65
+title: Pygame — sprites and groups
+level: games
+summary: Organise game objects as pygame sprites — Sprite subclasses with an image and a rect, Groups that update and draw them all, collision helpers, timed spawning, and a score display.
+
+=== lesson py-65-01
+title: Sprites, groups and pickups
+type: code
+difficulty: 3
+minutes: 14
+skills: pygame, sprites, classes, collisions
+--- objective
+Make coins as `Sprite` subclasses in a `Group`, and collect the ones the player touches with `spritecollide`.
+--- explain
+Once a game has dozens of objects, pygame's **sprite** classes keep things tidy:
+
+- A **`pygame.sprite.Sprite`** subclass is one game object. It needs an `image` (a `Surface` to draw) and a `rect` (where it is).
+- A **`pygame.sprite.Group`** holds many sprites. `group.update(dt)` calls `update(dt)` on every sprite, and `group.draw(screen)` draws every sprite's `image` at its `rect`.
+
+```python
+class Coin(pygame.sprite.Sprite):
+    def __init__(self, x, y, value=1):
+        super().__init__()                      # always first: sets up the sprite
+        self.image = pygame.Surface((16, 16))
+        self.image.fill("gold")
+        self.rect = self.image.get_rect(center=(x, y))
+        self.value = value
+```
+
+`class Coin(pygame.sprite.Sprite)` means "a Coin is a kind of Sprite": it gets all of Sprite's abilities (such as `kill()`) and adds its own. You'll study this *inheritance* properly later in the course.
+
+For collisions, `pygame.sprite.spritecollide(sprite, group, dokill)` returns the list of sprites in `group` whose rects overlap `sprite.rect`. With `dokill=True` it also removes them from every group they're in, so they stop being drawn and updated.
+--- task
+Complete:
+
+- `Coin.__init__`: call `super().__init__()`, make a 16×16 `image` filled with `"gold"` (or `"silver"` when `value` is less than 5), a `rect` centred on `(x, y)`, and store `value`.
+- `collect(player, coins)`: collect (and remove) every coin touching the player and return the total of their values.
+--- starter
+import pygame
+
+
+class Coin(pygame.sprite.Sprite):
+    def __init__(self, x, y, value=1):
+        self.value = value
+
+
+class Player(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((32, 32))
+        self.image.fill("dodgerblue")
+        self.rect = self.image.get_rect(center=(x, y))
+
+
+def collect(player, coins):
+    return 0
+--- solution
+import pygame
+
+
+class Coin(pygame.sprite.Sprite):
+    def __init__(self, x, y, value=1):
+        super().__init__()
+        self.image = pygame.Surface((16, 16))
+        self.image.fill("gold" if value >= 5 else "silver")
+        self.rect = self.image.get_rect(center=(x, y))
+        self.value = value
+
+
+class Player(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((32, 32))
+        self.image.fill("dodgerblue")
+        self.rect = self.image.get_rect(center=(x, y))
+
+
+def collect(player, coins):
+    hits = pygame.sprite.spritecollide(player, coins, True)
+    return sum(coin.value for coin in hits)
+--- tests
+import pygame
+
+@cf.test("a coin is a proper sprite")
+def _():
+    Coin = cf.cls("Coin")
+    c = Coin(100, 50, 5)
+    g = pygame.sprite.Group(c)
+    cf.equal(1, len(g), "A Coin should be addable to a Group (did you call super().__init__()?)")
+    cf.equal((16, 16), c.image.get_size(), "Coin image size")
+    cf.equal((100, 50), c.rect.center, "Coin rect centre")
+    cf.equal(5, c.value, "Coin value")
+    cf.equal((255, 215, 0, 255), tuple(c.image.fill_color), "A 5-point coin is gold")
+    cf.equal((192, 192, 192, 255), tuple(Coin(0, 0, 1).image.fill_color), "A 1-point coin is silver")
+
+@cf.test("touching coins are collected")
+def _():
+    Coin, Player = cf.cls("Coin"), cf.cls("Player")
+    coins = pygame.sprite.Group(Coin(100, 100, 1), Coin(110, 100, 5), Coin(400, 400, 1))
+    p = Player(100, 100)
+    cf.equal(6, cf.call("collect", p, coins), "Points from the two coins under the player")
+    cf.equal(1, len(coins), "Coins left in the group")
+
+@cf.test("collected coins are gone for good", hidden=True)
+def _():
+    Coin, Player = cf.cls("Coin"), cf.cls("Player")
+    c = Coin(50, 50, 2)
+    coins = pygame.sprite.Group(c)
+    drawn = pygame.sprite.Group(c)
+    p = Player(50, 50)
+    cf.equal(2, cf.call("collect", p, coins), "Points")
+    cf.equal(False, c.alive(), "A collected coin should be removed from every group (kill)")
+    cf.equal(0, cf.call("collect", p, coins), "Collecting again gives nothing")
+--- hints
+- `super().__init__()` must be the first line of `Coin.__init__`.
+- `self.image = pygame.Surface((16, 16))`, then `self.image.fill("gold" if value >= 5 else "silver")` and `self.rect = self.image.get_rect(center=(x, y))`.
+- `hits = pygame.sprite.spritecollide(player, coins, True)` and return `sum(coin.value for coin in hits)`.
+--- why
+Sprites and groups take care of the bookkeeping: drawing, updating and removing objects. `spritecollide` with `dokill=True` finds and removes the coins in one step, and `kill()` takes a sprite out of *every* group, so nothing keeps drawing or updating a collected coin.
+--- mistakes
+- Forgetting `super().__init__()`: pygame then can't add the sprite to groups and raises an error.
+- Setting `rect` from the image without a position (`get_rect()`), so every coin sits at the top-left corner.
+
+=== lesson py-65-02
+title: Falling hazards on a timer
+type: code
+difficulty: 3
+minutes: 14
+skills: pygame, sprites, timers, random
+--- objective
+Spawn falling rocks at random positions every so often, and make each rock remove itself when it falls off the screen.
+--- explain
+Each sprite can move itself in its own `update`, and **remove itself** with `self.kill()` when it's no longer needed (off screen, out of health…).
+
+To do something every N seconds, keep a **timer** that adds up `dt`. When it passes the interval, subtract the interval (keeping the leftover, so timing stays accurate) and act:
+
+```python
+self.timer += dt
+while self.timer >= SPAWN_EVERY:
+    self.timer -= SPAWN_EVERY
+    self.spawn()
+```
+
+The `while` handles a very slow frame that should have spawned two rocks.
+
+For random positions, the spawner has its own `random.Random(seed)` generator, like the dice lesson: the same seed always gives the same sequence of rocks, which makes the game testable and replays possible.
+--- task
+Complete:
+
+- `Rock.update(self, dt)`: move down by `FALL_SPEED * dt` (keep the exact y in `self.y`, then set `rect.y` to `round(self.y)`), and `kill()` itself once `rect.top` is below the bottom of the screen (`> HEIGHT`).
+- `Spawner.update(self, dt)`: add `dt` to the timer and call `spawn()` once for every full `SPAWN_EVERY` seconds, keeping the leftover time.
+- `Spawner.spawn(self)`: add a `Rock` to `self.rocks` at a random x from `self.rng.randint(0, WIDTH - ROCK_SIZE)` and y `-ROCK_SIZE` (just above the screen).
+--- starter
+import random
+import pygame
+
+WIDTH, HEIGHT = 480, 640
+ROCK_SIZE = 24
+FALL_SPEED = 300
+SPAWN_EVERY = 0.8
+
+
+class Rock(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((ROCK_SIZE, ROCK_SIZE))
+        self.image.fill("gray")
+        self.rect = self.image.get_rect(topleft=(x, y))
+        self.y = float(y)
+
+    def update(self, dt):
+        self.rect.y += FALL_SPEED
+
+
+class Spawner:
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.rocks = pygame.sprite.Group()
+        self.timer = 0.0
+
+    def update(self, dt):
+        self.spawn()
+        self.rocks.update(dt)
+
+    def spawn(self):
+        self.rocks.add(Rock(0, 0))
+--- solution
+import random
+import pygame
+
+WIDTH, HEIGHT = 480, 640
+ROCK_SIZE = 24
+FALL_SPEED = 300
+SPAWN_EVERY = 0.8
+
+
+class Rock(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+        self.image = pygame.Surface((ROCK_SIZE, ROCK_SIZE))
+        self.image.fill("gray")
+        self.rect = self.image.get_rect(topleft=(x, y))
+        self.y = float(y)
+
+    def update(self, dt):
+        self.y += FALL_SPEED * dt
+        self.rect.y = round(self.y)
+        if self.rect.top > HEIGHT:
+            self.kill()
+
+
+class Spawner:
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.rocks = pygame.sprite.Group()
+        self.timer = 0.0
+
+    def update(self, dt):
+        self.timer += dt
+        while self.timer >= SPAWN_EVERY:
+            self.timer -= SPAWN_EVERY
+            self.spawn()
+        self.rocks.update(dt)
+
+    def spawn(self):
+        x = self.rng.randint(0, WIDTH - ROCK_SIZE)
+        self.rocks.add(Rock(x, -ROCK_SIZE))
+--- tests
+import random
+import pygame
+
+@cf.test("rocks fall and remove themselves")
+def _():
+    Rock = cf.cls("Rock")
+    r = Rock(100, 0)
+    g = pygame.sprite.Group(r)
+    r.update(0.5)
+    cf.equal(150, r.rect.y, "rect.y after 0.5 s at 300 px/s")
+    for _ in range(4):
+        g.update(0.5)
+    cf.equal(0, len(g), "Rocks left after falling below the screen")
+
+@cf.test("spawns on a timer")
+def _():
+    s = cf.cls("Spawner")(seed=1)
+    for _ in range(47):
+        s.update(1 / 60)        # 0.78 s
+    cf.equal(0, len(s.rocks), "Rocks after 0.78 s (first spawn at 0.8 s)")
+    for _ in range(2):
+        s.update(1 / 60)        # 0.82 s
+    cf.equal(1, len(s.rocks), "Rocks after 0.82 s")
+    for _ in range(48):
+        s.update(1 / 60)        # 1.62 s
+    cf.equal(2, len(s.rocks), "Rocks after 1.62 s")
+
+@cf.test("random positions from the seed")
+def _():
+    s = cf.cls("Spawner")(seed=42)
+    for _ in range(3):
+        s.spawn()
+    rng = random.Random(42)
+    expected = sorted(rng.randint(0, 456) for _ in range(3))
+    cf.equal(expected, sorted(r.rect.x for r in s.rocks), "x positions of three rocks with seed 42")
+    cf.true(all(r.rect.y == -24 for r in s.rocks), "Rocks should start just above the screen (y = -24)")
+
+@cf.test("a slow frame keeps up", hidden=True)
+def _():
+    s = cf.cls("Spawner")(seed=3)
+    spawned = []
+    real_spawn = s.spawn
+    s.spawn = lambda: (spawned.append(1), real_spawn())
+    s.update(2.0)
+    cf.equal(2, len(spawned), "Spawns during one 2-second frame (at 0.8 and 1.6 s)")
+    s.update(0.5)
+    cf.equal(3, len(spawned), "Spawns after another 0.5 s (the leftover 0.4 s should have been kept)")
+--- hints
+- In `Rock.update`: `self.y += FALL_SPEED * dt`, `self.rect.y = round(self.y)`, then `if self.rect.top > HEIGHT: self.kill()`.
+- In `Spawner.update`: `self.timer += dt`, then `while self.timer >= SPAWN_EVERY:` subtract and spawn. Finish with `self.rocks.update(dt)`.
+- In `spawn`: `x = self.rng.randint(0, WIDTH - ROCK_SIZE)` and add `Rock(x, -ROCK_SIZE)`.
+--- why
+A sprite that cleans up after itself keeps the rest of the game simple: nobody else needs to check for off-screen rocks. Subtracting the interval instead of resetting the timer to 0 keeps the leftover time, so the spawn rate stays exact even when frames are uneven.
+--- mistakes
+- Resetting `self.timer = 0` after spawning: on uneven frames the spawns slowly drift later and later.
+- Using the global `random.randint` instead of `self.rng`, which ignores the seed.
+- Forgetting `kill()`: rocks fall forever below the screen and the game gets slower and slower.
+
+=== lesson py-65-03
+title: Shooting and a score display
+type: code
+difficulty: 3
+minutes: 14
+skills: pygame, groupcollide, fonts
+--- objective
+Destroy enemies hit by bullets with `groupcollide`, score the hits, and draw the score and lives on screen.
+--- explain
+**Many against many:** `pygame.sprite.groupcollide(group_a, group_b, kill_a, kill_b)` checks every sprite in `group_a` against every sprite in `group_b`. It returns a dictionary: each sprite of `group_a` that hit something → the list of sprites of `group_b` it hit.
+
+```python
+hits = pygame.sprite.groupcollide(bullets, enemies, True, True)
+for bullet, enemies_hit in hits.items():
+    score += 10 * len(enemies_hit)
+```
+
+With both kill flags `True`, the bullet and the enemies it hit disappear.
+
+**Text** is drawn in two steps: a `Font` *renders* a string into a new `Surface`, which you then `blit` (copy) onto the screen:
+
+```python
+font = pygame.font.Font(None, 32)          # None = pygame's default font
+text = font.render(f"Score: {score}", True, "white")
+screen.blit(text, (10, 10))
+```
+
+Text sits on top of the game when it's drawn last. To put something in the top-right corner, use the text surface's width: `WIDTH - text.get_width() - 10`.
+--- task
+Complete:
+
+- `shoot_enemies(bullets, enemies)`: remove bullets and the enemies they hit, and return the points: 10 for every enemy hit.
+- `draw_hud(screen, font, score, lives)`: render `Score: <score>` and blit it at `(10, 10)`; render `Lives: <lives>` and blit it so its right edge is 10 pixels from the right of the screen, at y 10. Both in `"white"`, antialiased.
+--- starter
+import pygame
+
+
+def shoot_enemies(bullets, enemies):
+    return 0
+
+
+def draw_hud(screen, font, score, lives):
+    text = font.render("Score", True, "white")
+    screen.blit(text, (0, 0))
+--- solution
+import pygame
+
+
+def shoot_enemies(bullets, enemies):
+    hits = pygame.sprite.groupcollide(bullets, enemies, True, True)
+    return sum(10 * len(hit) for hit in hits.values())
+
+
+def draw_hud(screen, font, score, lives):
+    score_text = font.render(f"Score: {score}", True, "white")
+    screen.blit(score_text, (10, 10))
+    lives_text = font.render(f"Lives: {lives}", True, "white")
+    screen.blit(lives_text, (screen.get_width() - lives_text.get_width() - 10, 10))
+--- tests
+import pygame
+
+class Box(pygame.sprite.Sprite):
+    def __init__(self, x, y, w, h):
+        super().__init__()
+        self.image = pygame.Surface((w, h))
+        self.rect = self.image.get_rect(topleft=(x, y))
+
+@cf.test("bullets destroy what they hit")
+def _():
+    a, b = Box(100, 100, 4, 10), Box(300, 300, 4, 10)
+    bullets = pygame.sprite.Group(a, b)
+    e1, e2, e3 = Box(95, 95, 20, 20), Box(98, 105, 20, 20), Box(10, 400, 20, 20)
+    enemies = pygame.sprite.Group(e1, e2, e3)
+    cf.equal(20, cf.call("shoot_enemies", bullets, enemies), "Points for one bullet hitting two enemies")
+    cf.equal([b], bullets.sprites(), "Bullets left (the one that hit is removed)")
+    cf.equal([e3], enemies.sprites(), "Enemies left")
+
+@cf.test("misses score nothing")
+def _():
+    bullets = pygame.sprite.Group(Box(0, 0, 4, 10))
+    enemies = pygame.sprite.Group(Box(200, 200, 20, 20))
+    cf.equal(0, cf.call("shoot_enemies", bullets, enemies), "Points when nothing is hit")
+    cf.equal(1, len(bullets), "Bullets left")
+
+def texts(screen):
+    return [(op[1].text, op[2].topleft, op[2].right) for op in screen.log if op[0] == "blit" and hasattr(op[1], "text")]
+
+@cf.test("score and lives on screen")
+def _():
+    pygame._sim.reset()
+    screen = pygame.display.set_mode((640, 480))
+    font = pygame.font.Font(None, 32)
+    cf.call("draw_hud", screen, font, 120, 3)
+    t = texts(screen)
+    cf.equal(2, len(t), "Text surfaces blitted")
+    cf.equal(("Score: 120", (10, 10)), t[0][:2], "Score text and position")
+    cf.equal("Lives: 3", t[1][0], "Lives text")
+    cf.equal(630, t[1][2], "Right edge of the lives text (10 pixels from the right)")
+    cf.equal(10, t[1][1][1], "y of the lives text")
+
+@cf.test("works on any screen size", hidden=True)
+def _():
+    pygame._sim.reset()
+    screen = pygame.display.set_mode((1000, 300))
+    font = pygame.font.Font(None, 20)
+    cf.call("draw_hud", screen, font, 0, 10)
+    t = texts(screen)
+    cf.equal(990, t[1][2], "Right edge of the lives text on a 1000-wide screen")
+    cf.equal("Lives: 10", t[1][0], "Lives text")
+--- hints
+- `hits = pygame.sprite.groupcollide(bullets, enemies, True, True)`; each value is a list of enemies hit.
+- Points: `sum(10 * len(hit) for hit in hits.values())`.
+- For the lives text, `x = screen.get_width() - lives_text.get_width() - 10`.
+--- why
+`groupcollide` replaces a nested loop over two groups and removes the right sprites for you. Rendering text to a surface and blitting it treats text like any other image, and measuring the rendered width lets you right-align it whatever the number is.
+--- mistakes
+- Scoring one hit per bullet: a bullet that passes through two enemies at once should count both.
+- Right-aligning with a fixed x: when the number gets longer, the text runs off the screen.
+- Re-creating the `Font` every frame: loading a font is slow. Make it once, outside the game loop.

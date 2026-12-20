@@ -2,9 +2,9 @@
  "id": "csharp",
  "lang": "csharp",
  "title": "C#",
- "tagline": "Make games and mods with C#: from your first console game to ECS, AI, mod loaders and Harmony-style patching.",
- "description": "The main CodeForge track: learn C# by making games and game mods. Start from zero, build your first games and data mods straight after the foundations, then go deep into OOP, generics, LINQ, events and async, and finish with game architecture (ECS, event buses, state machines), game AI (A*, behaviour trees), procedural generation, save systems, and building a real mod loader with dependency ordering, reflection discovery, prefix/postfix patching and sandboxed mod scripts. Compiled by the real Roslyn compiler in your browser.",
- "difficulty": "Beginner \u2192 Advanced",
+ "tagline": "Make games and mods with C#: 2D games in Godot, 3D games in Unity, then ECS, AI, mod loaders and Harmony-style patching.",
+ "description": "The main CodeForge track: learn C# by making games and game mods. Start from zero, then make your first simple 2D games in the Godot engine (nodes, signals, input, physics bodies, timers and a complete Coin dash game) alongside your first data mods. Go deep into OOP, generics, LINQ, events and async, then build more complex 3D games in Unity (GameObjects and components, Rigidbody physics, triggers, raycasts, coroutines, ScriptableObjects and a complete Arena survival game). Finish with game architecture (ECS, event buses, state machines), game AI, procedural generation, save systems and a real mod loader. Compiled by the real Roslyn compiler in your browser, with simulated Godot and Unity APIs so engine scripts run and are tested right here.",
+ "difficulty": "Beginner → Advanced",
  "icon": "csharp",
  "mainFile": "Program.cs",
  "runtime": ".NET 10 on WebAssembly + Roslyn C# 14 compiler",
@@ -15,7 +15,7 @@
   },
   {
    "id": "games",
-   "title": "Games & mods: the basics"
+   "title": "Godot: simple 2D games & first mods"
   },
   {
    "id": "intermediate",
@@ -26,8 +26,12 @@
    "title": "Advanced"
   },
   {
+   "id": "unity",
+   "title": "Unity: 3D games"
+  },
+  {
    "id": "gamesadv",
-   "title": "Games & mods: advanced"
+   "title": "Advanced games & mods"
   }
  ],
  "chapters": [
@@ -106,6 +110,22 @@
   {
    "file": "66-first-games.cfl",
    "n": 66
+  },
+  {
+   "file": "73-godot-basics.cfl",
+   "n": 73
+  },
+  {
+   "file": "74-godot-movement.cfl",
+   "n": 74
+  },
+  {
+   "file": "75-godot-signals.cfl",
+   "n": 75
+  },
+  {
+   "file": "76-godot-coin-dash.cfl",
+   "n": 76
   },
   {
    "file": "67-first-mods.cfl",
@@ -300,6 +320,22 @@
    "n": 65
   },
   {
+   "file": "77-unity-basics.cfl",
+   "n": 77
+  },
+  {
+   "file": "78-unity-physics.cfl",
+   "n": 78
+  },
+  {
+   "file": "79-unity-spawning.cfl",
+   "n": 79
+  },
+  {
+   "file": "80-unity-arena.cfl",
+   "n": 80
+  },
+  {
    "file": "68-game-architecture.cfl",
    "n": 68
   },
@@ -414,6 +450,26 @@
   {
    "n": 66,
    "title": "Your first games",
+   "level": "games"
+  },
+  {
+   "n": 73,
+   "title": "Godot basics — nodes, scripts and the game loop",
+   "level": "games"
+  },
+  {
+   "n": 74,
+   "title": "Godot — player input and movement",
+   "level": "games"
+  },
+  {
+   "n": 75,
+   "title": "Godot — signals, pickups and timers",
+   "level": "games"
+  },
+  {
+   "n": 76,
+   "title": "Godot project — Coin dash",
    "level": "games"
   },
   {
@@ -657,6 +713,26 @@
    "level": "advanced"
   },
   {
+   "n": 77,
+   "title": "Unity basics — GameObjects, components and the frame loop",
+   "level": "unity"
+  },
+  {
+   "n": 78,
+   "title": "Unity — input, physics and collisions",
+   "level": "unity"
+  },
+  {
+   "n": 79,
+   "title": "Unity — spawning, coroutines and data",
+   "level": "unity"
+  },
+  {
+   "n": 80,
+   "title": "Unity project — Arena survival",
+   "level": "unity"
+  },
+  {
    "n": 68,
    "title": "Game architecture",
    "level": "gamesadv"
@@ -678,7 +754,7 @@
   },
   {
    "n": 72,
-   "title": "Capstone \u2014 a moddable arena",
+   "title": "Capstone — a moddable arena",
    "level": "gamesadv"
   }
  ],
@@ -1005,6 +1081,32 @@
    "description": "A turn-based arena whose combat runs through patchable hooks and events, plus a mod manager with dependencies and failure isolation.",
    "lessons": [
     "cs-72-01"
+   ]
+  },
+  {
+   "id": "cs-coin-dash",
+   "title": "Coin dash (Godot)",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "godot"
+   ],
+   "description": "A complete Godot 2D game: a timed round, spawning coins, signals, a score and timer HUD, game over and restart.",
+   "lessons": [
+    "cs-76-01"
+   ]
+  },
+  {
+   "id": "cs-arena-survival",
+   "title": "Arena survival (Unity)",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "unity"
+   ],
+   "description": "A complete Unity 3D game manager: escalating enemy spawns, scoring, game over, a saved best score and restart.",
+   "lessons": [
+    "cs-80-01"
    ]
   }
  ]

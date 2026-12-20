@@ -1,0 +1,569 @@
+chapter: cs-74
+title: Godot — player input and movement
+level: games
+summary: Read the keyboard through Godot's input actions and move a CharacterBody2D — top-down movement, staying on screen, platformer gravity and jumping, and fixing the classic movement bugs.
+
+=== lesson cs-74-01
+title: Top-down movement with input actions
+type: code
+difficulty: 2
+minutes: 10
+skills: godot, input, characterbody2d
+--- objective
+Move a top-down player with the arrow keys using `Input.GetVector`, `Velocity` and `MoveAndSlide`.
+--- explain
+Godot never asks "is the A key down?" directly. It uses **input actions**: named actions such as `ui_left` or `jump`, each mapped to keys, gamepad buttons and so on in **Project → Project Settings → Input Map**. The `ui_left`, `ui_right`, `ui_up`, `ui_down` and `ui_accept` actions exist in every project.
+
+For movement, `Input.GetVector` reads four actions at once and gives a direction vector:
+
+```csharp
+Vector2 direction = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+```
+
+Holding right gives `(1, 0)`, up gives `(0, -1)`. Holding right **and** down doesn't give `(1, 1)` (which is about 1.41 long, so diagonals would be 41% faster): `GetVector` keeps the length at most 1, giving roughly `(0.707, 0.707)`.
+
+Players are usually a **`CharacterBody2D`**: a physics body you move yourself. Set its `Velocity` (pixels per second) and call `MoveAndSlide()`, which moves it by `Velocity × delta` and slides it along walls instead of letting it pass through. Movement code goes in **`_PhysicsProcess`**, which runs at a fixed 60 times per second, in step with the physics engine.
+
+```csharp
+public override void _PhysicsProcess(double delta)
+{
+    Velocity = direction * Speed;
+    MoveAndSlide();          // uses delta for you
+}
+```
+--- task
+Complete `Player`:
+
+- In `_PhysicsProcess`, read the direction with `Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down")`.
+- Set `Velocity` to that direction times `Speed`, then call `MoveAndSlide()`.
+- Don't multiply by `delta` yourself: `MoveAndSlide` already does.
+--- starter: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 200f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (Input.IsActionPressed("ui_right"))
+        {
+            Position += new Vector2(Speed, 0);
+        }
+    }
+}
+--- solution: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 200f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Vector2 direction = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+        Velocity = direction * Speed;
+        MoveAndSlide();
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("moves right at its speed")]
+    public static void Right()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(100, 100) });
+        GodotSim.Press("ui_right");
+        GodotSim.Frames(60);
+        CF.Near(300, p.Position.X, 0.05, "X after holding right for one second");
+        CF.Near(200, p.Velocity.X, 0.05, "Velocity.X while holding right");
+    }
+
+    [Test("moves up and left")]
+    public static void UpLeft()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(500, 500), Speed = 100 });
+        GodotSim.Press("ui_up");
+        GodotSim.Frames(30);
+        CF.Near(450, p.Position.Y, 0.05, "Y after holding up for half a second (up is negative Y)");
+        GodotSim.Release("ui_up");
+        GodotSim.Press("ui_left");
+        GodotSim.Frames(30);
+        CF.Near(450, p.Position.X, 0.05, "X after holding left for half a second");
+    }
+
+    [Test("stops when no key is held")]
+    public static void Stops()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(100, 100) });
+        GodotSim.Press("ui_down");
+        GodotSim.Frames(10);
+        GodotSim.ReleaseAll();
+        var at = p.Position;
+        GodotSim.Frames(10);
+        CF.Equal(at, p.Position, "Position after letting go");
+        CF.Equal(Vector2.Zero, p.Velocity, "Velocity after letting go");
+    }
+
+    [Test("diagonals are not faster", Hidden = true)]
+    public static void Diagonal()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(0, 0) });
+        GodotSim.Press("ui_right");
+        GodotSim.Press("ui_down");
+        GodotSim.Frames(60);
+        CF.Near(200, p.Position.Length(), 0.1, "distance travelled diagonally in one second");
+    }
+}
+--- hints
+- `Vector2 direction = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");`
+- `Velocity = direction * Speed;` sets pixels per second.
+- Finish with `MoveAndSlide();` and remove the old `Position +=` line.
+--- why
+`GetVector` handles all four directions, gamepad sticks and diagonal normalisation in one call. Setting `Velocity` and calling `MoveAndSlide` lets the physics engine do the moving, so the player slides along walls and the speed is per second, not per frame.
+--- mistakes
+- Changing `Position` directly on a `CharacterBody2D`: it then walks through walls, because collisions are only handled by `MoveAndSlide`.
+- Multiplying `Velocity` by `delta`: `MoveAndSlide` already does, so the player becomes 60 times slower.
+- Adding the four directions yourself without normalising, so diagonal movement is faster.
+
+=== lesson cs-74-02
+title: Staying on screen
+type: code
+difficulty: 2
+minutes: 8
+skills: godot, vector2, clamp
+--- objective
+Keep the player inside the visible game window.
+--- explain
+In a single-screen game (Space Invaders, a top-down arena) the player must not walk off the edge. After moving, **clamp** the position between the top-left corner and the bottom-right corner:
+
+```csharp
+Vector2 screen = GetViewportRect().Size;
+Position = Position.Clamp(Vector2.Zero, screen);
+```
+
+`Clamp` limits each coordinate separately: X between the two X values and Y between the two Y values.
+
+The player's `Position` is its **centre**, so with a 32-pixel sprite half of it still hangs off the edge. Shrink the allowed area by a `Margin` on every side: from `(Margin, Margin)` to `screen - (Margin, Margin)`.
+--- task
+After `MoveAndSlide()`, clamp `Position` so it stays at least `Margin` pixels inside every edge of the viewport.
+--- starter: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 300f;
+    [Export] public float Margin = 16f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Velocity = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down") * Speed;
+        MoveAndSlide();
+    }
+}
+--- solution: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 300f;
+    [Export] public float Margin = 16f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Velocity = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down") * Speed;
+        MoveAndSlide();
+
+        Vector2 screen = GetViewportRect().Size;
+        Vector2 margin = new Vector2(Margin, Margin);
+        Position = Position.Clamp(margin, screen - margin);
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("stops at the left edge")]
+    public static void Left()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(100, 300) });
+        GodotSim.Press("ui_left");
+        GodotSim.Frames(60);
+        CF.Near(16, p.Position.X, 0.01, "X after running into the left edge");
+    }
+
+    [Test("stops at the bottom-right corner")]
+    public static void BottomRight()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(1000, 500) });
+        GodotSim.Press("ui_right");
+        GodotSim.Press("ui_down");
+        GodotSim.Frames(120);
+        CF.Near(1136, p.Position.X, 0.01, "X in the bottom-right corner of a 1152×648 window");
+        CF.Near(632, p.Position.Y, 0.01, "Y in the bottom-right corner of a 1152×648 window");
+    }
+
+    [Test("moves freely in the middle")]
+    public static void Middle()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(500, 300) });
+        GodotSim.Press("ui_up");
+        GodotSim.Frames(30);
+        CF.Near(150, p.Position.Y, 0.05, "Y after half a second moving up");
+    }
+
+    [Test("uses the margin and window size", Hidden = true)]
+    public static void Custom()
+    {
+        var p = GodotSim.Start(new Player { Position = new Vector2(50, 50), Margin = 40 });
+        GodotSim.ViewportSize = new Vector2(320, 240);
+        GodotSim.Press("ui_left");
+        GodotSim.Press("ui_up");
+        GodotSim.Frames(60);
+        CF.Equal(new Vector2(40, 40), p.Position, "Position in the top-left corner with Margin 40");
+        GodotSim.ReleaseAll();
+        GodotSim.Press("ui_right");
+        GodotSim.Press("ui_down");
+        GodotSim.Frames(120);
+        CF.Equal(new Vector2(280, 200), p.Position, "Position in the bottom-right corner of a 320×240 window");
+    }
+}
+--- hints
+- Get the window size with `GetViewportRect().Size`.
+- Make a `Vector2` for the margin: `new Vector2(Margin, Margin)`.
+- `Position = Position.Clamp(margin, screen - margin);` after `MoveAndSlide()`.
+--- why
+Clamping after moving means the player can never end a frame off screen, whatever the speed. Using the viewport size instead of hard-coded numbers keeps it working when the window is resized or the game is played at another resolution.
+--- mistakes
+- Clamping before `MoveAndSlide()`, so the player can still end the frame past the edge.
+- Hard-coding `1152` and `648`: the game breaks as soon as the window size changes.
+
+=== lesson cs-74-03
+title: Platformer gravity and jumping
+type: code
+difficulty: 3
+minutes: 14
+skills: godot, physics, platformer
+--- objective
+Write the core of a platformer: gravity, running left and right, and jumping only from the floor.
+--- explain
+A platformer character falls unless it's standing on something. Each physics frame:
+
+1. **Gravity:** if not on the floor, add gravity to the velocity: `velocity += GetGravity() * (float)delta;`. `GetGravity()` returns the project's gravity (by default `(0, 980)` pixels per second², pointing down).
+2. **Jump:** if the jump action was **just pressed** this frame *and* the body is on the floor, set the vertical velocity to `JumpVelocity`, a **negative** number because up is negative Y.
+3. **Run:** `Input.GetAxis("ui_left", "ui_right")` returns -1, 0 or 1 (or anything between on a gamepad stick). Horizontal velocity is that times `Speed`.
+4. **Move:** assign the velocity and call `MoveAndSlide()`. Afterwards `IsOnFloor()` says whether the body landed.
+
+`Velocity` is a struct property, so the usual pattern copies it, edits the copy and assigns it back:
+
+```csharp
+Vector2 velocity = Velocity;
+// …change velocity.X and velocity.Y…
+Velocity = velocity;
+MoveAndSlide();
+```
+
+`IsActionJustPressed` is true only on the frame the key goes down. With `IsActionPressed` (held), holding jump would keep jumping every time you touch the ground.
+
+> This is the same structure as Godot's own "CharacterBody2D: Basic Movement" script template.
+--- task
+Complete `_PhysicsProcess` in `Hero`:
+
+- Apply gravity when not on the floor.
+- Jump (set `velocity.Y = JumpVelocity`) when `"ui_accept"` was just pressed and the hero is on the floor.
+- Set `velocity.X` to `Input.GetAxis("ui_left", "ui_right") * Speed`.
+- Assign `Velocity` and call `MoveAndSlide()`.
+--- starter: Hero.cs
+using Godot;
+
+public partial class Hero : CharacterBody2D
+{
+    [Export] public float Speed = 250f;
+    [Export] public float JumpVelocity = -450f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Vector2 velocity = Velocity;
+
+        // TODO: gravity, jumping and running
+
+        Velocity = velocity;
+        MoveAndSlide();
+    }
+}
+--- solution: Hero.cs
+using Godot;
+
+public partial class Hero : CharacterBody2D
+{
+    [Export] public float Speed = 250f;
+    [Export] public float JumpVelocity = -450f;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Vector2 velocity = Velocity;
+
+        if (!IsOnFloor())
+        {
+            velocity += GetGravity() * (float)delta;
+        }
+
+        if (Input.IsActionJustPressed("ui_accept") && IsOnFloor())
+        {
+            velocity.Y = JumpVelocity;
+        }
+
+        velocity.X = Input.GetAxis("ui_left", "ui_right") * Speed;
+
+        Velocity = velocity;
+        MoveAndSlide();
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Hero Level(float startY = 500)
+    {
+        var h = GodotSim.Start(new Hero { Position = new Vector2(200, startY) });
+        GodotSim.FloorY = 500;   // the ground is at Y = 500
+        GodotSim.Frames(1);      // settle on the floor
+        return h;
+    }
+
+    [Test("falls onto the floor")]
+    public static void Falls()
+    {
+        var h = Level(100);
+        CF.False(h.IsOnFloor(), "IsOnFloor() while in the air");
+        GodotSim.Frames(120);
+        CF.Near(500, h.Position.Y, 0.01, "Y after falling onto the floor at Y = 500");
+        CF.True(h.IsOnFloor(), "IsOnFloor() after landing");
+    }
+
+    [Test("runs left and right")]
+    public static void Runs()
+    {
+        var h = Level();
+        GodotSim.Press("ui_right");
+        GodotSim.Frames(60);
+        CF.Near(450, h.Position.X, 0.1, "X after running right for one second");
+        GodotSim.ReleaseAll();
+        GodotSim.Frames(1);
+        CF.Near(0, h.Velocity.X, 0.001, "Velocity.X after letting go");
+    }
+
+    [Test("jumps from the floor and comes back down")]
+    public static void Jumps()
+    {
+        var h = Level();
+        GodotSim.Press("ui_accept");
+        GodotSim.Frames(1);
+        CF.True(h.Position.Y < 500, "The hero should leave the floor on the frame jump is pressed");
+        float top = h.Position.Y;
+        for (int i = 0; i < 40; i++) { GodotSim.Frame(); top = Math.Min(top, h.Position.Y); }
+        CF.Near(394, top, 4, "Highest point of a jump with JumpVelocity -450 and gravity 980");
+        GodotSim.ReleaseAll();
+        GodotSim.Frames(60);
+        CF.Near(500, h.Position.Y, 0.01, "Y after landing again");
+    }
+
+    [Test("no jumping in mid-air", Hidden = true)]
+    public static void NoAirJump()
+    {
+        var h = Level(200);
+        GodotSim.Frames(5);
+        GodotSim.Press("ui_accept");
+        GodotSim.Frame();
+        CF.True(h.Velocity.Y > 0, "Pressing jump in the air must not jump (the hero should still be falling)");
+    }
+
+    [Test("holding jump doesn't bounce forever", Hidden = true)]
+    public static void HoldJump()
+    {
+        var h = Level();
+        GodotSim.Press("ui_accept");
+        GodotSim.Frames(120);   // keep holding through the landing
+        CF.True(h.IsOnFloor(), "Holding the jump key should give one jump, then the hero stays on the floor");
+    }
+}
+--- hints
+- Gravity: `if (!IsOnFloor()) velocity += GetGravity() * (float)delta;`
+- Jump: `if (Input.IsActionJustPressed("ui_accept") && IsOnFloor()) velocity.Y = JumpVelocity;`
+- Running: `velocity.X = Input.GetAxis("ui_left", "ui_right") * Speed;`
+--- why
+Velocity is kept between frames, so gravity keeps adding to the fall speed: that's acceleration, and it gives the natural arc of a jump. Checking `IsOnFloor()` before jumping prevents infinite mid-air jumps, and `IsActionJustPressed` makes one press equal one jump.
+--- mistakes
+- Using `IsActionPressed` for the jump: holding the key bunny-hops forever.
+- Forgetting `(float)delta` on gravity, so the hero falls 60 times too fast.
+- Making `JumpVelocity` positive, which pushes the hero *down* into the floor.
+
+=== lesson cs-74-04
+title: Fix the slippery player
+type: debug
+difficulty: 3
+minutes: 10
+skills: godot, debugging, delta-time
+--- objective
+Find and fix three common bugs in a Godot movement script.
+--- explain
+Movement bugs are some of the most common bugs in games, and they often only show up on someone else's computer. This top-down player has three:
+
+- It moves much faster on high-refresh-rate screens.
+- It moves faster diagonally than straight.
+- Its dash can be triggered again and again by holding the key, instead of once per press.
+
+Read the script, find the cause of each, and fix it. Remember what each Godot call does: `GetVector` already limits the length to 1, `MoveAndSlide` already uses delta, and the `Just` input checks are true for only one frame.
+--- task
+Fix `Rover` so that:
+
+- It moves at `Speed` pixels per second whatever the frame rate, using `Velocity` and `MoveAndSlide()` in `_PhysicsProcess`.
+- Its diagonal speed is the same as its straight speed.
+- `ui_accept` starts a dash (`DashTime` seconds at `DashSpeed`) only once per key press, and not while a dash is already running.
+--- starter: Rover.cs
+using Godot;
+
+public partial class Rover : CharacterBody2D
+{
+    [Export] public float Speed = 150f;
+    [Export] public float DashSpeed = 600f;
+    [Export] public float DashTime = 0.25f;
+
+    private float _dashLeft;
+    public int Dashes { get; private set; }
+
+    public override void _Process(double delta)
+    {
+        Vector2 direction = Vector2.Zero;
+        if (Input.IsActionPressed("ui_left")) direction.X -= 1;
+        if (Input.IsActionPressed("ui_right")) direction.X += 1;
+        if (Input.IsActionPressed("ui_up")) direction.Y -= 1;
+        if (Input.IsActionPressed("ui_down")) direction.Y += 1;
+
+        if (Input.IsActionPressed("ui_accept"))
+        {
+            _dashLeft = DashTime;
+            Dashes++;
+        }
+
+        float speed = _dashLeft > 0 ? DashSpeed : Speed;
+        _dashLeft -= (float)delta;
+        Position += direction * speed;
+    }
+}
+--- solution: Rover.cs
+using Godot;
+
+public partial class Rover : CharacterBody2D
+{
+    [Export] public float Speed = 150f;
+    [Export] public float DashSpeed = 600f;
+    [Export] public float DashTime = 0.25f;
+
+    private float _dashLeft;
+    public int Dashes { get; private set; }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Vector2 direction = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
+
+        if (Input.IsActionJustPressed("ui_accept") && _dashLeft <= 0)
+        {
+            _dashLeft = DashTime;
+            Dashes++;
+        }
+
+        float speed = _dashLeft > 0 ? DashSpeed : Speed;
+        _dashLeft -= (float)delta;
+        Velocity = direction * speed;
+        MoveAndSlide();
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("speed in pixels per second")]
+    public static void Speed()
+    {
+        var r = GodotSim.Start(new Rover { Position = new Vector2(0, 0) });
+        GodotSim.Press("ui_right");
+        GodotSim.Frames(60);
+        CF.Near(150, r.Position.X, 0.1, "X after one second at 60 FPS");
+    }
+
+    [Test("same speed at 30 FPS", Hidden = true)]
+    public static void Fps()
+    {
+        var r = GodotSim.Start(new Rover { Position = new Vector2(0, 0) });
+        GodotSim.Press("ui_right");
+        GodotSim.Frames(30, 1.0 / 30);
+        CF.Near(150, r.Position.X, 0.1, "X after one second at 30 FPS");
+    }
+
+    [Test("diagonals are not faster")]
+    public static void Diagonal()
+    {
+        var r = GodotSim.Start(new Rover { Position = new Vector2(0, 0) });
+        GodotSim.Press("ui_left");
+        GodotSim.Press("ui_up");
+        GodotSim.Frames(60);
+        CF.Near(150, r.Position.Length(), 0.2, "distance after one second diagonally");
+    }
+
+    [Test("one dash per press")]
+    public static void OneDash()
+    {
+        var r = GodotSim.Start(new Rover { Position = new Vector2(0, 0) });
+        GodotSim.Press("ui_right");
+        GodotSim.Press("ui_accept");
+        GodotSim.Frames(60);   // hold the dash key for a whole second
+        CF.Equal(1, r.Dashes, "Dashes after holding the dash key");
+        // about 0.25 s at 600 + 0.75 s at 150 = 262.5 pixels (give or take a frame)
+        CF.Near(266, r.Position.X, 8, "X after one dash and then normal speed");
+    }
+
+    [Test("no new dash while dashing", Hidden = true)]
+    public static void NoChain()
+    {
+        var r = GodotSim.Start(new Rover());
+        GodotSim.Press("ui_accept");
+        GodotSim.Frames(5);
+        GodotSim.Release("ui_accept");
+        GodotSim.Frame();
+        GodotSim.Press("ui_accept");    // pressed again while the first dash is still running
+        GodotSim.Frame();
+        CF.Equal(1, r.Dashes, "Dashes after pressing again mid-dash");
+        GodotSim.Release("ui_accept");
+        GodotSim.Frames(30);
+        GodotSim.Press("ui_accept");
+        GodotSim.Frame();
+        CF.Equal(2, r.Dashes, "Dashes after pressing again once the dash is over");
+    }
+}
+--- hints
+- Replace the four `if`s with `Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down")`.
+- Use `IsActionJustPressed` and also check `_dashLeft <= 0` before starting a dash.
+- Move the code to `_PhysicsProcess`, set `Velocity = direction * speed;` and call `MoveAndSlide();` instead of changing `Position`.
+--- why
+Adding a whole `speed` to `Position` every frame ties the speed to the frame rate; a velocity in pixels per second moved by `MoveAndSlide` doesn't. `GetVector` normalises diagonals. `IsActionJustPressed` plus a "not already dashing" check turns a held key into exactly one dash.
+--- mistakes
+- Fixing the frame rate bug by multiplying by `delta` but keeping `Position +=`: the speed is right, but the player now ignores walls.
+- Normalising with `direction.Normalized()` only when the length is above 1 but forgetting the zero vector case. `GetVector` handles all of it.

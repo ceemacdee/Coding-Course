@@ -1,0 +1,465 @@
+chapter: cs-80
+title: Unity project — Arena survival
+level: unity
+summary: Build the game manager for a complete 3D arena survival game — spawning enemies faster and faster around the arena, scoring kills, ending the run when the player dies, saving a best score and restarting.
+
+=== lesson cs-80-01
+title: Arena survival
+type: project
+difficulty: 4
+minutes: 35
+skills: unity, game-manager, coroutines, events, playerprefs
+project: cs-arena-survival
+--- objective
+Write the `GameManager` that runs a whole round of Arena survival: spawning, difficulty, score, game over, best score and restart.
+--- explain
+**Arena survival:** enemies pour in from the edge of a round arena and chase you. Each one you destroy scores points; touching one hurts. How long can you last?
+
+`Health.cs` and `Enemy.cs` are written (read them in their tabs). Your job is **`GameManager.cs`**, the script that ties everything together. In Unity, put it on an empty GameObject called *GameManager*, drag the enemy prefab and the player's Health component into its slots, and press Play.
+
+What it needs to do, using everything from the Unity chapters:
+
+- **Singleton** (`Instance`), so other scripts (a HUD, a pause menu) can find it.
+- **A game state.** An `enum GameState { Playing, GameOver }` makes "what's happening now?" explicit and stops things like scoring after the game ended.
+- **Events in both directions.** The manager *listens* to `Enemy.Killed` (static) and the player's `Health.Died`, and *raises* `ScoreChanged` and `GameEnded` for the UI.
+- **Unsubscribe from static events in `OnDestroy`.** A static event outlives the scene: if the destroyed manager stays subscribed, the next scene's kills call into a dead object.
+- **A spawn coroutine** that gets harder: after each spawn, the wait shrinks by `intervalStep`, but never below `minInterval`. Enemies appear on the **edge** of the arena: `Random.insideUnitCircle.normalized` is a random direction of length 1.
+- **`PlayerPrefs`** saves small values between sessions (Unity writes them to disk): `PlayerPrefs.GetInt("BestScore", 0)` and `PlayerPrefs.SetInt("BestScore", value)`.
+- **Restarting** reloads the current scene: `SceneManager.LoadScene(SceneManager.GetActiveScene().name)` (add `using UnityEngine.SceneManagement;`).
+--- task
+Complete `GameManager`:
+
+1. `Awake`: singleton setup (destroy duplicates). `Start`: `State = Playing`, read `Best` from PlayerPrefs, subscribe to `Enemy.Killed` and `player.Died`, and start `SpawnLoop`.
+2. `SpawnLoop`: starting from `startInterval`, forever: wait the current interval, spawn one `enemyPrefab` at a random point on the arena edge (`arenaRadius` from the manager's position, at its height), then shrink the interval by `intervalStep`, not below `minInterval`.
+3. `OnEnemyKilled(int points)`: only while playing, add the points to `Score` and raise `ScoreChanged`.
+4. `OnPlayerDied()`: set `State = GameOver`, stop spawning (`StopAllCoroutines()`), destroy every object tagged `"Enemy"`, save a new best score if `Score` beat it (and update `Best`), then raise `GameEnded` with the score.
+5. `Update`: after game over, pressing `R` reloads the active scene.
+6. `OnDestroy`: unsubscribe from `Enemy.Killed` (and from the player if it still exists), and clear `Instance` if it's this one.
+--- starter: GameManager.cs
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public enum GameState { Playing, GameOver }
+
+public class GameManager : MonoBehaviour
+{
+    public static GameManager Instance { get; private set; }
+
+    public GameObject enemyPrefab;
+    public Health player;
+    [SerializeField] private float arenaRadius = 15f;
+    [SerializeField] private float startInterval = 2f;
+    [SerializeField] private float minInterval = 0.5f;
+    [SerializeField] private float intervalStep = 0.1f;
+
+    public GameState State { get; private set; }
+    public int Score { get; private set; }
+    public int Best { get; private set; }
+
+    public event System.Action<int> ScoreChanged;
+    public event System.Action<int> GameEnded;
+
+    void Awake()
+    {
+    }
+
+    void Start()
+    {
+    }
+
+    IEnumerator SpawnLoop()
+    {
+        yield return null;
+    }
+
+    void OnEnemyKilled(int points)
+    {
+    }
+
+    void OnPlayerDied()
+    {
+    }
+
+    void Update()
+    {
+    }
+
+    void OnDestroy()
+    {
+    }
+}
+--- starter: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 3;
+    public int Current { get; private set; }
+    public event System.Action Died;
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Died?.Invoke();
+    }
+}
+--- starter: Enemy.cs
+using UnityEngine;
+
+// Chases the player; dies when its Health runs out (e.g. shot by the player's gun);
+// damages the player on contact and disappears.
+[RequireComponent(typeof(Health))]
+public class Enemy : MonoBehaviour
+{
+    public static event System.Action<int> Killed;
+
+    [SerializeField] private float speed = 3f;
+    [SerializeField] private int scoreValue = 10;
+    private Transform target;
+
+    void Awake()
+    {
+        GetComponent<Health>().Died += () =>
+        {
+            Killed?.Invoke(scoreValue);
+            Destroy(gameObject);
+        };
+    }
+
+    void Start()
+    {
+        GameObject p = GameObject.FindWithTag("Player");
+        if (p != null) target = p.transform;
+    }
+
+    void Update()
+    {
+        if (target == null) return;
+        Vector3 goal = new Vector3(target.position.x, transform.position.y, target.position.z);
+        transform.position = Vector3.MoveTowards(transform.position, goal, speed * Time.deltaTime);
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (other.CompareTag("Player") && other.TryGetComponent(out Health health))
+        {
+            health.TakeDamage(1);
+            Destroy(gameObject);
+        }
+    }
+}
+--- solution: GameManager.cs
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public enum GameState { Playing, GameOver }
+
+public class GameManager : MonoBehaviour
+{
+    public static GameManager Instance { get; private set; }
+
+    public GameObject enemyPrefab;
+    public Health player;
+    [SerializeField] private float arenaRadius = 15f;
+    [SerializeField] private float startInterval = 2f;
+    [SerializeField] private float minInterval = 0.5f;
+    [SerializeField] private float intervalStep = 0.1f;
+
+    public GameState State { get; private set; }
+    public int Score { get; private set; }
+    public int Best { get; private set; }
+
+    public event System.Action<int> ScoreChanged;
+    public event System.Action<int> GameEnded;
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+    }
+
+    void Start()
+    {
+        State = GameState.Playing;
+        Best = PlayerPrefs.GetInt("BestScore", 0);
+        Enemy.Killed += OnEnemyKilled;
+        player.Died += OnPlayerDied;
+        StartCoroutine(SpawnLoop());
+    }
+
+    IEnumerator SpawnLoop()
+    {
+        float interval = startInterval;
+        while (true)
+        {
+            yield return new WaitForSeconds(interval);
+            Vector2 dir = Random.insideUnitCircle.normalized;
+            Vector3 position = transform.position + new Vector3(dir.x, 0f, dir.y) * arenaRadius;
+            Instantiate(enemyPrefab, position, Quaternion.identity);
+            interval = Mathf.Max(interval - intervalStep, minInterval);
+        }
+    }
+
+    void OnEnemyKilled(int points)
+    {
+        if (State != GameState.Playing) return;
+        Score += points;
+        ScoreChanged?.Invoke(Score);
+    }
+
+    void OnPlayerDied()
+    {
+        State = GameState.GameOver;
+        StopAllCoroutines();
+        foreach (GameObject enemy in GameObject.FindGameObjectsWithTag("Enemy"))
+        {
+            Destroy(enemy);
+        }
+        if (Score > Best)
+        {
+            Best = Score;
+            PlayerPrefs.SetInt("BestScore", Best);
+            PlayerPrefs.Save();
+        }
+        GameEnded?.Invoke(Score);
+    }
+
+    void Update()
+    {
+        if (State == GameState.GameOver && Input.GetKeyDown(KeyCode.R))
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+    }
+
+    void OnDestroy()
+    {
+        Enemy.Killed -= OnEnemyKilled;
+        if (player != null) player.Died -= OnPlayerDied;
+        if (Instance == this) Instance = null;
+    }
+}
+--- solution: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 3;
+    public int Current { get; private set; }
+    public event System.Action Died;
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Died?.Invoke();
+    }
+}
+--- solution: Enemy.cs
+using UnityEngine;
+
+// Chases the player; dies when its Health runs out (e.g. shot by the player's gun);
+// damages the player on contact and disappears.
+[RequireComponent(typeof(Health))]
+public class Enemy : MonoBehaviour
+{
+    public static event System.Action<int> Killed;
+
+    [SerializeField] private float speed = 3f;
+    [SerializeField] private int scoreValue = 10;
+    private Transform target;
+
+    void Awake()
+    {
+        GetComponent<Health>().Died += () =>
+        {
+            Killed?.Invoke(scoreValue);
+            Destroy(gameObject);
+        };
+    }
+
+    void Start()
+    {
+        GameObject p = GameObject.FindWithTag("Player");
+        if (p != null) target = p.transform;
+    }
+
+    void Update()
+    {
+        if (target == null) return;
+        Vector3 goal = new Vector3(target.position.x, transform.position.y, target.position.z);
+        transform.position = Vector3.MoveTowards(transform.position, goal, speed * Time.deltaTime);
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (other.CompareTag("Player") && other.TryGetComponent(out Health health))
+        {
+            health.TakeDamage(1);
+            Destroy(gameObject);
+        }
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    class Arena
+    {
+        public GameManager Manager = null!;
+        public GameObject Player = null!;
+        public Health PlayerHealth = null!;
+        public List<int> Scores = new();
+        public List<int> Ended = new();
+    }
+
+    static Arena Build(Vector3 playerAt = default, int best = -1)
+    {
+        UnitySim.Start();
+        typeof(GameManager).GetProperty("Instance")!.SetValue(null, null);
+        PlayerPrefs.DeleteAll();
+        if (best >= 0) PlayerPrefs.SetInt("BestScore", best);
+        var a = new Arena();
+        a.Player = new GameObject("Player") { tag = "Player" };
+        a.Player.transform.position = playerAt;
+        a.Player.AddComponent<SphereCollider>().radius = 0.5f;
+        a.Player.AddComponent<Rigidbody>().useGravity = false;
+        a.PlayerHealth = a.Player.AddComponent<Health>();
+        var prefab = UnitySim.Prefab("Enemy", typeof(SphereCollider), typeof(Enemy));
+        prefab.tag = "Enemy";
+        prefab.GetComponent<SphereCollider>().isTrigger = true;
+        var gm = new GameObject("GameManager");
+        a.Manager = gm.AddComponent<GameManager>();
+        a.Manager.enemyPrefab = prefab;
+        a.Manager.player = a.PlayerHealth;
+        a.Manager.ScoreChanged += a.Scores.Add;
+        a.Manager.GameEnded += a.Ended.Add;
+        UnitySim.Scene.Frame();
+        return a;
+    }
+
+    static void Kill(GameObject enemy) => enemy.GetComponent<Health>().TakeDamage(99);
+
+    [Test("starts playing")]
+    public static void Starts()
+    {
+        var a = Build();
+        CF.True(GameManager.Instance == a.Manager, "GameManager.Instance");
+        CF.Equal(GameState.Playing, a.Manager.State, "State at the start");
+        CF.Equal(0, a.Manager.Score, "Score at the start");
+        var dup = new GameObject("Second").AddComponent<GameManager>();
+        UnitySim.Scene.Frame();
+        CF.True(dup == null && GameManager.Instance == a.Manager, "A second GameManager should destroy itself");
+    }
+
+    [Test("enemies spawn on the arena edge, faster and faster")]
+    public static void Spawns()
+    {
+        var a = Build(new Vector3(0, 0, 0));
+        a.Player.transform.position = new Vector3(0, 0, 500);   // far away, so nobody reaches the player
+        UnitySim.Scene.Seconds(1.95f);
+        CF.Equal(0, UnitySim.Scene.Count("Enemy"), "Enemies after 1.95 s (first wait is 2 s)");
+        UnitySim.Scene.Seconds(0.1f);
+        var first = UnitySim.Scene.WithTag("Enemy");
+        CF.Equal(1, first.Length, "Enemies after 2.05 s");
+        var p = first[0].transform.position;
+        CF.Near(15, new Vector3(p.x, 0, p.z).magnitude, 0.6, "Distance of a new enemy from the arena centre (it has moved a little already)");
+        UnitySim.Scene.Seconds(1.9f);   // 3.95 s: the second wait is 1.9 s
+        CF.Equal(2, UnitySim.Scene.Count("Enemy"), "Enemies after 3.95 s (waits of 2.0 then 1.9 s)");
+        UnitySim.Scene.Seconds(30f);
+        // waits: 2.0, 1.9, … 0.6, 0.5, 0.5 … → by 33.95 s: 16 spawns (20.25 s) + 27 more at 0.5 s
+        CF.True(UnitySim.Scene.Count("Enemy") >= 40, $"Spawning should speed up to one every 0.5 s (got {UnitySim.Scene.Count("Enemy")} enemies after 34 s)");
+    }
+
+    [Test("kills score points")]
+    public static void Scoring()
+    {
+        var a = Build(new Vector3(0, 0, 500));
+        UnitySim.Scene.Seconds(4.2f);
+        foreach (var e in UnitySim.Scene.WithTag("Enemy")) Kill(e);
+        UnitySim.Scene.Frame();
+        CF.Equal(20, a.Manager.Score, "Score after killing two 10-point enemies");
+        CF.Sequence(new[] { 10, 20 }, a.Scores, "ScoreChanged values");
+    }
+
+    [Test("game over when the player dies")]
+    public static void Over()
+    {
+        var a = Build(Vector3.zero, best: 5);
+        CF.Equal(5, a.Manager.Best, "Best read from PlayerPrefs");
+        UnitySim.Scene.Seconds(2.1f);
+        Kill(UnitySim.Scene.WithTag("Enemy")[0]);
+        UnitySim.Scene.Seconds(30f);     // enemies reach the player and hit it three times
+        CF.Equal(GameState.GameOver, a.Manager.State, "State after the player's health ran out");
+        CF.Sequence(new[] { 10 }, a.Ended, "GameEnded values");
+        CF.Equal(0, UnitySim.Scene.Count("Enemy"), "Enemies left after game over");
+        CF.Equal(10, a.Manager.Best, "Best after beating it");
+        CF.Equal(10, PlayerPrefs.GetInt("BestScore", 0), "Saved best score");
+        UnitySim.Scene.Seconds(10f);
+        CF.Equal(0, UnitySim.Scene.Count("Enemy"), "No enemies should spawn after game over");
+    }
+
+    [Test("a lower score doesn't replace the best", Hidden = true)]
+    public static void KeepBest()
+    {
+        var a = Build(Vector3.zero, best: 50);
+        a.PlayerHealth.TakeDamage(5);
+        CF.Equal(50, PlayerPrefs.GetInt("BestScore", 0), "Saved best after scoring 0");
+        CF.Equal(50, a.Manager.Best, "Best after scoring 0");
+        CF.Sequence(new[] { 0 }, a.Ended, "GameEnded values");
+    }
+
+    [Test("R restarts only after game over", Hidden = true)]
+    public static void Restart()
+    {
+        var a = Build(new Vector3(0, 0, 500));
+        UnitySim.Press(KeyCode.R);
+        UnitySim.Scene.Frame();
+        UnitySim.ReleaseAll();
+        CF.Equal(0, UnitySim.LoadedScenes.Count, "R during play must not restart");
+        a.PlayerHealth.TakeDamage(5);
+        UnitySim.Press(KeyCode.R);
+        UnitySim.Scene.Frame();
+        CF.Sequence(new[] { "SampleScene" }, UnitySim.LoadedScenes, "Scenes loaded after pressing R at game over");
+    }
+
+    [Test("unsubscribes when destroyed", Hidden = true)]
+    public static void Unsubscribe()
+    {
+        var a = Build(new Vector3(0, 0, 500));
+        UnitySim.Scene.Seconds(2.1f);
+        var enemy = UnitySim.Scene.WithTag("Enemy")[0];
+        UnityEngine.Object.Destroy(a.Manager.gameObject);
+        UnitySim.Scene.Frame();
+        CF.True(GameManager.Instance is null, "Instance should be cleared when the manager is destroyed");
+        Kill(enemy);
+        CF.Equal(0, a.Manager.Score, "A destroyed GameManager must no longer receive Enemy.Killed");
+    }
+}
+--- hints
+- `Start`: `Enemy.Killed += OnEnemyKilled; player.Died += OnPlayerDied; StartCoroutine(SpawnLoop());` (after setting the state and reading `Best`).
+- `SpawnLoop`: keep a local `float interval = startInterval;`, and after each spawn `interval = Mathf.Max(interval - intervalStep, minInterval);`. The spawn point is `transform.position + new Vector3(dir.x, 0f, dir.y) * arenaRadius` with `dir = Random.insideUnitCircle.normalized`.
+- `OnPlayerDied`: `foreach (GameObject e in GameObject.FindGameObjectsWithTag("Enemy")) Destroy(e);`, and `OnDestroy`: `Enemy.Killed -= OnEnemyKilled;`.
+--- why
+The manager is the only script that knows the rules of a round. Enemies, the player and the UI only send or receive events, so each can be tested and changed on its own. The explicit state stops "ghost" points after the round ended, and unsubscribing from the static event in `OnDestroy` avoids one of the most common Unity bugs: errors (or double scoring) after reloading a scene.
+--- mistakes
+- Forgetting `Enemy.Killed -= OnEnemyKilled` in `OnDestroy`. After a restart the old, destroyed manager still receives every kill.
+- Saving the best score without comparing first, so a bad run overwrites a good one.
+- Using `insideUnitCircle` without `.normalized`: enemies then spawn anywhere inside the arena, even on top of the player.

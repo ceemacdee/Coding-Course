@@ -5,13 +5,20 @@ import { getIndex, LANG_LABEL } from '../content/course.js';
 import { promptDialog } from '../ui/overlays.js';
 import { setCrumbs } from '../app.js';
 
-const TIER_NAME = { beginner: 'Foundations', games: 'Games & Mods: The Basics', intermediate: 'Intermediate', advanced: 'Advanced', gamesadv: 'Games & Mods: Advanced', course: 'Complete Course' };
+// Tier names come from each course's own tier list (course.json), so C# can say "Godot" and "Unity" and Python "Pygame".
+const titleCase = (s) => s.replace(/(^|[\s—-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+function tierName(idx, tier) {
+  if (tier === 'course') return 'Complete Course';
+  const t = idx?.tiers?.find((x) => x.id === tier);
+  return t ? titleCase(t.title) : null;
+}
 
 export async function render(root, { params }) {
   const [course, tier] = params;
   const idx = getIndex(course);
   setCrumbs([{ label: 'Profile', href: '#/profile' }, { label: 'Certificate' }]);
-  if (!idx || !TIER_NAME[tier]) return root.append(h('div.page', h('div.empty', 'Unknown certificate.')));
+  const TIER = tierName(idx, tier);
+  if (!idx || !TIER) return root.append(h('div.page', h('div.empty', 'Unknown certificate.')));
   const planIds = idx.plan.filter((p) => tier === 'course' || p.level === tier);
   const chapters = planIds.map((p) => idx.chapters.find((c) => c.n === p.n)).filter(Boolean);
   const lessons = chapters.flatMap((c) => c.lessons);
@@ -20,7 +27,7 @@ export async function render(root, { params }) {
   const key = `${course}:${tier}`;
   if (!allWritten || done < lessons.length || !lessons.length) {
     return root.append(h('div.page.page-narrow', h('div.card.locked-panel',
-      h('div.lock-ico', icon('award')), h('h2', `${LANG_LABEL[course]} — ${TIER_NAME[tier]} certificate`),
+      h('div.lock-ico', icon('award')), h('h2', `${LANG_LABEL[course]} — ${TIER} certificate`),
       h('p.muted', allWritten ? `Complete every lesson in this tier to earn it. Progress: ${done} / ${lessons.length}.` : `This tier is still being written (${chapters.length} of ${planIds.length} chapters available), so its certificate can't be issued yet. Your progress is kept.`),
       h('a.btn.btn-primary', { href: `#/course/${course}` }, 'Go to roadmap'))));
   }
@@ -39,7 +46,7 @@ export async function render(root, { params }) {
     h('div.c-top', h('span', 'CodeForge'), h('span', `Certificate ${cert.code}`)),
     h('div.c-title', 'Certificate of Completion'),
     h('div.c-name', cert.name),
-    h('div.c-body', 'has completed the ', h('span.c-course', `${LANG_LABEL[course]} — ${TIER_NAME[tier]}`), ` track on CodeForge: ${lessons.length} interactive lessons across ${chapters.length} chapters (approximately ${hours} hours), with every coding exercise verified by automated tests running on a real ${course === 'python' ? 'Python interpreter' : 'C# compiler and .NET runtime'}.`),
+    h('div.c-body', 'has completed the ', h('span.c-course', `${LANG_LABEL[course]} — ${TIER}`), ` track on CodeForge: ${lessons.length} interactive lessons across ${chapters.length} chapters (approximately ${hours} hours), with every coding exercise verified by automated tests running on a real ${course === 'python' ? 'Python interpreter' : 'C# compiler and .NET runtime'}.`),
     h('div.c-foot', h('div', h('b', date), 'Date of completion'), h('div', { html: seal }), h('div', { style: { textAlign: 'right' } }, h('b', cert.code), 'Verification code (local)')));
   root.append(h('div.page',
     h('div.row-wrap.no-print', { style: { marginBottom: '14px' } },

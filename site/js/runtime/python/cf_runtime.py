@@ -194,6 +194,9 @@ def _reset_project(files):
     if PROJECT not in sys.path:
         sys.path.insert(0, PROJECT)
     _purge_user_modules()
+    # The simulated pygame keeps its state (keys, frame count, screen) in the module: start every run fresh.
+    for name in [n for n in sys.modules if n == "pygame" or n.startswith("pygame.")]:
+        del sys.modules[name]
 
 
 def _purge_user_modules():

@@ -3,7 +3,8 @@
 **Learn to make games and game mods in C# and Python, from zero to advanced, by writing real code in your browser.**
 
 CodeForge is a free, gamified, hands-on course platform focused on **game development and modding**. C# is the main
-track (the language of Unity, Godot .NET and most PC game mods); Python is a second, independent track. Every lesson
+track: simple 2D games in **Godot** first, then more complex 3D games in **Unity** (and most PC game mods are C# too).
+Python is a second, independent track that makes 2D games with **pygame**. Every lesson
 follows the same loop:
 read a short explanation → study an example → write code → **Run** it → read the console → debug → **Submit** →
 pass automated tests → earn XP and unlock the next lesson.
@@ -51,24 +52,33 @@ You only need a GitHub account and a web browser.
 
 ## Curriculum
 
-Each course has five tiers. Learners start making games straight after the foundations, and finish with advanced
+Each course is split into tiers. Learners start making games straight after the foundations, and finish with advanced
 game architecture and real mod-system internals:
 
 | Tier | C# | Python |
 |---|---|---|
 | Foundations | Types, control flow, strings, arrays, methods, exceptions | Variables, control flow, lists, dicts, functions, errors |
-| **Games & mods: the basics** | Dice and damage, turn-based battle, tic-tac-toe, tile-map movement, a health bar, the *Treasure hunt* game; what mods are, item data files, balance mods, load order and conflicts, config mods, the *Moddable shop* | Dice and damage, tic-tac-toe, tile maps, inventories, a *Text adventure*; Python in modding, patching item data, merging mods with conflict reports, config mods, the *Moddable bestiary* |
+| **Simple 2D games & first mods** | **Godot:** your first engine-free games (dice, tic-tac-toe, tile maps, *Treasure hunt*), then Godot 4 C# scripts: nodes and the scene tree, `_Ready`/`_Process`/`_PhysicsProcess`, delta time, `Vector2`, input actions, `CharacterBody2D` top-down and platformer movement, `Area2D` signals, groups, `Timer`s, `PackedScene` spawning, and the *Coin dash* game; plus data mods (item files, balance and config mods, load order, the *Moddable shop*) | **Pygame:** your first games (dice, tic-tac-toe, tile maps, *Text adventure*), then pygame-ce: the game loop, events, the clock and delta time, `Vector2`, `Rect` collisions, held keys vs key presses, gravity and jumping, `Sprite`s and `Group`s, `spritecollide`/`groupcollide`, timed spawning, text, and the *Meteor dodge* game; plus data mods (the *Moddable bestiary*) |
 | Intermediate | OOP, interfaces, generics, collections, files, JSON, testing, LINQ | Scope, modules, files, JSON/CSV, OOP, testing, regex, APIs |
 | Advanced | Delegates, events, async, memory, algorithms, DI, SOLID, patterns, reflection, performance, game loop and physics | Algorithms, generators, decorators, async, concurrency, architecture, patterns, performance |
-| **Games & mods: advanced** | Entity-component system, event bus, state machines, command/undo; A*, behaviour trees, cellular-automata caves, versioned saves; a mod loader (mod API, dependency order, reflection discovery, semantic versions); Harmony-style prefix/postfix patches, cancellable hooks, a sandboxed mod script; capstone *Moddable arena* | Entity-component system, decorator event bus, A* with heapq, procedural caves; a mod registry with graphlib load order, loading mods from source, reversible monkey patching; capstone *Moddable arena* |
+| **Unity: 3D games** (C#) | GameObjects and components, `MonoBehaviour` messages, `Transform`, `Vector3`, `Time.deltaTime`, `[SerializeField]`, `GetComponent`/`TryGetComponent`, `Rigidbody` movement with a raycast ground check, triggers and collisions, a score singleton, projectiles, a hitscan weapon, prefabs and `Instantiate`, coroutines, `ScriptableObject` data, enemy waves, and the *Arena survival* game | — |
+| **Advanced games & mods** | Entity-component system, event bus, state machines, command/undo; A*, behaviour trees, cellular-automata caves, versioned saves; a mod loader (mod API, dependency order, reflection discovery, semantic versions); Harmony-style prefix/postfix patches, cancellable hooks, a sandboxed mod script; capstone *Moddable arena* | Entity-component system, decorator event bus, A* with heapq, procedural caves; a mod registry with graphlib load order, loading mods from source, reversible monkey patching; capstone *Moddable arena* |
 
 | Course | Chapters | Lessons | Projects |
 |---|---|---|---|
-| C# (main track) | 72 | 268 | 24 |
-| Python | 62 | 274 | 20 |
+| C# (main track) | 80 | 292 | 26 |
+| Python | 66 | 286 | 21 |
 
-Lessons run in the browser, so they teach engine-independent game and modding logic, and explain how each idea maps to
-Unity, Godot and real modding tools (BepInEx with Harmony, tModLoader, SMAPI, Sims 4 script mods, Ren'Py).
+**Game engines in the browser.** Godot and Unity can't run inside a web page, and pygame needs a window, so CodeForge
+ships small, faithful simulations of their APIs: the `Godot` and `UnityEngine` namespaces for C#
+(`runtimes/csharp/CodeForge.Runner/Embedded/GodotShim.cs` and `UnityShim.cs`) and a `pygame` module for Python
+(`site/js/runtime/python/pygame.py`). Learners write exactly the code they would write in the real engine — the same
+classes, methods and `using`/`import` lines — and it compiles and runs unchanged in Godot 4 (.NET), Unity 6 and
+pygame-ce. Nothing is drawn: the tests build a small scene, press keys, run frames (with simple physics, triggers,
+raycasts, timers, signals and coroutines) and check what the code did. Pressing **Run** on Godot or Unity scripts builds
+them and previews each script on its own in an empty scene for one second (its prints, final position and rotation);
+pressing **Run** on a pygame program plays a silent 10-second round.
+Each lesson explains how to set the same thing up in the real editor.
 
 Projects also include the original engineering, robotics and electronics builds (logic-gate toolkits, a robot movement
 simulator, a pathfinding visualizer, PID loops, a digital logic simulator and more), calculators, a REST API, a task
@@ -180,6 +190,13 @@ starter code must fail at least one.
   XP is charged**. Small on-device models are much weaker than large cloud AIs and can be wrong; the app's leak filter stops
   them from handing over solution code or expected outputs, but can't make their explanations perfect.
 
+- **The engine simulations cover what the lessons use, not whole engines.** There's no rendering, audio or editor.
+  Godot bodies collide with a simulated floor and side walls, and `Area2D` overlaps are reported by the tests rather than
+  computed from shapes. Unity physics integrates rigidbodies and detects overlaps between sphere, capsule (treated as a
+  sphere) and axis-aligned box colliders, without collision response (objects pass through each other after
+  `OnCollisionEnter`). Godot's `[Signal]` source generator can't run in the browser, so the Godot lessons declare
+  signals as plain C# events (which Godot also supports) and explain the `[Signal]` form. pygame's drawing calls are
+  recorded, not shown, and `pygame.image.load` has no files to load.
 - **.NET in the browser is single-threaded.** `async`/`await`, `Task.Delay`, `Task.WhenAll` and `Task.Run` work;
   blocking calls such as `Thread.Sleep` with real threads, `new Thread(...)`, `.Wait()` or `.Result` on unfinished tasks
   are not supported. The multithreading lessons explain this and use browser-compatible exercises.

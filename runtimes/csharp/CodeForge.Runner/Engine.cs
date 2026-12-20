@@ -136,6 +136,19 @@ public static class Engine
         if (req.Mode == "run")
         {
             result.Phase = "run";
+            if ((userIsLibrary || userAsm.EntryPoint == null) && EngineScripts(req) is string engine)
+            {
+                var runSw0 = Stopwatch.StartNew();
+                var w = new HostWriter(false);
+                var ew = new HostWriter(true);
+                var (o, e) = (Console.Out, Console.Error);
+                Console.SetOut(w); Console.SetError(ew);
+                try { EnginePreview.Run(userAsm, engine); }
+                finally { w.Flush(); ew.Flush(); Console.SetOut(o); Console.SetError(e); }
+                result.RunMs = runSw0.ElapsedMilliseconds;
+                result.Ok = true;
+                return result;
+            }
             if (userIsLibrary || userAsm.EntryPoint == null)
             {
                 Out("Build succeeded. (There is no Main method or top-level code, so there was nothing to run.)\n", false);
@@ -219,10 +232,26 @@ public static class Engine
         return (typeof(CodeForge.Testing.CF).Assembly, MetadataReference.CreateFromImage(ms.ToArray(), filePath: "CodeForge.Testing.dll"));
     });
 
+    private static readonly Regex EngineUsing = new(@"^\s*using\s+(Godot|UnityEngine)\s*;", RegexOptions.Multiline);
+
+    /// <summary>"Godot" or "Unity" when the learner's files are game-engine scripts (they import the engine's namespace).</summary>
+    public static string? EngineScripts(Request req)
+    {
+        foreach (var f in req.Files)
+        {
+            var m = EngineUsing.Match(f.Content ?? "");
+            if (m.Success) return m.Groups[1].Value == "Godot" ? "Godot" : "Unity";
+        }
+        return null;
+    }
+
     public static (Assembly? asm, List<Diag> diags, bool isLibrary) Compile(Request req, bool includeTests)
     {
         var parse = ParseOptions;
-        var trees = new List<SyntaxTree> { GlobalUsingsTree.Value };
+        // Godot and Unity projects have no implicit global usings, so engine scripts are compiled without ours: the
+        // learner writes the same using lines as in the real editor (and UnityEngine.Random doesn't clash with System.Random).
+        var trees = new List<SyntaxTree>();
+        if (EngineScripts(req) == null) trees.Add(GlobalUsingsTree.Value);
         foreach (var f in req.Files.Where(f => f.Name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(f.Content ?? "", Encoding.UTF8), parse, path: f.Name));
         if (includeTests)
@@ -237,7 +266,8 @@ public static class Engine
             .WithAllowUnsafe(true)
             .WithConcurrentBuild(false);
 
-        var references = includeTests ? References.Append(TestingLibrary.Value.Ref).ToList() : References;
+        // The helper assembly also holds the simulated Godot and Unity APIs, so it is referenced for RUN too.
+        var references = References.Append(TestingLibrary.Value.Ref).ToList();
         var compilation = CSharpCompilation.Create(name, trees, references, Options(OutputKind.ConsoleApplication));
         var all = compilation.GetDiagnostics();
         bool isLibrary = false;
@@ -594,3 +624,61 @@ public sealed class Result
     public long CompileMs { get; set; }
     public long RunMs { get; set; }
 }
+
+/// <summary>
+/// RUN for Godot and Unity scripts. Engine scripts have no Main method: the engine creates them. So that RUN still
+/// shows something, each script class is put on its own in an empty simulated scene for one second of game time,
+/// and its prints and resulting position/rotation are shown. SUBMIT runs the lesson's full scenes.
+/// </summary>
+internal static class EnginePreview
+{
+    public static void Run(Assembly asm, string engine)
+    {
+        Type[] types;
+        try { types = asm.GetTypes(); } catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray()!; }
+        bool godot = engine == "Godot";
+        var scripts = types.Where(t => t.IsClass && !t.IsAbstract && !t.IsNested && t.GetConstructor(Type.EmptyTypes) != null
+            && (godot ? typeof(Godot.Node).IsAssignableFrom(t) : typeof(UnityEngine.MonoBehaviour).IsAssignableFrom(t))).Take(6).ToList();
+        Console.WriteLine($"Build succeeded. {engine} scripts have no Main method: the {engine} engine creates and runs them.");
+        if (scripts.Count == 0) { Console.WriteLine("There is no script class to preview."); return; }
+        Console.WriteLine($"Preview: each script on its own in an empty scene for 1 second, with no keys pressed. Press Submit to test it in the lesson's full scene.\n");
+        foreach (var t in scripts)
+        {
+            Console.WriteLine($"▶ {t.Name}");
+            try
+            {
+                string state = godot ? PreviewGodot(t) : PreviewUnity(t);
+                Console.WriteLine($"  after 1 second: {state}");
+            }
+            catch (Exception ex)
+            {
+                while (ex is TargetInvocationException { InnerException: not null } tie) ex = tie.InnerException;
+                Console.WriteLine($"  The preview stopped with {ex.GetType().Name}: {ex.Message}");
+                Console.WriteLine("  (Scripts that need other nodes or objects, Inspector values or key presses from their scene can't run alone. Submit runs them in a full scene.)");
+            }
+        }
+    }
+
+    private static string PreviewGodot(Type t)
+    {
+        var node = (Godot.Node)Activator.CreateInstance(t)!;
+        CodeForge.Sim.GodotSim.Start(node);
+        CodeForge.Sim.GodotSim.Frames(60);
+        var parts = new List<string>();
+        if (node is Godot.Node2D n2) { parts.Add($"Position {n2.Position}"); parts.Add($"RotationDegrees {n2.RotationDegrees:0.##}"); }
+        if (node is Godot.CharacterBody2D cb) parts.Add($"Velocity {cb.Velocity}");
+        if (node.IsQueuedForDeletion() || !node.IsInsideTree()) parts.Add("(removed from the scene)");
+        return parts.Count > 0 ? string.Join(", ", parts) : "no errors";
+    }
+
+    private static string PreviewUnity(Type t)
+    {
+        var sim = CodeForge.Sim.UnitySim.Start();
+        var go = new UnityEngine.GameObject(t.Name);
+        go.AddComponent(t);
+        sim.Seconds(1f);
+        if (go == null) return "the GameObject was destroyed";
+        return $"position {go.transform.position}, rotation {go.transform.eulerAngles}";
+    }
+}
+
