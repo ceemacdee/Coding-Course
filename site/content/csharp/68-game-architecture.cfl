@@ -1,0 +1,686 @@
+chapter: cs-68
+title: Game architecture
+level: gamesadv
+summary: How real games are structured — an entity-component system, a type-safe event bus, a generic state machine for characters, and the command pattern with undo/redo.
+
+=== lesson cs-68-01
+title: An entity-component system
+type: code
+difficulty: 4
+minutes: 16
+skills: games, architecture, generics, dictionaries
+--- objective
+Build a small entity-component system (ECS): entities are ids, components are data, systems query for entities with the components they need.
+--- explain
+Deep inheritance trees (`Enemy : Character : Entity`, then `FlyingShootingEnemy : …`) break down fast in games. Engines prefer **composition**:
+
+- An **entity** is just an id.
+- A **component** is plain data attached to an entity: `Position`, `Velocity`, `Health`.
+- A **system** is code that runs over every entity that has a certain set of components: the movement system updates everything with a `Position` *and* a `Velocity`.
+
+```csharp
+var world = new World();
+int player = world.CreateEntity();
+world.Add(player, new Position(0, 0));
+world.Add(player, new Velocity(1, 0));
+foreach (int e in world.Query<Position, Velocity>()) { … }
+```
+
+A simple implementation keeps one dictionary per component type: `Dictionary<Type, Dictionary<int, object>>`, keyed first by `typeof(T)`, then by entity id.
+
+> **In a real engine:** Unity's GameObjects hold components (`GetComponent<Rigidbody>()`), and Unity's DOTS and Godot's nodes push the same idea further. Mods love component systems: a mod can attach its own component to existing entities without touching the game's classes.
+--- task
+Write `class World`:
+
+- `int CreateEntity()` — returns ids 1, 2, 3, … and never reuses one
+- `void Add<T>(int entity, T component)` — adds or replaces that entity's `T`
+- `bool Has<T>(int entity)`, `T Get<T>(int entity)` (throws `InvalidOperationException` if missing), `bool Remove<T>(int entity)`
+- `void Destroy(int entity)` — removes all its components; `int Count` — number of live entities
+- `IEnumerable<int> Query<T1, T2>()` — entities having both components, in ascending id order
+
+Then a system: `static void MovementSystem(World world, float dt)` adds `Velocity * dt` to the `Position` of every entity with both. `record struct Position(float X, float Y)` and `record struct Velocity(float X, float Y)` are provided.
+--- starter
+class World
+{
+    public int CreateEntity() => 0;
+    public void Add<T>(int entity, T component) { }
+}
+
+static class Systems
+{
+    public static void MovementSystem(World world, float dt) { }
+}
+
+record struct Position(float X, float Y);
+record struct Velocity(float X, float Y);
+--- solution
+class World
+{
+    private readonly Dictionary<Type, Dictionary<int, object>> _stores = new();
+    private readonly HashSet<int> _alive = new();
+    private int _nextId = 1;
+
+    public int Count => _alive.Count;
+
+    public int CreateEntity()
+    {
+        int id = _nextId++;
+        _alive.Add(id);
+        return id;
+    }
+
+    private Dictionary<int, object> Store<T>()
+    {
+        if (!_stores.TryGetValue(typeof(T), out var store))
+        {
+            store = new Dictionary<int, object>();
+            _stores[typeof(T)] = store;
+        }
+        return store;
+    }
+
+    public void Add<T>(int entity, T component)
+    {
+        if (!_alive.Contains(entity)) throw new InvalidOperationException($"Entity {entity} does not exist.");
+        Store<T>()[entity] = component!;
+    }
+
+    public bool Has<T>(int entity) => Store<T>().ContainsKey(entity);
+
+    public T Get<T>(int entity) =>
+        Store<T>().TryGetValue(entity, out var c) ? (T)c : throw new InvalidOperationException($"Entity {entity} has no {typeof(T).Name}.");
+
+    public bool Remove<T>(int entity) => Store<T>().Remove(entity);
+
+    public void Destroy(int entity)
+    {
+        foreach (var store in _stores.Values) store.Remove(entity);
+        _alive.Remove(entity);
+    }
+
+    public IEnumerable<int> Query<T1, T2>()
+    {
+        var a = Store<T1>();
+        var b = Store<T2>();
+        return a.Keys.Where(b.ContainsKey).OrderBy(id => id).ToList();
+    }
+}
+
+static class Systems
+{
+    public static void MovementSystem(World world, float dt)
+    {
+        foreach (int e in world.Query<Position, Velocity>())
+        {
+            var p = world.Get<Position>(e);
+            var v = world.Get<Velocity>(e);
+            world.Add(e, new Position(p.X + v.X * dt, p.Y + v.Y * dt));
+        }
+    }
+}
+
+record struct Position(float X, float Y);
+record struct Velocity(float X, float Y);
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    record Health(int Hp);
+
+    [Test("entities and components")]
+    public static void Basics()
+    {
+        var w = new World();
+        int a = w.CreateEntity(), b = w.CreateEntity();
+        CF.Equal((1, 2), (a, b), "the first two ids");
+        w.Add(a, new Health(10));
+        CF.True(w.Has<Health>(a), "a has Health");
+        CF.False(w.Has<Health>(b), "b has no Health");
+        CF.Equal(10, w.Get<Health>(a).Hp, "a's health");
+        w.Add(a, new Health(7));
+        CF.Equal(7, w.Get<Health>(a).Hp, "Add replaces an existing component");
+        CF.Throws<InvalidOperationException>(() => w.Get<Health>(b), "Get on a missing component");
+        CF.True(w.Remove<Health>(a), "Remove returns true when something was removed");
+        CF.False(w.Has<Health>(a), "Health removed");
+    }
+
+    [Test("queries and the movement system")]
+    public static void Movement()
+    {
+        var w = new World();
+        int rock = w.CreateEntity(), ship = w.CreateEntity(), ghost = w.CreateEntity(), comet = w.CreateEntity();
+        w.Add(rock, new Position(0, 0));
+        w.Add(comet, new Velocity(5, 5));
+        w.Add(comet, new Position(10, 10));
+        w.Add(ship, new Position(1, 2));
+        w.Add(ship, new Velocity(2, -1));
+        w.Add(ghost, new Velocity(9, 9));
+        CF.Sequence(new[] { ship, comet }, w.Query<Position, Velocity>(), "Query<Position, Velocity>()");
+        Systems.MovementSystem(w, 0.5f);
+        CF.Equal(new Position(2, 1.5f), w.Get<Position>(ship), "ship after 0.5 s");
+        CF.Equal(new Position(12.5f, 12.5f), w.Get<Position>(comet), "comet after 0.5 s");
+        CF.Equal(new Position(0, 0), w.Get<Position>(rock), "a rock without velocity doesn't move");
+    }
+
+    [Test("destroying entities", Hidden = true)]
+    public static void Destroy()
+    {
+        var w = new World();
+        int a = w.CreateEntity(), b = w.CreateEntity();
+        w.Add(a, new Position(1, 1));
+        w.Add(a, new Velocity(1, 1));
+        w.Add(b, new Position(1, 1));
+        w.Add(b, new Velocity(1, 1));
+        w.Destroy(a);
+        CF.Equal(1, w.Count, "Count after destroying one entity");
+        CF.Sequence(new[] { b }, w.Query<Position, Velocity>(), "query after Destroy");
+        int c = w.CreateEntity();
+        CF.Equal(3, c, "ids are never reused");
+    }
+}
+--- hints
+- Keep `Dictionary<Type, Dictionary<int, object>>` and a helper `Store<T>()` that returns (creating if needed) the dictionary for `typeof(T)`.
+- `Get<T>` casts the stored object back: `(T)stored`.
+- For `Query<T1, T2>`, take the ids in `T1`'s store that are also in `T2`'s store, then `OrderBy` the id.
+--- why
+Each component type has its own store, so adding a new component type (perhaps from a mod) needs no changes to `World`. Systems only ask "who has these components?", which keeps behaviour separate from data and lets you mix and match features per entity.
+--- mistakes
+- Changing the `Position` returned by `Get` and expecting the world to see it: a `record struct` is a copy, so write it back with `Add`.
+- Returning query results in dictionary order, which isn't guaranteed.
+
+=== lesson cs-68-02
+title: An event bus
+type: code
+difficulty: 4
+minutes: 14
+skills: games, events, generics, delegates
+--- objective
+Decouple game systems with a type-safe publish/subscribe event bus that supports unsubscribing.
+--- explain
+When the player dies, lots of things react: the UI shows "Game over", the audio plays a sound, achievements check "die 100 times", a mod adds a gravestone. If `Player` called all of them directly it would depend on everything. Instead it **publishes** an event and anyone interested **subscribes**:
+
+```csharp
+bus.Subscribe<PlayerDied>(e => ui.Show("Game over"));
+bus.Publish(new PlayerDied("Kai", Cause: "lava"));
+```
+
+Each event is its own type (usually a `record`), so handlers are strongly typed. `Subscribe` returns an `IDisposable`: disposing it unsubscribes, which is how a mod cleans up when it is unloaded.
+
+A classic bug: a handler unsubscribes (or subscribes) *while* the event is being published, which changes the list you're looping over. Publish to a **copy** of the handler list.
+
+> **In a real engine:** Godot calls these *signals*; Unity has `UnityEvent` and C# `event`s. Mod frameworks expose game events in the same way so mods can react without patching code.
+--- task
+Write `class EventBus`:
+
+- `IDisposable Subscribe<T>(Action<T> handler)` — the returned object removes the handler when disposed (disposing twice is harmless)
+- `int Publish<T>(T evt)` — calls every handler subscribed for exactly type `T`, in subscription order, and returns how many were called
+- `int HandlerCount<T>()`
+
+Handlers added or removed during a `Publish` take effect from the next `Publish`.
+--- starter
+class EventBus
+{
+    private readonly List<Action<object>> _handlers = new();
+
+    public IDisposable Subscribe<T>(Action<T> handler)
+    {
+        _handlers.Add(o => handler((T)o));
+        return null!;
+    }
+
+    public int Publish<T>(T evt)
+    {
+        foreach (var h in _handlers) h(evt!);
+        return _handlers.Count;
+    }
+}
+--- solution
+class EventBus
+{
+    private readonly Dictionary<Type, List<Delegate>> _handlers = new();
+
+    public IDisposable Subscribe<T>(Action<T> handler)
+    {
+        if (!_handlers.TryGetValue(typeof(T), out var list))
+        {
+            list = new List<Delegate>();
+            _handlers[typeof(T)] = list;
+        }
+        list.Add(handler);
+        return new Subscription(() => list.Remove(handler));
+    }
+
+    public int Publish<T>(T evt)
+    {
+        if (!_handlers.TryGetValue(typeof(T), out var list)) return 0;
+        var snapshot = list.ToArray();
+        foreach (Action<T> h in snapshot) h(evt);
+        return snapshot.Length;
+    }
+
+    public int HandlerCount<T>() => _handlers.TryGetValue(typeof(T), out var list) ? list.Count : 0;
+
+    private sealed class Subscription(Action unsubscribe) : IDisposable
+    {
+        private bool _done;
+
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            unsubscribe();
+        }
+    }
+}
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    record PlayerDied(string Name);
+    record CoinPicked(int Value);
+
+    [Test("publish and subscribe")]
+    public static void PubSub()
+    {
+        var bus = new EventBus();
+        var log = new List<string>();
+        bus.Subscribe<PlayerDied>(e => log.Add("ui:" + e.Name));
+        bus.Subscribe<PlayerDied>(e => log.Add("audio:" + e.Name));
+        bus.Subscribe<CoinPicked>(e => log.Add("coin:" + e.Value));
+        CF.Equal(2, bus.Publish(new PlayerDied("Kai")), "handlers called for PlayerDied");
+        CF.Equal(1, bus.Publish(new CoinPicked(5)), "handlers called for CoinPicked");
+        CF.Sequence(new[] { "ui:Kai", "audio:Kai", "coin:5" }, log, "calls in order, by event type");
+        CF.Equal(0, bus.Publish("nobody listens"), "an event type with no subscribers");
+    }
+
+    [Test("unsubscribing")]
+    public static void Unsub()
+    {
+        var bus = new EventBus();
+        int calls = 0;
+        var sub = bus.Subscribe<CoinPicked>(_ => calls++);
+        bus.Publish(new CoinPicked(1));
+        sub.Dispose();
+        sub.Dispose();
+        bus.Publish(new CoinPicked(1));
+        CF.Equal(1, calls, "calls after unsubscribing");
+        CF.Equal(0, bus.HandlerCount<CoinPicked>(), "HandlerCount after unsubscribing");
+    }
+
+    [Test("changing subscriptions during Publish", Hidden = true)]
+    public static void DuringPublish()
+    {
+        var bus = new EventBus();
+        var log = new List<string>();
+        IDisposable? once = null;
+        once = bus.Subscribe<CoinPicked>(e => { log.Add("once"); once!.Dispose(); bus.Subscribe<CoinPicked>(_ => log.Add("late")); });
+        bus.Subscribe<CoinPicked>(e => log.Add("always"));
+        CF.Equal(2, bus.Publish(new CoinPicked(1)), "first publish");
+        CF.Equal(2, bus.Publish(new CoinPicked(1)), "second publish");
+        CF.Sequence(new[] { "once", "always", "always", "late" }, log, "calls");
+    }
+}
+--- hints
+- Store handlers per event type: `Dictionary<Type, List<Delegate>>`, keyed by `typeof(T)`.
+- In `Publish<T>`, copy the list with `ToArray()` before looping, and cast each delegate to `Action<T>`.
+- Return a small private class implementing `IDisposable` that removes the handler, guarded by a bool so a second `Dispose` does nothing.
+--- why
+Keying handlers by the event's type keeps publishing type-safe and fast. Looping over a snapshot means handlers can freely subscribe or unsubscribe (a very common thing for one-shot handlers and unloading mods) without breaking the loop in progress.
+--- mistakes
+- Looping over the live list, which throws "Collection was modified" when a handler unsubscribes.
+- Returning `null` from `Subscribe`, leaving callers no way to unsubscribe (a memory leak in long-running games).
+
+=== lesson cs-68-03
+title: A state machine for characters
+type: code
+difficulty: 4
+minutes: 14
+skills: games, generics, state-machines
+--- objective
+Write a reusable generic finite state machine and use it to control a platformer character.
+--- explain
+A character is always in exactly one **state**: idle, running, jumping, falling. **Triggers** move it between states, but only along allowed **transitions**: you can jump while running, but not while already falling. Writing this with `if`s scattered everywhere leads to bugs like double-jumps. A **finite state machine (FSM)** makes the rules a table:
+
+```csharp
+var fsm = new StateMachine<State, string>(State.Idle);
+fsm.Permit(State.Idle, "move", State.Running);
+fsm.Permit(State.Running, "jump", State.Jumping);
+fsm.Fire("jump");   // false: not allowed from Idle
+```
+
+Animations, enemy AI, menus and quests all use state machines.
+
+> **In a real engine:** Unity's Animator and Godot's AnimationTree are visual state machines. Your gameplay code still needs its own FSM to decide *which* state you're in.
+--- task
+Write `class StateMachine<TState, TTrigger> where TState : notnull where TTrigger : notnull`:
+
+- constructor `(TState initial)`; property `TState State`
+- `void Permit(TState from, TTrigger trigger, TState to)` — adding the same `from` + `trigger` twice throws `InvalidOperationException`
+- `bool Fire(TTrigger trigger)` — if allowed, change state, raise `event Action<TState, TState>? Changed` with (old, new), and return `true`; otherwise return `false` and change nothing
+- `bool CanFire(TTrigger trigger)`
+- `IReadOnlyList<TState> History` — every state entered, starting with the initial one
+
+Then write `static StateMachine<PlayerState, string> CreatePlayer()` in `static class Player` with: Idle–move→Running, Running–stop→Idle, Idle–jump→Jumping, Running–jump→Jumping, Jumping–peak→Falling, Falling–land→Idle. `enum PlayerState { Idle, Running, Jumping, Falling }` is provided.
+--- starter
+class StateMachine<TState, TTrigger> where TState : notnull where TTrigger : notnull
+{
+    public TState State { get; private set; }
+
+    public StateMachine(TState initial) => State = initial;
+
+    public void Permit(TState from, TTrigger trigger, TState to) { }
+
+    public bool Fire(TTrigger trigger) => false;
+}
+
+static class Player
+{
+    public static StateMachine<PlayerState, string> CreatePlayer() => new(PlayerState.Idle);
+}
+
+enum PlayerState { Idle, Running, Jumping, Falling }
+--- solution
+class StateMachine<TState, TTrigger> where TState : notnull where TTrigger : notnull
+{
+    private readonly Dictionary<(TState, TTrigger), TState> _transitions = new();
+    private readonly List<TState> _history = new();
+
+    public TState State { get; private set; }
+    public IReadOnlyList<TState> History => _history;
+    public event Action<TState, TState>? Changed;
+
+    public StateMachine(TState initial)
+    {
+        State = initial;
+        _history.Add(initial);
+    }
+
+    public void Permit(TState from, TTrigger trigger, TState to)
+    {
+        if (!_transitions.TryAdd((from, trigger), to))
+            throw new InvalidOperationException($"{from} already has a transition for {trigger}.");
+    }
+
+    public bool CanFire(TTrigger trigger) => _transitions.ContainsKey((State, trigger));
+
+    public bool Fire(TTrigger trigger)
+    {
+        if (!_transitions.TryGetValue((State, trigger), out var next)) return false;
+        var old = State;
+        State = next;
+        _history.Add(next);
+        Changed?.Invoke(old, next);
+        return true;
+    }
+}
+
+static class Player
+{
+    public static StateMachine<PlayerState, string> CreatePlayer()
+    {
+        var fsm = new StateMachine<PlayerState, string>(PlayerState.Idle);
+        fsm.Permit(PlayerState.Idle, "move", PlayerState.Running);
+        fsm.Permit(PlayerState.Running, "stop", PlayerState.Idle);
+        fsm.Permit(PlayerState.Idle, "jump", PlayerState.Jumping);
+        fsm.Permit(PlayerState.Running, "jump", PlayerState.Jumping);
+        fsm.Permit(PlayerState.Jumping, "peak", PlayerState.Falling);
+        fsm.Permit(PlayerState.Falling, "land", PlayerState.Idle);
+        return fsm;
+    }
+}
+
+enum PlayerState { Idle, Running, Jumping, Falling }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("the player's states")]
+    public static void PlayerStates()
+    {
+        var p = Player.CreatePlayer();
+        CF.True(p.Fire("move"), "Idle → move");
+        CF.True(p.Fire("jump"), "Running → jump");
+        CF.False(p.Fire("jump"), "no double jump while Jumping");
+        CF.True(p.Fire("peak"), "Jumping → peak");
+        CF.False(p.Fire("move"), "can't start running in mid-air");
+        CF.True(p.Fire("land"), "Falling → land");
+        CF.Equal(PlayerState.Idle, p.State, "state after landing");
+        CF.Sequence(new[] { PlayerState.Idle, PlayerState.Running, PlayerState.Jumping, PlayerState.Falling, PlayerState.Idle }, p.History, "History");
+    }
+
+    [Test("Changed event and CanFire")]
+    public static void Changed()
+    {
+        var fsm = new StateMachine<string, char>("menu");
+        fsm.Permit("menu", 'p', "playing");
+        fsm.Permit("playing", 'e', "paused");
+        var log = new List<string>();
+        fsm.Changed += (a, b) => log.Add($"{a}->{b}");
+        CF.True(fsm.CanFire('p'), "CanFire('p') from menu");
+        CF.False(fsm.CanFire('e'), "CanFire('e') from menu");
+        fsm.Fire('e');
+        fsm.Fire('p');
+        fsm.Fire('e');
+        CF.Sequence(new[] { "menu->playing", "playing->paused" }, log, "Changed events");
+    }
+
+    [Test("duplicate transitions are rejected", Hidden = true)]
+    public static void Duplicate()
+    {
+        var fsm = new StateMachine<int, string>(0);
+        fsm.Permit(0, "go", 1);
+        fsm.Permit(1, "go", 2);
+        CF.Throws<InvalidOperationException>(() => fsm.Permit(0, "go", 2), "Permit(0, \"go\", 2) again");
+        CF.Equal(0, fsm.State, "state unchanged by Permit");
+        CF.True(fsm.Fire("go") && fsm.Fire("go"), "0 → 1 → 2");
+        CF.False(fsm.Fire("go"), "no transition from 2");
+    }
+}
+--- hints
+- Store transitions in a `Dictionary<(TState, TTrigger), TState>`: tuples make great composite keys.
+- `TryAdd` returns `false` when the key already exists, which is exactly when `Permit` should throw.
+- In `Fire`, look up `(State, trigger)`; only if found, update `State`, add to the history and invoke `Changed`.
+--- why
+Putting the rules in a table makes illegal transitions (like a double jump) impossible by construction, rather than something every `if` has to remember. Being generic means the same class drives characters, menus, AI and quests.
+--- mistakes
+- Raising `Changed` (or adding to `History`) when the transition wasn't allowed.
+- Keying transitions only by trigger, so "jump" means the same thing from every state.
+
+=== lesson cs-68-04
+title: Commands, undo and redo
+type: code
+difficulty: 4
+minutes: 13
+skills: games, interfaces, design-patterns, stacks
+--- objective
+Use the command pattern to give a puzzle game undo and redo.
+--- explain
+Puzzle games (Baba Is You, Sokoban), strategy games and level editors all need **undo**. The **command pattern** turns each action into an object that knows how to do *and* undo itself:
+
+```csharp
+interface ICommand { void Execute(); void Undo(); }
+```
+
+A history keeps two stacks:
+
+- `Do(cmd)`: execute it, push it on the **undo** stack, and **clear the redo stack** (a new action makes the old "future" invalid)
+- `Undo()`: pop from undo, call `Undo()`, push onto redo
+- `Redo()`: pop from redo, call `Execute()`, push onto undo
+
+Commands are also how games implement replays, networked input and key rebinding: input becomes data.
+--- task
+Write:
+
+- `interface ICommand { void Execute(); void Undo(); }`
+- `class CommandHistory` with `void Do(ICommand c)`, `bool Undo()`, `bool Redo()` (both return `false` when there's nothing to undo/redo), and `int UndoCount`, `int RedoCount`
+- `class MoveCommand(Player player, int dx, int dy) : ICommand` — moves the player by `(dx, dy)`; undo moves it back
+
+`class Player { public int X; public int Y; }` is provided.
+--- starter
+interface ICommand { void Execute(); void Undo(); }
+
+class CommandHistory
+{
+    public void Do(ICommand c) => c.Execute();
+    public bool Undo() => false;
+    public bool Redo() => false;
+}
+
+class Player { public int X; public int Y; }
+--- solution
+interface ICommand { void Execute(); void Undo(); }
+
+class CommandHistory
+{
+    private readonly Stack<ICommand> _undo = new();
+    private readonly Stack<ICommand> _redo = new();
+
+    public int UndoCount => _undo.Count;
+    public int RedoCount => _redo.Count;
+
+    public void Do(ICommand c)
+    {
+        c.Execute();
+        _undo.Push(c);
+        _redo.Clear();
+    }
+
+    public bool Undo()
+    {
+        if (_undo.Count == 0) return false;
+        var c = _undo.Pop();
+        c.Undo();
+        _redo.Push(c);
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redo.Count == 0) return false;
+        var c = _redo.Pop();
+        c.Execute();
+        _undo.Push(c);
+        return true;
+    }
+}
+
+class MoveCommand(Player player, int dx, int dy) : ICommand
+{
+    public void Execute()
+    {
+        player.X += dx;
+        player.Y += dy;
+    }
+
+    public void Undo()
+    {
+        player.X -= dx;
+        player.Y -= dy;
+    }
+}
+
+class Player { public int X; public int Y; }
+--- tests
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    class Append(List<string> log, string s) : ICommand
+    {
+        public void Execute() => log.Add(s);
+        public void Undo() => log.RemoveAt(log.Count - 1);
+    }
+
+    [Test("move, undo, redo")]
+    public static void Moves()
+    {
+        var p = new Player();
+        var h = new CommandHistory();
+        h.Do(new MoveCommand(p, 1, 0));
+        h.Do(new MoveCommand(p, 0, 2));
+        CF.Equal((1, 2), (p.X, p.Y), "after two moves");
+        CF.True(h.Undo(), "Undo()");
+        CF.Equal((1, 0), (p.X, p.Y), "after undo");
+        CF.True(h.Redo(), "Redo()");
+        CF.Equal((1, 2), (p.X, p.Y), "after redo");
+        CF.Equal((2, 0), (h.UndoCount, h.RedoCount), "(UndoCount, RedoCount)");
+    }
+
+    [Test("nothing to undo or redo")]
+    public static void Empty()
+    {
+        var h = new CommandHistory();
+        CF.False(h.Undo(), "Undo() on an empty history");
+        CF.False(h.Redo(), "Redo() on an empty history");
+    }
+
+    [Test("a new action clears redo", Hidden = true)]
+    public static void ClearsRedo()
+    {
+        var log = new List<string>();
+        var h = new CommandHistory();
+        h.Do(new Append(log, "a"));
+        h.Do(new Append(log, "b"));
+        h.Undo();
+        h.Undo();
+        h.Do(new Append(log, "c"));
+        CF.False(h.Redo(), "Redo() after a new action");
+        CF.Sequence(new[] { "c" }, log, "log");
+        CF.Equal((1, 0), (h.UndoCount, h.RedoCount), "(UndoCount, RedoCount)");
+    }
+}
+--- hints
+- Use two `Stack<ICommand>` fields, one for undo and one for redo.
+- `Do` executes, pushes onto undo, then clears redo.
+- `MoveCommand` keeps `dx` and `dy` (the primary constructor parameters) and subtracts them in `Undo`.
+--- why
+Because every action knows its own inverse, the history never needs to understand what an action does: the same two stacks undo moves, edits, purchases or anything else. Clearing redo on a new action keeps the history a single straight line.
+--- mistakes
+- Forgetting to clear the redo stack, so redo replays an action from an abandoned timeline.
+- Storing the absolute position in the command instead of the change, which makes undo wrong after other commands.
+
+=== lesson cs-68-05
+title: Chapter exam — game architecture
+type: exam
+minutes: 6
+skills: games, architecture
+--- question
+In an entity-component system, what is an entity?
+[x] Just an id that components are attached to
+[ ] A class that inherits from GameObject
+[ ] A system that updates components
+> Entities are identities; their data lives in components and their behaviour in systems.
+--- question
+Why should `Publish` loop over a copy of the handler list?
+[x] A handler may subscribe or unsubscribe while the event is being published
+[ ] Copies are faster to loop over
+[ ] Delegates can't be stored in a List
+> Changing a List while a foreach loops over it throws an exception.
+--- question
+A player presses jump while already falling. With a state machine, what happens?
+[x] Nothing: there is no Falling–jump transition, so Fire returns false
+[ ] The player double-jumps
+[ ] The game throws an exception
+> Only the transitions in the table are possible.
+--- predict
+What does this print?
+```csharp
+var undo = new Stack<string>();
+var redo = new Stack<string>();
+foreach (var a in new[] { "a", "b", "c" }) undo.Push(a);
+redo.Push(undo.Pop());
+redo.Push(undo.Pop());
+undo.Push("d");
+redo.Clear();
+Console.WriteLine(string.Join(",", undo) + " | " + redo.Count);
+```
+> c and b move to redo, d is pushed, then redo is cleared. A Stack enumerates from the top: d, a.
+--- question
+In Unity, which method is the counterpart of a fixed-timestep physics update?
+[x] FixedUpdate
+[ ] Update
+[ ] Start
+> Update runs once per rendered frame; FixedUpdate runs at a fixed rate for physics, like the accumulator loop you wrote earlier.

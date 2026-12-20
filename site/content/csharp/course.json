@@ -14,12 +14,20 @@
    "title": "Foundations"
   },
   {
+   "id": "games",
+   "title": "Games & mods: the basics"
+  },
+  {
    "id": "intermediate",
    "title": "Intermediate"
   },
   {
    "id": "advanced",
    "title": "Advanced"
+  },
+  {
+   "id": "gamesadv",
+   "title": "Games & mods: advanced"
   }
  ],
  "chapters": [
@@ -94,6 +102,14 @@
   {
    "file": "18-exceptions.cfl",
    "n": 18
+  },
+  {
+   "file": "66-first-games.cfl",
+   "n": 66
+  },
+  {
+   "file": "67-first-mods.cfl",
+   "n": 67
   },
   {
    "file": "19-classes.cfl",
@@ -282,6 +298,26 @@
   {
    "file": "65-capstone.cfl",
    "n": 65
+  },
+  {
+   "file": "68-game-architecture.cfl",
+   "n": 68
+  },
+  {
+   "file": "69-game-ai-procgen.cfl",
+   "n": 69
+  },
+  {
+   "file": "70-mod-loader.cfl",
+   "n": 70
+  },
+  {
+   "file": "71-hooks-patching.cfl",
+   "n": 71
+  },
+  {
+   "file": "72-games-capstone.cfl",
+   "n": 72
   }
  ],
  "plan": [
@@ -374,6 +410,16 @@
    "n": 18,
    "title": "Exception handling",
    "level": "beginner"
+  },
+  {
+   "n": 66,
+   "title": "Your first games",
+   "level": "games"
+  },
+  {
+   "n": 67,
+   "title": "Your first mods",
+   "level": "games"
   },
   {
    "n": 19,
@@ -609,6 +655,31 @@
    "n": 65,
    "title": "Final capstone project",
    "level": "advanced"
+  },
+  {
+   "n": 68,
+   "title": "Game architecture",
+   "level": "gamesadv"
+  },
+  {
+   "n": 69,
+   "title": "Game AI, procedural generation and saves",
+   "level": "gamesadv"
+  },
+  {
+   "n": 70,
+   "title": "Building a mod loader",
+   "level": "gamesadv"
+  },
+  {
+   "n": 71,
+   "title": "Hooks, patching and mod scripting",
+   "level": "gamesadv"
+  },
+  {
+   "n": 72,
+   "title": "Capstone \u2014 a moddable arena",
+   "level": "gamesadv"
   }
  ],
  "projects": [
