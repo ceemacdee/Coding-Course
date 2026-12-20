@@ -18,7 +18,7 @@ function freshState() {
     schema: SCHEMA,
     createdAt: Date.now(),
     name: '',
-    activeCourse: 'python',
+    activeCourse: 'csharp',
     xp: 0,
     flux: 0,
     lessons: {},            // lessonId -> { status, completedAt, attempts, firstTry, xp, bestScore, usedSolution, usedTutor, hintsUsed, srs }

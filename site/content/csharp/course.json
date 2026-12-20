@@ -2,8 +2,8 @@
  "id": "csharp",
  "lang": "csharp",
  "title": "C#",
- "tagline": "From Console.WriteLine to LINQ, async, design patterns and simulations.",
- "description": "A complete path from zero programming experience to advanced C# and .NET: types, OOP, generics, LINQ, delegates, async/await, SOLID, design patterns and engineering simulations \u2014 compiled by the real Roslyn compiler in your browser.",
+ "tagline": "Make games and mods with C#: from your first console game to ECS, AI, mod loaders and Harmony-style patching.",
+ "description": "The main CodeForge track: learn C# by making games and game mods. Start from zero, build your first games and data mods straight after the foundations, then go deep into OOP, generics, LINQ, events and async, and finish with game architecture (ECS, event buses, state machines), game AI (A*, behaviour trees), procedural generation, save systems, and building a real mod loader with dependency ordering, reflection discovery, prefix/postfix patching and sandboxed mod scripts. Compiled by the real Roslyn compiler in your browser.",
  "difficulty": "Beginner \u2192 Advanced",
  "icon": "csharp",
  "mainFile": "Program.cs",
@@ -965,6 +965,46 @@
     "cs-65-01",
     "cs-65-02",
     "cs-65-03"
+   ]
+  },
+  {
+   "id": "cs-treasure-hunt",
+   "title": "Treasure hunt",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "2d-arrays"
+   ],
+   "description": "A playable tile-map game: load a level, move with WASD, collect treasure and avoid traps.",
+   "lessons": [
+    "cs-66-06"
+   ]
+  },
+  {
+   "id": "cs-moddable-shop",
+   "title": "Moddable shop",
+   "kind": "independent",
+   "tags": [
+    "modding",
+    "strings"
+   ],
+   "description": "Load item data, apply mod patches to damage and price, and report lines that can't be applied.",
+   "lessons": [
+    "cs-67-06"
+   ]
+  },
+  {
+   "id": "cs-moddable-arena",
+   "title": "Moddable arena",
+   "kind": "independent",
+   "tags": [
+    "games",
+    "modding",
+    "delegates"
+   ],
+   "description": "A turn-based arena whose combat runs through patchable hooks and events, plus a mod manager with dependencies and failure isolation.",
+   "lessons": [
+    "cs-72-01"
    ]
   }
  ]

@@ -13,6 +13,9 @@ export function render(root, { params }) {
   const p = S.courseProgress(idx);
   const current = S.currentLesson(idx);
   const byN = new Map(idx.chapters.map((c) => [c.n, c]));
+  // Chapters are shown numbered by their position in the course, not by their file number
+  // (game chapters were added later and sit between the original ones).
+  const pos = new Map(idx.plan.map((pl, i) => [pl.n, i + 1]));
 
   const tiers = idx.tiers.map((tier) => {
     const plan = idx.plan.filter((pl) => pl.level === tier.id);
@@ -29,11 +32,11 @@ export function render(root, { params }) {
         const ch = byN.get(pl.n);
         if (!ch) {
           return h('div.chapter.planned', h('summary', { style: { display: 'grid' } },
-            h('div.chapter-num', String(pl.n).padStart(2, '0')),
+            h('div.chapter-num', String(pos.get(pl.n)).padStart(2, '0')),
             h('div', h('div.chapter-title', pl.title), h('div.chapter-sub', 'In development — this chapter has not been written yet.')),
             h('div.chapter-right', h('span.badge', icon('clock'), 'Coming later'))));
         }
-        return chapterEl(ch, current, courseId);
+        return chapterEl(ch, current, courseId, pos.get(pl.n));
       }));
   });
 
@@ -55,13 +58,13 @@ function masteryDots(ch, courseId) {
   return h('span.mastery-dots', { title: `Skill mastery: ${vals.length ? S.masteryLabel(avg) : 'not started'}` }, [0, 1, 2, 3].map((i) => h('i', { class: i < on ? 'on' : '' })));
 }
 
-function chapterEl(ch, current, courseId) {
+function chapterEl(ch, current, courseId, number) {
   const prog = S.chapterProgress(ch);
   const isCurrent = current && current.chapterId === ch.id;
   const complete = prog.done === prog.total;
   const details = h('details.chapter', { class: complete ? 'complete' : isCurrent ? 'current' : '', open: isCurrent || null },
     h('summary',
-      h('div.chapter-num', complete ? icon('check') : String(ch.n).padStart(2, '0')),
+      h('div.chapter-num', complete ? icon('check') : String(number).padStart(2, '0')),
       h('div', h('div.chapter-title', ch.title), h('div.chapter-sub', ch.summary || '')),
       h('div.chapter-right', masteryDots(ch, courseId), h('span.faint', { style: { fontSize: '.8rem' } }, `${prog.done}/${prog.total}`), h('div.progress.thin', h('span', { style: { width: prog.pct + '%' } })))),
     h('div.lesson-list', ch.lessons.map((l) => {

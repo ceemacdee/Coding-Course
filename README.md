@@ -1,8 +1,10 @@
 # CodeForge
 
-**Learn Python and C# from zero to advanced, by writing real code in your browser.**
+**Learn to make games and game mods in C# and Python, from zero to advanced, by writing real code in your browser.**
 
-CodeForge is a free, gamified, hands-on programming course platform. Every lesson follows the same loop:
+CodeForge is a free, gamified, hands-on course platform focused on **game development and modding**. C# is the main
+track (the language of Unity, Godot .NET and most PC game mods); Python is a second, independent track. Every lesson
+follows the same loop:
 read a short explanation → study an example → write code → **Run** it → read the console → debug → **Submit** →
 pass automated tests → earn XP and unlock the next lesson.
 
@@ -49,15 +51,28 @@ You only need a GitHub account and a web browser.
 
 ## Curriculum
 
-| Course | Chapters | Lessons | Projects | Path |
-|---|---|---|---|---|
-| Python | 57 | 251 | 17 | First `print()` → variables, control flow, data structures → OOP, testing, regex, APIs → algorithms, generators, decorators, async, concurrency, memory, architecture, design patterns, performance, SQLite, backend concepts, professional practice → capstone |
-| C# | 65 | 233 | 21 | First program → types, control flow, methods, exceptions → classes, interfaces, generics, collections, files, JSON, testing, LINQ → delegates, events, pattern matching, async/Tasks, memory/GC, data structures, algorithms, DI, SOLID, patterns, architecture, reflection, performance, databases, APIs, game development, engineering simulation → capstone |
+Each course has five tiers. Learners start making games straight after the foundations, and finish with advanced
+game architecture and real mod-system internals:
 
-Projects include engineering, robotics and electronics builds: Ohm's law and logic-gate toolkits, a robot movement
-simulator, a pathfinding visualizer, a telemetry ground station, an electronics circuit simulator, PID heater and
-cruise-control loops, a digital logic simulator with a ripple-carry adder, IMU tilt estimation, a warehouse robot route
-planner and a smart-factory monitor — plus calculators, games, a REST API, a task manager and a file organizer.
+| Tier | C# | Python |
+|---|---|---|
+| Foundations | Types, control flow, strings, arrays, methods, exceptions | Variables, control flow, lists, dicts, functions, errors |
+| **Games & mods: the basics** | Dice and damage, turn-based battle, tic-tac-toe, tile-map movement, a health bar, the *Treasure hunt* game; what mods are, item data files, balance mods, load order and conflicts, config mods, the *Moddable shop* | Dice and damage, tic-tac-toe, tile maps, inventories, a *Text adventure*; Python in modding, patching item data, merging mods with conflict reports, config mods, the *Moddable bestiary* |
+| Intermediate | OOP, interfaces, generics, collections, files, JSON, testing, LINQ | Scope, modules, files, JSON/CSV, OOP, testing, regex, APIs |
+| Advanced | Delegates, events, async, memory, algorithms, DI, SOLID, patterns, reflection, performance, game loop and physics | Algorithms, generators, decorators, async, concurrency, architecture, patterns, performance |
+| **Games & mods: advanced** | Entity-component system, event bus, state machines, command/undo; A*, behaviour trees, cellular-automata caves, versioned saves; a mod loader (mod API, dependency order, reflection discovery, semantic versions); Harmony-style prefix/postfix patches, cancellable hooks, a sandboxed mod script; capstone *Moddable arena* | Entity-component system, decorator event bus, A* with heapq, procedural caves; a mod registry with graphlib load order, loading mods from source, reversible monkey patching; capstone *Moddable arena* |
+
+| Course | Chapters | Lessons | Projects |
+|---|---|---|---|
+| C# (main track) | 72 | 268 | 24 |
+| Python | 62 | 274 | 20 |
+
+Lessons run in the browser, so they teach engine-independent game and modding logic, and explain how each idea maps to
+Unity, Godot and real modding tools (BepInEx with Harmony, tModLoader, SMAPI, Sims 4 script mods, Ren'Py).
+
+Projects also include the original engineering, robotics and electronics builds (logic-gate toolkits, a robot movement
+simulator, a pathfinding visualizer, PID loops, a digital logic simulator and more), calculators, a REST API, a task
+manager and a file organizer.
 
 Every coding lesson's reference solution is checked to pass all of its tests and every starter to fail, both with fast
 Node/native tooling (`npm run validate`) and inside the real browser runtimes (`tools/browser-validate.mjs`).

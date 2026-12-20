@@ -5,7 +5,7 @@ import { getIndex, LANG_LABEL } from '../content/course.js';
 import { promptDialog } from '../ui/overlays.js';
 import { setCrumbs } from '../app.js';
 
-const TIER_NAME = { beginner: 'Foundations', intermediate: 'Intermediate', advanced: 'Advanced', course: 'Complete Course' };
+const TIER_NAME = { beginner: 'Foundations', games: 'Games & Mods: The Basics', intermediate: 'Intermediate', advanced: 'Advanced', gamesadv: 'Games & Mods: Advanced', course: 'Complete Course' };
 
 export async function render(root, { params }) {
   const [course, tier] = params;

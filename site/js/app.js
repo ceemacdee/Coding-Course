@@ -75,7 +75,7 @@ function renderSidebar(active) {
   const course = S.state.activeCourse;
   const item = (id, href, label, ic) => h('a', { href, class: active === id ? 'active' : '', 'aria-current': active === id ? 'page' : null, title: label }, icon(ic), h('span', label));
   clear(sb).append(
-    h('a.brand', { href: '#/', html: `${LOGO_SVG}<span>CodeForge<small>Python · C#</small></span>` }),
+    h('a.brand', { href: '#/', html: `${LOGO_SVG}<span>CodeForge<small>Games · C# · Python</small></span>` }),
     h('nav.nav', { 'aria-label': 'Primary' },
       item('dashboard', '#/', 'Dashboard', 'dashboard'),
       item('courses', '#/courses', 'Courses', 'courses'),
@@ -96,7 +96,7 @@ export function renderTopbar() {
   const tb = document.getElementById('topbar');
   const lv = levelInfo(S.state.xp);
   const sw = h('div.course-switch', { role: 'group', 'aria-label': 'Active course' },
-    ['python', 'csharp'].map((c) => h('button', {
+    ['csharp', 'python'].map((c) => h('button', {
       type: 'button', class: S.state.activeCourse === c ? 'on' : '', 'aria-pressed': String(S.state.activeCourse === c),
       onclick: () => {
         S.setActiveCourse(c);
