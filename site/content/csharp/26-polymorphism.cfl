@@ -1,7 +1,7 @@
 chapter: cs-26
 title: Polymorphism
 level: intermediate
-summary: Treat objects of different classes uniformly through a shared base type, rely on virtual dispatch, and use type tests and pattern matching only where needed.
+summary: Treat archers, mages and knights uniformly through a shared base type, rely on virtual dispatch (the way engines call your _Process and Update), and use type tests and patterns only where needed.
 
 === lesson cs-26-01
 title: One call, many behaviours
@@ -15,58 +15,60 @@ Process a mixed collection through a base-class reference.
 **Polymorphism** lets code work with a base type while each object behaves according to its real type:
 
 ```csharp
-List<Shape> shapes = new() { new Circle(1), new Square(2) };
-foreach (Shape s in shapes)
-    Console.WriteLine(s.Area());    // each class's own override runs
+List<Enemy> enemies = new() { new Slime(), new Skeleton() };
+foreach (Enemy e in enemies)
+    e.TakeTurn();    // each class's own override runs
 ```
 
-The calling code depends only on `Shape`'s **interface** — adding a new shape class needs no changes to the loop. This is *virtual dispatch*: the runtime picks the override based on the object's actual type.
+The calling code depends only on `Enemy`'s members, so adding a new enemy type needs no changes to the loop. This is *virtual dispatch*: the runtime picks the override based on the object's actual type.
+
+Engines rely on this constantly. Godot calls `_Process` on every node in the scene, and Unity calls `Update` on every script, without knowing what your classes are. Each one runs *your* override.
 --- task
-Create `abstract`-free base class `SmartDevice(string name)` with a `virtual string Report()` returning `"<name>: online"`. Derive `Light` (brightness %), `Thermostat` (target °C) and `Door` (locked bool), each overriding `Report()`:
+In a strategy game, create base class `Unit(string name)` with a `virtual string Report()` returning `"<name>: idle"`. Derive `Archer` (arrows left), `Mage` (mana) and `Knight` (shield raised or not), each overriding `Report()`:
 
-- Light → `"<name>: light at <b>%"`
-- Thermostat → `"<name>: heating to <t>°C"`
-- Door → `"<name>: locked"` / `"<name>: UNLOCKED"`
+- Archer → `"<name>: <arrows> arrows left"`
+- Mage → `"<name>: <mana> mana"`
+- Knight → `"<name>: shield up"` / `"<name>: SHIELD DOWN"`
 
-Write `static string StatusReport(List<SmartDevice> devices)` joining all reports with `"\n"` — with **no** type checks.
+Write `static string StatusReport(List<Unit> units)` joining all reports with `"\n"`, with **no** type checks.
 --- starter
-class SmartDevice
+class Unit
 {
 }
 --- solution
-static string StatusReport(List<SmartDevice> devices)
+static string StatusReport(List<Unit> units)
 {
     var lines = new List<string>();
-    foreach (var d in devices) lines.Add(d.Report());
+    foreach (var u in units) lines.Add(u.Report());
     return string.Join("\n", lines);
 }
 
-class SmartDevice
+class Unit
 {
     public string Name { get; }
-    public SmartDevice(string name) => Name = name;
-    public virtual string Report() => $"{Name}: online";
+    public Unit(string name) => Name = name;
+    public virtual string Report() => $"{Name}: idle";
 }
 
-class Light : SmartDevice
+class Archer : Unit
 {
-    public int Brightness { get; }
-    public Light(string name, int brightness) : base(name) => Brightness = brightness;
-    public override string Report() => $"{Name}: light at {Brightness}%";
+    public int Arrows { get; }
+    public Archer(string name, int arrows) : base(name) => Arrows = arrows;
+    public override string Report() => $"{Name}: {Arrows} arrows left";
 }
 
-class Thermostat : SmartDevice
+class Mage : Unit
 {
-    public double Target { get; }
-    public Thermostat(string name, double target) : base(name) => Target = target;
-    public override string Report() => $"{Name}: heating to {Target}°C";
+    public double Mana { get; }
+    public Mage(string name, double mana) : base(name) => Mana = mana;
+    public override string Report() => $"{Name}: {Mana} mana";
 }
 
-class Door : SmartDevice
+class Knight : Unit
 {
-    public bool Locked { get; }
-    public Door(string name, bool locked) : base(name) => Locked = locked;
-    public override string Report() => $"{Name}: {(Locked ? "locked" : "UNLOCKED")}";
+    public bool Shielded { get; }
+    public Knight(string name, bool shielded) : base(name) => Shielded = shielded;
+    public override string Report() => $"{Name}: {(Shielded ? "shield up" : "SHIELD DOWN")}";
 }
 --- tests
 using CodeForge.Testing;
@@ -74,35 +76,35 @@ using System.Collections;
 
 public static class LessonTests
 {
-    static IList Devices()
+    static IList Units()
     {
-        var listType = typeof(List<>).MakeGenericType(CF.Type("SmartDevice"));
+        var listType = typeof(List<>).MakeGenericType(CF.Type("Unit"));
         var list = (IList)Activator.CreateInstance(listType)!;
-        list.Add(CF.New("Light", "Hall", 80));
-        list.Add(CF.New("Thermostat", "Lounge", 21.0));
-        list.Add(CF.New("Door", "Front", false));
+        list.Add(CF.New("Archer", "Robin", 80));
+        list.Add(CF.New("Mage", "Merla", 21.0));
+        list.Add(CF.New("Knight", "Gareth", false));
         return list;
     }
 
     [Test("status report")]
-    public static void Report() => CF.Equal("Hall: light at 80%\nLounge: heating to 21°C\nFront: UNLOCKED", CF.Call("StatusReport", Devices()), "StatusReport(...)");
+    public static void Report() => CF.Equal("Robin: 80 arrows left\nMerla: 21 mana\nGareth: SHIELD DOWN", CF.Call("StatusReport", Units()), "StatusReport(...)");
 
-    [Test("base device and no type checks", Hidden = true)]
+    [Test("base unit and no type checks", Hidden = true)]
     public static void Base()
     {
-        CF.Equal("Hub: online", CF.Invoke(CF.New("SmartDevice", "Hub"), "Report"), "SmartDevice.Report()");
+        CF.Equal("Scout: idle", CF.Invoke(CF.New("Unit", "Scout"), "Report"), "Unit.Report()");
         CF.False(CF.Code.Contains(" is ") || CF.Code.Contains("GetType"), "StatusReport should rely on Report() instead of checking types.");
     }
 }
 --- hints
-- Give `SmartDevice` a constructor, a `Name` property and a `virtual` Report.
+- Give `Unit` a constructor, a `Name` property and a `virtual` Report.
 - Each subclass calls `: base(name)` and overrides `Report`.
-- `StatusReport` just calls `d.Report()` for every device.
+- `StatusReport` just calls `u.Report()` for every unit.
 --- why
-`StatusReport` knows only about `SmartDevice`; virtual dispatch selects each subclass's `Report` at runtime, so new device types plug in without touching it.
+`StatusReport` knows only about `Unit`; virtual dispatch selects each subclass's `Report` at runtime, so new unit types plug in without touching it.
 --- mistakes
-- Forgetting `virtual` on the base method — overrides won't compile.
-- Writing `if (d is Light) ... else if (d is Door) ...` in StatusReport.
+- Forgetting `virtual` on the base method: overrides won't compile.
+- Writing `if (u is Archer) ... else if (u is Knight) ...` in StatusReport.
 
 === lesson cs-26-02
 title: Type tests and pattern matching
@@ -113,27 +115,27 @@ skills: polymorphism, pattern-matching
 --- objective
 Use `is`, `as` and type patterns safely when you genuinely need the concrete type.
 --- explain
-Sometimes you do need to know the concrete type — e.g. only some objects support an extra operation:
+Sometimes you do need to know the concrete type, for example when only some objects support an extra operation:
 
 ```csharp
-if (device is Light light)          // type test + new variable in one step
-    light.Dim(50);
+if (unit is Mage mage)              // type test + new variable in one step
+    mage.RestoreMana(50);
 
-var door = device as Door;          // null if it isn't a Door
-door?.Lock();
+var knight = unit as Knight;        // null if it isn't a Knight
+knight?.RaiseShield();
 
-string kind = device switch
+string kind = unit switch
 {
-    Light l when l.Brightness > 90 => "bright light",
-    Light => "light",
-    Door { Locked: true } => "locked door",     // property pattern
+    Archer a when a.Arrows == 0 => "empty archer",
+    Archer => "archer",
+    Knight { Shielded: true } => "guarding knight",   // property pattern
     _ => "other",
 };
 ```
 
 Prefer virtual methods for behaviour shared by all types; reserve type tests for special cases.
 --- task
-Given `Shape`, `Circle(double r)`, `Rectangle(double w, double h)` (provided), write `static string Classify(Shape s)` using a **switch expression with type and property patterns**:
+Collision systems use simple shapes as hitboxes. Given `Shape`, `Circle(double r)`, `Rectangle(double w, double h)` (provided), write `static string Classify(Shape s)` using a **switch expression with type and property patterns**:
 
 - a `Rectangle` with equal sides → `"square"`
 - any other `Rectangle` → `"rectangle"`
@@ -205,11 +207,11 @@ class Ci(int r) : Shape { public override string Name() => $"circle{r}"; }
 ```
 > Each element's own override runs.
 --- question
-What does `obj as Door` return if `obj` isn't a Door?
+What does `obj as Knight` return if `obj` isn't a Knight?
 [x] `null`
 [ ] It throws InvalidCastException
 [ ] An empty Door
-> A direct cast `(Door)obj` would throw instead.
+> A direct cast `(Knight)obj` would throw instead.
 --- question
 When is a chain of `if (x is A) ... else if (x is B)` a design smell?
 [x] When the behaviour could be a virtual method each class overrides

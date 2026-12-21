@@ -1,7 +1,7 @@
 chapter: cs-38
 title: Unit testing
 level: intermediate
-summary: How professional C# code is tested with xUnit, NUnit or MSTest — the Arrange-Act-Assert pattern, facts and theories, edge cases — practised with a browser-friendly mini test runner.
+summary: How professional C# code is tested with xUnit, NUnit or MSTest — the Arrange-Act-Assert pattern, facts and theories, edge cases — practised with a browser-friendly mini test runner on game rules like damage and health clamping.
 
 === lesson cs-38-01
 title: Arrange, Act, Assert
@@ -12,25 +12,25 @@ skills: testing
 In real .NET projects, tests live in a separate **test project** using a framework such as **xUnit**, **NUnit** or **MSTest**, run with `dotnet test` or the IDE's test explorer:
 
 ```csharp
-public class CalculatorTests
+public class CombatTests
 {
-    [Fact]                                   // xUnit: one test case
-    public void Add_TwoNumbers_ReturnsSum()
+    [Fact]                                       // xUnit: one test case
+    public void Hit_WithArmour_ReducesDamage()
     {
-        var calc = new Calculator();         // Arrange
-        int result = calc.Add(2, 3);         // Act
-        Assert.Equal(5, result);             // Assert
+        var combat = new Combat();               // Arrange
+        int damage = combat.Hit(attack: 20, armour: 5);   // Act
+        Assert.Equal(15, damage);                // Assert
     }
 
-    [Theory]                                 // xUnit: parameterised test
-    [InlineData(0, 0, 0)]
-    [InlineData(-1, 1, 0)]
-    public void Add_Cases(int a, int b, int expected)
-        => Assert.Equal(expected, new Calculator().Add(a, b));
+    [Theory]                                     // xUnit: parameterised test
+    [InlineData(10, 0, 10)]
+    [InlineData(10, 50, 1)]                      // armour never blocks everything
+    public void Hit_Cases(int attack, int armour, int expected)
+        => Assert.Equal(expected, new Combat().Hit(attack, armour));
 }
 ```
 
-**Arrange–Act–Assert** keeps each test readable. Good test names describe the scenario and expected outcome. Test frameworks can't be installed inside this browser sandbox, so the next lessons use a tiny runner with the **same ideas and the same `Assert.Equal` style**.
+**Arrange–Act–Assert** keeps each test readable. Game studios test their rules (damage formulas, inventory limits, save/load) this way so a balance tweak can't silently break something; Godot and Unity projects can both use these frameworks (Unity ships its own Test Runner built on NUnit). Good test names describe the scenario and expected outcome. Test frameworks can't be installed inside this browser sandbox, so the next lessons use a tiny runner with the **same ideas and the same `Assert.Equal` style**.
 --- question
 What are the three parts of the AAA pattern?
 [x] Arrange, Act, Assert
@@ -44,7 +44,7 @@ In xUnit, what does `[Theory]` with `[InlineData]` do?
 [ ] Runs tests in parallel
 > Parameterised tests avoid copy-pasting near-identical tests.
 --- question
-Why should each test check one behaviour with a descriptive name?
+Why should each test check one behaviour with a descriptive name like `Hit_WithArmour_ReducesDamage`?
 [x] When it fails, the name tells you exactly what broke
 [ ] Test runners can't run long tests
 [ ] It makes the program faster
@@ -59,11 +59,11 @@ skills: testing, delegates
 --- objective
 Write tests that pass for correct code and fail for broken code.
 --- explain
-A test suite is only valuable if it **fails when the code is wrong**. The starter contains a mini test runner: every method marked `[Fact]` in `ClampTests` receives the clamp implementation to test as a `Func<int, int, int, int>` (this "inject the thing under test" style is common in professional code and makes testing easy).
+A test suite is only valuable if it **fails when the code is wrong**. The starter contains a mini test runner: every method marked `[Fact]` in `ClampTests` receives the clamp implementation to test (used for keeping health between 0 and max health) as a `Func<int, int, int, int>` (this "inject the thing under test" style is common in professional code and makes testing easy).
 
 `Assert.Equal(expected, actual)` throws if the values differ. Press **Run** to see the runner's report.
 
-The checker runs your tests against the real `Clamp` **and** against several deliberately broken versions — your tests must catch every broken one.
+The checker runs your tests against the real `Clamp` **and** against several deliberately broken versions — the kind of bug that lets a player heal above max health or drop below zero. Your tests must catch every broken one.
 --- task
 Inside `ClampTests`, write at least **four** `[Fact]` methods covering a value inside the range, below it, above it, and on a boundary.
 --- starter

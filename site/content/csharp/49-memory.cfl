@@ -1,7 +1,7 @@
 chapter: cs-49
 title: Memory management
 level: advanced
-summary: How .NET manages memory — the stack and the managed heap, deterministic cleanup with IDisposable and using, and allocation-free code with Span<T>.
+summary: How .NET manages memory — the stack and the managed heap, deterministic cleanup with IDisposable and using, and allocation-free code with Span<T> — why smooth games avoid creating garbage every frame.
 
 === lesson cs-49-01
 title: Stack, heap and boxing
@@ -24,9 +24,9 @@ object o = n;        // boxing: allocates a new object containing 42
 int m = (int)o;      // unboxing: copies the value back out
 ```
 
-Boxing in hot loops creates garbage — generics (`List<int>`) avoid it.
+Boxing in hot loops creates garbage — generics (`List<int>`) avoid it. In a game, code that runs every frame (`_Process`, `Update`) is the hottest loop of all: 60 small allocations per second per enemy soon add up to garbage-collection stutters.
 --- question
-Where is an array of 1,000 `int`s allocated?
+Where is an array of 1,000 `int` tile ids for a level allocated?
 [ ] On the stack
 [x] On the managed heap (arrays are reference types)
 [ ] In the CPU cache only
@@ -56,15 +56,15 @@ skills: memory, interfaces, exceptions
 --- objective
 Release resources deterministically with `IDisposable` and `using`.
 --- explain
-The garbage collector frees **memory**, but not when you need it, and it knows nothing about **resources** like files, sockets, serial ports or database connections. Types that own such resources implement `IDisposable`:
+The garbage collector frees **memory**, but not when you need it, and it knows nothing about **resources** like files, network sockets, audio streams or controller handles. Types that own such resources implement `IDisposable`:
 
 ```csharp
-using (var file = File.OpenRead("data.bin"))
+using (var file = File.OpenRead("level1.dat"))
 {
     ...
 }   // file.Dispose() runs here — even if an exception was thrown
 
-using var conn = OpenConnection();      // declaration form: disposed at the end of the scope
+using var conn = ConnectToServer();     // declaration form: disposed at the end of the scope
 ```
 
 A well-behaved `Dispose`:
@@ -73,21 +73,21 @@ A well-behaved `Dispose`:
 - is safe to call **more than once**,
 - makes later use throw `ObjectDisposedException`.
 --- task
-Write `class SerialPortConnection : IDisposable` whose constructor takes a port name and a `List<string>` log, and appends `"open <port>"`. Provide:
+A multiplayer game talks to its server over a connection that must always be closed, or the server keeps a ghost player online. Write `class ServerConnection : IDisposable` whose constructor takes a server name and a `List<string>` log, and appends `"open <port>"` (using the server name). Provide:
 
 - `string Send(string command)` — appends `"send <command>"` and returns `"ACK <command>"`; throws `ObjectDisposedException` after disposal
 - `void Dispose()` — appends `"close <port>"` only the **first** time it is called
 
-Also write `static string RunSession(List<string> log, params string[] commands)` that opens `"COM3"` with a `using` declaration, sends every command and returns the replies joined with `"; "` — the port must be closed even if a command throws (a command of `"PANIC"` makes `RunSession` throw `InvalidOperationException` before sending it).
+Also write `static string RunSession(List<string> log, params string[] commands)` that connects to `"eu-1"` with a `using` declaration, sends every command and returns the replies joined with `"; "` — the connection must be closed even if a command throws (a command of `"PANIC"` makes `RunSession` throw `InvalidOperationException` before sending it).
 --- starter
 static string RunSession(List<string> log, params string[] commands) => "";
 
-class SerialPortConnection
+class ServerConnection
 {
     private readonly List<string> _log;
     private readonly string _port;
 
-    public SerialPortConnection(string port, List<string> log)
+    public ServerConnection(string port, List<string> log)
     {
         _port = port;
         _log = log;
@@ -100,7 +100,7 @@ class SerialPortConnection
 --- solution
 static string RunSession(List<string> log, params string[] commands)
 {
-    using var port = new SerialPortConnection("COM3", log);
+    using var port = new ServerConnection("eu-1", log);
     var replies = new List<string>();
     foreach (var command in commands)
     {
@@ -110,13 +110,13 @@ static string RunSession(List<string> log, params string[] commands)
     return string.Join("; ", replies);
 }
 
-class SerialPortConnection : IDisposable
+class ServerConnection : IDisposable
 {
     private readonly List<string> _log;
     private readonly string _port;
     private bool _disposed;
 
-    public SerialPortConnection(string port, List<string> log)
+    public ServerConnection(string port, List<string> log)
     {
         _port = port;
         _log = log;
@@ -147,34 +147,34 @@ public static class LessonTests
     public static void Dispose()
     {
         var log = new List<string>();
-        var c = CF.New("SerialPortConnection", "COM1", log);
-        CF.True(c is IDisposable, "SerialPortConnection should implement IDisposable.");
+        var c = CF.New("ServerConnection", "us-1", log);
+        CF.True(c is IDisposable, "ServerConnection should implement IDisposable.");
         CF.Equal("ACK PING", CF.Invoke(c, "Send", "PING"), "Send reply");
         ((IDisposable)c).Dispose();
         ((IDisposable)c).Dispose();
-        CF.Sequence(new[] { "open COM1", "send PING", "close COM1" }, log, "log (Dispose twice closes once)");
+        CF.Sequence(new[] { "open us-1", "send PING", "close us-1" }, log, "log (Dispose twice closes once)");
         CF.Throws<ObjectDisposedException>(() => CF.Invoke(c, "Send", "X"), "Send after Dispose");
     }
 
-    [Test("session always closes the port")]
+    [Test("session always closes the connection")]
     public static void Session()
     {
         var log = new List<string>();
         CF.Equal("ACK A; ACK B", CF.Call("RunSession", log, new[] { "A", "B" }), "replies");
-        CF.Sequence(new[] { "open COM3", "send A", "send B", "close COM3" }, log, "log of a normal session");
+        CF.Sequence(new[] { "open eu-1", "send A", "send B", "close eu-1" }, log, "log of a normal session");
         var log2 = new List<string>();
         CF.Throws<InvalidOperationException>(() => CF.Call("RunSession", log2, new[] { "A", "PANIC", "B" }), "a PANIC command");
-        CF.Sequence(new[] { "open COM3", "send A", "close COM3" }, log2, "log when a command throws — the port must still close");
+        CF.Sequence(new[] { "open eu-1", "send A", "close eu-1" }, log2, "log when a command throws — the connection must still close");
     }
 }
 --- hints
 - Add `: IDisposable` and a `private bool _disposed` flag.
 - `ObjectDisposedException.ThrowIf(_disposed, this)` at the start of `Send`.
-- In `RunSession`, `using var port = new SerialPortConnection("COM3", log);` guarantees `Dispose` at the end of the method, even on exceptions.
+- In `RunSession`, `using var port = new ServerConnection("eu-1", log);` guarantees `Dispose` at the end of the method, even on exceptions.
 --- why
-The `using` declaration compiles to a `try/finally` that calls `Dispose`, so the port closes on every path; the flag makes `Dispose` idempotent and lets `Send` detect misuse.
+The `using` declaration compiles to a `try/finally` that calls `Dispose`, so the connection closes on every path; the flag makes `Dispose` idempotent and lets `Send` detect misuse.
 --- mistakes
-- Closing the port manually at the end of `RunSession` — skipped when an exception is thrown.
+- Closing the connection manually at the end of `RunSession` — skipped when an exception is thrown.
 - Logging "close" every time `Dispose` is called.
 
 === lesson cs-49-03
@@ -186,7 +186,7 @@ skills: memory, performance, strings
 --- objective
 Parse text without creating substrings, using `ReadOnlySpan<char>`.
 --- explain
-`string.Split` and `Substring` allocate new strings for every piece — fine usually, but costly when parsing millions of telemetry lines. A **span** is a view over existing memory (an array, a string, stack memory) with no copying:
+`string.Split` and `Substring` allocate new strings for every piece — fine usually, but costly when a multiplayer game parses thousands of network packets every second. A **span** is a view over existing memory (an array, a string, stack memory) with no copying:
 
 ```csharp
 ReadOnlySpan<char> line = "12.5,7,ok";
@@ -198,13 +198,13 @@ line = line[(comma + 1)..];
 
 `Span<T>` is a `ref struct`: it lives only on the stack, so it can't be stored in fields of classes or captured by lambdas.
 --- task
-Write `static (double Temp, int Rpm, bool Ok) ParseTelemetry(ReadOnlySpan<char> line)` parsing lines like `"21.75,1500,ok"` (status is `ok` or `fail`, case-insensitive; whitespace around fields allowed), throwing `FormatException` if there aren't exactly three fields. Use span slicing — **don't** use `Split` or `Substring`.
+Write `static (double X, int Score, bool Ok) ParsePacket(ReadOnlySpan<char> line)` parsing player-state packets like `"21.75,1500,ok"`: x position, score and connection status (status is `ok` or `fail`, case-insensitive; whitespace around fields allowed), throwing `FormatException` if there aren't exactly three fields. Use span slicing — **don't** use `Split` or `Substring`.
 
 Also write `static int SumDigits(ReadOnlySpan<char> text)` summing every digit character.
 --- starter
 using System.Globalization;
 
-static (double Temp, int Rpm, bool Ok) ParseTelemetry(ReadOnlySpan<char> line)
+static (double X, int Score, bool Ok) ParsePacket(ReadOnlySpan<char> line)
 {
     var parts = line.ToString().Split(',');
     return (double.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1]), parts[2] == "ok");
@@ -214,25 +214,25 @@ static int SumDigits(ReadOnlySpan<char> text) => 0;
 --- solution
 using System.Globalization;
 
-static (double Temp, int Rpm, bool Ok) ParseTelemetry(ReadOnlySpan<char> line)
+static (double X, int Score, bool Ok) ParsePacket(ReadOnlySpan<char> line)
 {
     int first = line.IndexOf(',');
     if (first < 0) throw new FormatException("expected 3 fields");
-    var tempPart = line[..first];
+    var xPart = line[..first];
     var rest = line[(first + 1)..];
     int second = rest.IndexOf(',');
     if (second < 0) throw new FormatException("expected 3 fields");
-    var rpmPart = rest[..second];
+    var scorePart = rest[..second];
     var statusPart = rest[(second + 1)..];
     if (statusPart.IndexOf(',') >= 0) throw new FormatException("expected 3 fields");
 
-    double temp = double.Parse(tempPart.Trim(), CultureInfo.InvariantCulture);
-    int rpm = int.Parse(rpmPart.Trim(), CultureInfo.InvariantCulture);
+    double x = double.Parse(xPart.Trim(), CultureInfo.InvariantCulture);
+    int score = int.Parse(scorePart.Trim(), CultureInfo.InvariantCulture);
     var status = statusPart.Trim();
     bool ok = status.Equals("ok", StringComparison.OrdinalIgnoreCase);
     if (!ok && !status.Equals("fail", StringComparison.OrdinalIgnoreCase))
         throw new FormatException("status must be ok or fail");
-    return (temp, rpm, ok);
+    return (x, score, ok);
 }
 
 static int SumDigits(ReadOnlySpan<char> text)
@@ -250,10 +250,10 @@ public static class LessonTests
     delegate (double, int, bool) Parser(ReadOnlySpan<char> s);
     delegate int Summer(ReadOnlySpan<char> s);
 
-    static Parser P => (Parser)CF.Function("ParseTelemetry").CreateDelegate(typeof(Parser));
+    static Parser P => (Parser)CF.Function("ParsePacket").CreateDelegate(typeof(Parser));
     static Summer S => (Summer)CF.Function("SumDigits").CreateDelegate(typeof(Summer));
 
-    [Test("parses telemetry")]
+    [Test("parses packets")]
     public static void Parse()
     {
         CF.Equal((21.75, 1500, true), P("21.75,1500,ok"), "21.75,1500,ok");
@@ -269,7 +269,7 @@ public static class LessonTests
     }
 
     [Test("sums digits")]
-    public static void Digits() => CF.Equal(17, S("R2-D2 at 47.2"), "SumDigits(\"R2-D2 at 47.2\")");
+    public static void Digits() => CF.Equal(19, S("Lv12 HP 88"), "SumDigits(\"Lv12 HP 88\")");
 
     [Test("no Split or Substring", Hidden = true)]
     public static void NoAlloc()

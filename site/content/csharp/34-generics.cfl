@@ -1,7 +1,7 @@
 chapter: cs-34
 title: Generics
 level: intermediate
-summary: Write type-safe reusable code with generic methods and classes, constraints with where, and understand how List<T> and Dictionary<K,V> work.
+summary: Write type-safe reusable code with generic methods and classes, constraints with where, and understand how List<T> and Dictionary<K,V> work — the same tools behind object pools, inventories and replay buffers.
 
 === lesson cs-34-01
 title: Generic methods
@@ -18,8 +18,8 @@ A **generic method** has a type parameter in angle brackets:
 static T FirstOrFallback<T>(List<T> items, T fallback)
     => items.Count > 0 ? items[0] : fallback;
 
-FirstOrFallback(new List<int> { 4, 5 }, 0);     // T inferred as int
-FirstOrFallback(new List<string>(), "none");    // T inferred as string
+FirstOrFallback(new List<int> { 4, 5 }, 0);          // T inferred as int (scores)
+FirstOrFallback(new List<string>(), "no weapon");    // T inferred as string
 ```
 
 Unlike using `object`, generics keep full type safety (no casts) and avoid boxing for value types. **Constraints** restrict what `T` can be:
@@ -27,12 +27,14 @@ Unlike using `object`, generics keep full type safety (no casts) and avoid boxin
 ```csharp
 static T Largest<T>(List<T> items) where T : IComparable<T> { ... }   // T must be comparable
 ```
+
+Game engines lean on generics: Godot's `GetNode<Label>("HUD/Score")` and Unity's `GetComponent<Rigidbody>()` are generic methods that hand back the exact type you asked for.
 --- task
 Write generic methods:
 
 - `static void Swap<T>(ref T a, ref T b)`
-- `static T Largest<T>(IEnumerable<T> items) where T : IComparable<T>` — throws `InvalidOperationException` for an empty sequence
-- `static List<T> Repeat<T>(T value, int times)`
+- `static T Largest<T>(IEnumerable<T> items) where T : IComparable<T>` — the high score, longest combo or alphabetically last name; throws `InvalidOperationException` for an empty sequence
+- `static List<T> Repeat<T>(T value, int times)` — e.g. fill a hotbar with empty slots
 --- starter
 static void Swap(ref int a, ref int b)
 {
@@ -71,7 +73,7 @@ public static class LessonTests
     public static void Largest()
     {
         CF.Equal(9, Generic("Largest", 1, typeof(int)).Invoke(null, new object[] { new[] { 3, 9, 2 } }), "Largest of ints");
-        CF.Equal("pear", Generic("Largest", 1, typeof(string)).Invoke(null, new object[] { new[] { "apple", "pear", "fig" } }), "Largest of strings");
+        CF.Equal("sword", Generic("Largest", 1, typeof(string)).Invoke(null, new object[] { new[] { "axe", "sword", "bow" } }), "Largest of strings");
     }
 
     [Test("Swap and Repeat")]
@@ -119,14 +121,14 @@ class Box<T>
 }
 ```
 
-A common engineering example is a **ring buffer** (circular buffer): fixed capacity, and when full, new items overwrite the oldest. Embedded systems use them for sensor histories and logging because they never allocate after creation.
+A classic game example is a **ring buffer** (circular buffer): fixed capacity, and when full, new items overwrite the oldest. Fighting games keep the last few button presses in one to detect combos, and shooters keep the last few seconds of positions for a kill-cam replay. It never allocates after creation, so it causes no garbage-collection hitches mid-game.
 --- task
 Write `class RingBuffer<T>` with:
 
 - constructor `RingBuffer(int capacity)` (reject capacity < 1)
 - `void Add(T item)` — when full, overwrite the oldest item
 - `int Count` property
-- `List<T> ToList()` — items from oldest to newest
+- `List<T> ToList()` — items from oldest to newest (e.g. the inputs in the order they were pressed)
 --- starter
 class RingBuffer
 {
@@ -203,7 +205,7 @@ public static class LessonTests
 - When full, overwrite at the oldest position and advance it with `% capacity`.
 - `ToList` walks from the oldest index, wrapping around.
 --- why
-Modular arithmetic turns a flat array into a circle, so adding is always O(1) and memory use never grows — exactly what a sensor history needs.
+Modular arithmetic turns a flat array into a circle, so adding is always O(1) and memory use never grows — exactly what an input history or replay buffer needs every frame.
 --- mistakes
 - Shifting every element on each add (O(n)).
 - Forgetting the wrap-around in `ToList`.

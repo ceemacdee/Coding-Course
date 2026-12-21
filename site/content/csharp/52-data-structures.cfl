@@ -1,7 +1,7 @@
 chapter: cs-52
 title: Data structures
 level: advanced
-summary: Choose and build data structures — Stack, Queue and PriorityQueue in practice, then implement a generic linked list and a binary search tree yourself.
+summary: Choose and build data structures — Stack, Queue and PriorityQueue in practice, then implement a generic linked list and a binary search tree yourself — the structures under undo systems, snake bodies, AI schedulers and leaderboards.
 
 === lesson cs-52-01
 title: Stack, Queue and PriorityQueue
@@ -14,14 +14,14 @@ Solve problems with the right built-in structure: LIFO, FIFO and priority order.
 --- explain
 - `Stack<T>` — last in, first out: `Push`, `Pop`, `Peek`. Undo history, expression evaluation, backtracking.
 - `Queue<T>` — first in, first out: `Enqueue`, `Dequeue`. Task queues, breadth-first search.
-- `PriorityQueue<TElement, TPriority>` — always dequeues the **smallest** priority first: `Enqueue(item, priority)`, `Dequeue()`, `TryDequeue(out item, out priority)`. Schedulers, Dijkstra's algorithm.
+- `PriorityQueue<TElement, TPriority>` — always dequeues the **smallest** priority first: `Enqueue(item, priority)`, `Dequeue()`, `TryDequeue(out item, out priority)`. Schedulers, AI threat lists, Dijkstra's and A* pathfinding.
 
-**Reverse Polish notation** (RPN) writes operators after operands: `3 4 + 2 *` means `(3 + 4) * 2`. A stack evaluates it: push numbers; on an operator, pop two, apply, push the result.
+**Reverse Polish notation** (RPN) writes operators after operands: `3 4 + 2 *` means `(3 + 4) * 2`. A stack evaluates it: push numbers; on an operator, pop two, apply, push the result. Some moddable games let players write damage formulas in a tiny language like this, because it's trivial to parse safely.
 --- task
 Write:
 
-- `static int EvaluateRpn(string expression)` supporting `+ - * /` (integer division) separated by spaces; throw `InvalidOperationException` for malformed input (not enough operands, or not exactly one value left)
-- `static List<string> Schedule(List<(string Job, int Priority)> jobs)` returning job names in priority order (lower number first; equal priorities keep their original order) using a `PriorityQueue`
+- `static int EvaluateRpn(string expression)` — a modder's damage formula, supporting `+ - * /` (integer division) separated by spaces; throw `InvalidOperationException` for malformed input (not enough operands, or not exactly one value left)
+- `static List<string> Schedule(List<(string Job, int Priority)> jobs)` — the game's event queue for one frame (cutscenes, alarms, autosave…), returning job names in priority order (lower number first; equal priorities keep their original order) using a `PriorityQueue`
 --- starter
 static int EvaluateRpn(string expression) => 0;
 
@@ -78,8 +78,8 @@ public static class LessonTests
     [Test("schedules by priority, stable")]
     public static void Sched()
     {
-        var jobs = new List<(string, int)> { ("backup", 3), ("alarm", 1), ("report", 2), ("email", 3), ("fire", 1) };
-        CF.Sequence(new[] { "alarm", "fire", "report", "backup", "email" }, CF.Call<List<string>>("Schedule", jobs));
+        var jobs = new List<(string, int)> { ("autosave", 3), ("alarm", 1), ("cutscene", 2), ("achievement", 3), ("explosion", 1) };
+        CF.Sequence(new[] { "alarm", "explosion", "cutscene", "autosave", "achievement" }, CF.Call<List<string>>("Schedule", jobs));
         CF.SourceContains("PriorityQueue", "Use a PriorityQueue.");
     }
 }
@@ -102,7 +102,7 @@ skills: data-structures, generics, iterators
 --- objective
 Implement a singly linked list with nodes, and make it enumerable.
 --- explain
-A **linked list** stores items in nodes that point to the next node:
+A **linked list** stores items in nodes that point to the next node, like the body segments of a snake in a Snake game, each following the one in front:
 
 ```
 head → [7 | •] → [3 | •] → [9 | null]
@@ -122,7 +122,7 @@ public IEnumerator<T> GetEnumerator()
 IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 ```
 --- task
-Write `class SinglyLinkedList<T> : IEnumerable<T>` with a private nested `Node` class and:
+Write `class SinglyLinkedList<T> : IEnumerable<T>` (you could use it for snake segments, a train of carriages or a chain of dialogue lines) with a private nested `Node` class and:
 
 - `AddFirst(T value)`, `AddLast(T value)` — both **O(1)** (keep a tail reference)
 - `bool Remove(T value)` — removes the first occurrence (use `EqualityComparer<T>.Default`)
@@ -284,7 +284,7 @@ skills: data-structures, recursion, generics
 --- objective
 Implement a binary search tree with insertion, lookup, ordered traversal and height.
 --- explain
-A **binary search tree** (BST) keeps, for every node, smaller values in the left subtree and larger ones in the right:
+A **binary search tree** (BST) keeps, for every node, smaller values in the left subtree and larger ones in the right. A leaderboard that must stay sorted as new scores arrive is a classic use:
 
 ```
         8
@@ -296,7 +296,7 @@ A **binary search tree** (BST) keeps, for every node, smaller values in the left
 
 Search, insert and delete take **O(height)** — O(log n) when balanced, O(n) in the worst case (inserting sorted data makes a "linked list"). An **in-order** traversal (left, node, right) yields values sorted. .NET's `SortedSet<T>` and `SortedDictionary<K, V>` use self-balancing red-black trees.
 --- task
-Write `class BinarySearchTree<T> where T : IComparable<T>` with:
+Write `class BinarySearchTree<T> where T : IComparable<T>` for a high-score table with:
 
 - `bool Insert(T value)` — `false` (and no change) if the value already exists
 - `bool Contains(T value)`

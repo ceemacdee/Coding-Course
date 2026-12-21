@@ -1,7 +1,7 @@
 chapter: cs-36
 title: File handling (virtual files)
 level: intermediate
-summary: Read and write files with File, StreamReader/StreamWriter and using, process files line by line, append logs, and work with Path and Directory — on CodeForge's in-browser file system.
+summary: Read and write files with File, StreamReader/StreamWriter and using, process files line by line, append logs, and work with Path and Directory — save files, replays and playtest logs, on CodeForge's in-browser file system.
 
 === lesson cs-36-01
 title: Writing and reading text files
@@ -15,19 +15,21 @@ Use the `File` class to write, append and read text.
 `System.IO.File` has convenient one-call methods:
 
 ```csharp
-File.WriteAllText("notes.txt", "first\n");           // create or overwrite
-File.AppendAllText("notes.txt", "second\n");         // add to the end
-string all = File.ReadAllText("notes.txt");
-string[] lines = File.ReadAllLines("notes.txt");     // without line endings
-File.WriteAllLines("list.txt", new[] { "a", "b" });
-bool exists = File.Exists("notes.txt");
+File.WriteAllText("save.txt", "level=3\n");          // create or overwrite
+File.AppendAllText("save.txt", "gold=120\n");        // add to the end
+string all = File.ReadAllText("save.txt");
+string[] lines = File.ReadAllLines("save.txt");     // without line endings
+File.WriteAllLines("unlocks.txt", new[] { "sword", "boots" });
+bool exists = File.Exists("save.txt");
 ```
 
 Missing files throw `FileNotFoundException`.
 
 **About CodeForge files:** your program runs on .NET inside the browser with a virtual, in-memory file system. Each run starts in a fresh empty working folder. All `System.IO` code here is real .NET — it just isn't your computer's disk.
+
+In a real game, save files go in a per-user folder: Godot gives you `user://` (use `ProjectSettings.GlobalizePath("user://save.txt")` to get a real path) and Unity gives you `Application.persistentDataPath`.
 --- task
-Write `static void SaveLog(string path, List<string> entries)` that writes one entry per line (overwriting), and `static List<string> LoadLog(string path)` returning the lines, or an **empty list** if the file doesn't exist.
+Your RPG keeps a quest journal. Write `static void SaveLog(string path, List<string> entries)` that writes one journal entry per line (overwriting), and `static List<string> LoadLog(string path)` returning the lines, or an **empty list** if the file doesn't exist (a brand-new player has no journal yet).
 --- starter
 static void SaveLog(string path, List<string> entries)
 {
@@ -49,9 +51,9 @@ public static class LessonTests
     [Test("round trip")]
     public static void RoundTrip()
     {
-        CF.Call("SaveLog", "mission.log", new List<string> { "launch", "orbit", "landing" });
-        CF.Sequence(new[] { "launch", "orbit", "landing" }, CF.Call<List<string>>("LoadLog", "mission.log"));
-        CF.Equal("launch\norbit\nlanding\n", File.ReadAllText("mission.log").Replace("\r\n", "\n"), "file contents");
+        CF.Call("SaveLog", "journal.log", new List<string> { "met the smith", "found the key", "beat the troll" });
+        CF.Sequence(new[] { "met the smith", "found the key", "beat the troll" }, CF.Call<List<string>>("LoadLog", "journal.log"));
+        CF.Equal("met the smith\nfound the key\nbeat the troll\n", File.ReadAllText("journal.log").Replace("\r\n", "\n"), "file contents");
     }
 
     [Test("missing file gives an empty list")]
@@ -70,7 +72,7 @@ public static class LessonTests
 - Check `File.Exists(path)` before reading.
 - Wrap the array from `ReadAllLines` in `new List<string>(...)`.
 --- why
-`WriteAllLines`/`ReadAllLines` handle opening, encoding, line endings and closing in one call. Checking `File.Exists` turns a missing log into an empty one instead of an exception.
+`WriteAllLines`/`ReadAllLines` handle opening, encoding, line endings and closing in one call. Checking `File.Exists` turns a missing journal into an empty one instead of a crash on a new player's first launch.
 --- mistakes
 - Using `AppendAllText`, so saving twice duplicates entries.
 - Letting `FileNotFoundException` escape for a missing log.
@@ -87,7 +89,7 @@ Process large files line by line with `StreamReader` and `using`.
 `ReadAllLines` loads the whole file into memory. For big files, read line by line with a **stream**:
 
 ```csharp
-using var reader = new StreamReader("data.txt");
+using var reader = new StreamReader("replay.txt");
 string? line;
 while ((line = reader.ReadLine()) != null)
 {
@@ -97,24 +99,24 @@ while ((line = reader.ReadLine()) != null)
 
 `using` guarantees the file is **closed** (disposed) when the variable goes out of scope — even if an exception happens. Any type implementing `IDisposable` can be used this way.
 --- task
-`sensor.txt` contains one temperature per line, plus blank lines, `#` comments and occasional garbage. Write `static (double? Average, int Valid, int Bad) AverageTemperature(string path)` that reads the file with a `StreamReader`, ignores blanks and comments, counts unparsable lines as bad, and returns the average (rounded to 2 decimals) or `null` when there are no valid readings. Use `double.TryParse` with `CultureInfo.InvariantCulture`.
+A racing game writes `laps.txt` with one lap time in seconds per line, plus blank lines, `#` comments and the odd corrupted line. Write `static (double? Average, int Valid, int Bad) AverageLap(string path)` that reads the file with a `StreamReader`, ignores blanks and comments, counts unparsable lines as bad, and returns the average (rounded to 2 decimals) or `null` when there are no valid laps. Use `double.TryParse` with `CultureInfo.InvariantCulture`.
 --- starter
 using System.Globalization;
 
-File.WriteAllText("sensor.txt", "# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
-Console.WriteLine(AverageTemperature("sensor.txt"));
+File.WriteAllText("laps.txt", "# race 1\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+Console.WriteLine(AverageLap("laps.txt"));
 
-static (double? Average, int Valid, int Bad) AverageTemperature(string path)
+static (double? Average, int Valid, int Bad) AverageLap(string path)
 {
     return (null, 0, 0);
 }
 --- solution
 using System.Globalization;
 
-File.WriteAllText("sensor.txt", "# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
-Console.WriteLine(AverageTemperature("sensor.txt"));
+File.WriteAllText("laps.txt", "# race 1\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+Console.WriteLine(AverageLap("laps.txt"));
 
-static (double? Average, int Valid, int Bad) AverageTemperature(string path)
+static (double? Average, int Valid, int Bad) AverageLap(string path)
 {
     double total = 0;
     int valid = 0, bad = 0;
@@ -145,13 +147,13 @@ public static class LessonTests
     static (double?, int, int) Run(string content)
     {
         File.WriteAllText("t.txt", content);
-        return ((double?, int, int))CF.Call("AverageTemperature", "t.txt")!;
+        return ((double?, int, int))CF.Call("AverageLap", "t.txt")!;
     }
 
     [Test("sample file")]
     public static void Sample()
     {
-        var (avg, valid, bad) = Run("# morning\n21.5\n22.0\n\nERR\n23.5\n# end\n");
+        var (avg, valid, bad) = Run("# race 1\n21.5\n22.0\n\nERR\n23.5\n# end\n");
         CF.Near(22.33, avg, 1e-9, "Average");
         CF.Equal(3, valid, "Valid");
         CF.Equal(1, bad, "Bad");
@@ -160,8 +162,8 @@ public static class LessonTests
     [Test("no valid readings")]
     public static void None()
     {
-        var (avg, valid, bad) = Run("# nothing\n\nN/A\n");
-        CF.True(avg == null, "Average should be null when there are no readings.");
+        var (avg, valid, bad) = Run("# no laps\n\nN/A\n");
+        CF.True(avg == null, "Average should be null when there are no laps.");
         CF.Equal(0, valid, "Valid");
         CF.Equal(1, bad, "Bad");
     }
@@ -177,7 +179,7 @@ public static class LessonTests
 A stream keeps memory use constant however large the file is, and `using` releases the file handle even if parsing throws.
 --- mistakes
 - Forgetting `using`, leaving the file open.
-- Parsing with the current culture, where `21.5` might not parse on some systems.
+- Parsing with the current culture, where `21.5` might not parse on a player's PC set to another language.
 
 === lesson cs-36-03
 title: Paths and directories
@@ -191,15 +193,15 @@ Build paths portably and work with directories.
 Never glue paths with `+ "/" +` — separators differ between operating systems. Use `Path`:
 
 ```csharp
-string file = Path.Combine("logs", "2026", "day.log");   // logs/2026/day.log
-Path.GetFileName(file);            // day.log
-Path.GetExtension(file);           // .log
-Path.GetFileNameWithoutExtension(file);   // day
-Directory.CreateDirectory("logs/2026");   // creates all missing folders
-Directory.GetFiles("logs", "*.log");      // matching files
+string file = Path.Combine("saves", "slot1", "world.sav");   // saves/slot1/world.sav
+Path.GetFileName(file);            // world.sav
+Path.GetExtension(file);           // .sav
+Path.GetFileNameWithoutExtension(file);   // world
+Directory.CreateDirectory("saves/slot1");   // creates all missing folders
+Directory.GetFiles("saves", "*.sav");       // matching files
 ```
 --- task
-Write `static void LogEvent(string folder, string day, string message)` appending `message` as a new line to `<folder>/<day>.log` (creating the folder if needed), and `static List<(string File, int Lines)> ListLogs(string folder)` returning each `.log` file's name and line count, sorted by file name.
+Playtesters send you logs. Write `static void LogEvent(string folder, string day, string message)` appending a game event `message` as a new line to `<folder>/<day>.log` (creating the folder if needed), and `static List<(string File, int Lines)> ListLogs(string folder)` returning each `.log` file's name and line count, sorted by file name.
 --- starter
 static void LogEvent(string folder, string day, string message)
 {
@@ -232,9 +234,9 @@ public static class LessonTests
     [Test("appends events")]
     public static void Appends()
     {
-        CF.Call("LogEvent", "ops", "2026-12-18", "boot");
-        CF.Call("LogEvent", "ops", "2026-12-18", "scan");
-        CF.Equal("boot\nscan\n", File.ReadAllText(Path.Combine("ops", "2026-12-18.log")), "log contents");
+        CF.Call("LogEvent", "playtest", "2026-12-18", "spawned");
+        CF.Call("LogEvent", "playtest", "2026-12-18", "fell in lava");
+        CF.Equal("spawned\nfell in lava\n", File.ReadAllText(Path.Combine("playtest", "2026-12-18.log")), "log contents");
     }
 
     [Test("lists logs")]

@@ -1,7 +1,7 @@
 chapter: cs-41
 title: Delegates
-level: advanced
-summary: Treat methods as values — delegate types, Func and Action, passing behaviour as parameters, multicast delegates and composing pipelines.
+level: intermediate
+summary: Treat methods as values — delegate types, Func and Action, passing behaviour as parameters, multicast delegates and composing pipelines — how games pass around buffs, input handlers and validation rules.
 
 === lesson cs-41-01
 title: Func and Action
@@ -21,19 +21,19 @@ A **delegate** is a type-safe reference to a method. The built-in generic delega
 ```csharp
 static double Apply(double x, Func<double, double> f) => f(x);
 
-double Square(double v) => v * v;
-Apply(3, Square);              // 9 — pass a method group
-Apply(3, v => v + 1);          // 4 — or a lambda
+double DoubleDamage(double d) => d * 2;
+Apply(30, DoubleDamage);       // 60 — pass a method group
+Apply(30, d => d + 5);         // 35 — or a lambda (a +5 damage buff)
 Action<string> log = Console.WriteLine;
-log("hello");
+log("Boss spawned");
 ```
 --- task
 Write:
 
-- `static double[] Transform(double[] values, Func<double, double> f)` returning a new array with `f` applied to each value (use a loop — no LINQ)
-- `static int CountWhere(int[] values, Func<int, bool> test)`
-- `static void ForEach(string[] items, Action<int, string> action)` calling `action(index, item)` for each item
-- `static double CelsiusToFahrenheit(double c)` — a normal method you can pass as a `Func<double, double>`
+- `static double[] Transform(double[] values, Func<double, double> f)` returning a new array with `f` applied to each value, e.g. applying a buff to every hit in a combo (use a loop — no LINQ)
+- `static int CountWhere(int[] values, Func<int, bool> test)` — e.g. how many enemies are within range
+- `static void ForEach(string[] items, Action<int, string> action)` calling `action(index, item)` for each menu item
+- `static double CritDamage(double d)` — a critical hit, `d * 1.5 + 10`: a normal method you can pass as a `Func<double, double>`
 --- starter
 static double[] Transform(double[] values, Func<double, double> f) => values;
 
@@ -41,7 +41,7 @@ static int CountWhere(int[] values, Func<int, bool> test) => 0;
 
 static void ForEach(string[] items, Action<int, string> action) { }
 
-static double CelsiusToFahrenheit(double c) => c;
+static double CritDamage(double d) => d;
 --- solution
 static double[] Transform(double[] values, Func<double, double> f)
 {
@@ -62,7 +62,7 @@ static void ForEach(string[] items, Action<int, string> action)
     for (int i = 0; i < items.Length; i++) action(i, items[i]);
 }
 
-static double CelsiusToFahrenheit(double c) => c * 9 / 5 + 32;
+static double CritDamage(double d) => d * 1.5 + 10;
 --- tests
 using CodeForge.Testing;
 
@@ -72,8 +72,8 @@ public static class LessonTests
     public static void TransformTest()
     {
         CF.Sequence(new[] { 2.0, 4.0, 6.0 }, CF.Call<double[]>("Transform", new[] { 1.0, 2.0, 3.0 }, (Func<double, double>)(x => x * 2)));
-        var f = (Func<double, double>)CF.Function("CelsiusToFahrenheit").CreateDelegate(typeof(Func<double, double>));
-        CF.Sequence(new[] { 32.0, 212.0, -40.0 }, CF.Call<double[]>("Transform", new[] { 0.0, 100.0, -40.0 }, f), "Transform with CelsiusToFahrenheit");
+        var f = (Func<double, double>)CF.Function("CritDamage").CreateDelegate(typeof(Func<double, double>));
+        CF.Sequence(new[] { 10.0, 160.0, 46.0 }, CF.Call<double[]>("Transform", new[] { 0.0, 100.0, 24.0 }, f), "Transform with CritDamage");
     }
 
     [Test("CountWhere and ForEach")]
@@ -81,8 +81,8 @@ public static class LessonTests
     {
         CF.Equal(3, CF.Call("CountWhere", new[] { 5, 12, 7, 20, 30 }, (Func<int, bool>)(n => n > 6 && n < 25)));
         var seen = new List<string>();
-        CF.Call("ForEach", new[] { "a", "b" }, (Action<int, string>)((i, s) => seen.Add($"{i}:{s}")));
-        CF.Sequence(new[] { "0:a", "1:b" }, seen, "calls made by ForEach");
+        CF.Call("ForEach", new[] { "Play", "Quit" }, (Action<int, string>)((i, s) => seen.Add($"{i}:{s}")));
+        CF.Sequence(new[] { "0:Play", "1:Quit" }, seen, "calls made by ForEach");
     }
 
     [Test("Transform doesn't modify the input", Hidden = true)]
@@ -96,7 +96,7 @@ public static class LessonTests
 --- hints
 - Inside `Transform`, call the delegate like a method: `f(values[i])`.
 - `CountWhere` increments a counter when `test(v)` is true.
-- `CelsiusToFahrenheit` is `c * 9 / 5 + 32`.
+- `CritDamage` is `d * 1.5 + 10`.
 --- why
 The algorithms (map, count, iterate) are written once; the behaviour that varies is passed in as a delegate — a method, a lambda or any matching function.
 --- mistakes
@@ -122,14 +122,14 @@ Validator notEmpty = s => s.Length > 0;
 Delegates are **multicast**: `+=` adds methods to the invocation list, `-=` removes them. Invoking calls each in order (for non-void delegates only the last return value is kept — so multicast is mainly used with `Action`/void delegates).
 
 ```csharp
-Action<string> log = s => Console.WriteLine("screen: " + s);
-log += s => File.AppendAllText("log.txt", s);
-log("started");                         // both run
+Action<string> onDeath = s => Console.WriteLine("HUD: " + s + " died");
+onDeath += s => File.AppendAllText("stats.txt", s);
+onDeath("Goblin");                      // both run
 ```
 
 `delegate.GetInvocationList()` returns the individual delegates.
 --- task
-A delegate type `delegate string? Rule(string password);` is provided (a rule returns an error message or `null`). Write `static List<string> Check(string password, params Rule[] rules)` returning all non-null messages, and three rules as methods: `MinLength8` (`"at least 8 characters"`), `HasDigit` (`"needs a digit"`), `HasUpper` (`"needs an uppercase letter"`).
+Your online game's sign-up screen checks new passwords. A delegate type `delegate string? Rule(string password);` is provided (a rule returns an error message or `null`). Write `static List<string> Check(string password, params Rule[] rules)` returning all non-null messages, and three rules as methods: `MinLength8` (`"at least 8 characters"`), `HasDigit` (`"needs a digit"`), `HasUpper` (`"needs an uppercase letter"`).
 
 Also write `static List<string> RunAll(Rule combined, string password)` that runs **every** method in a multicast `Rule` (using `GetInvocationList()`) and collects the non-null messages.
 --- starter
@@ -214,11 +214,11 @@ Methods can **return** delegates, building new behaviour from old:
 static Func<double, double> Scale(double k) => x => x * k;    // a function factory
 static Func<T, TOut> Then<T, TMid, TOut>(Func<T, TMid> f, Func<TMid, TOut> g) => x => g(f(x));
 
-var toMillivolts = Scale(1000);
-toMillivolts(3.3);            // 3300
+var tilesToPixels = Scale(64);
+tilesToPixels(3.5);           // 224
 ```
 
-The returned lambda **captures** `k` (a closure), so each call to `Scale` produces an independent function. Signal-processing chains, middleware and validation pipelines are all built this way.
+The returned lambda **captures** `k` (a closure), so each call to `Scale` produces an independent function. Input-processing chains, damage modifiers (armour, then buffs, then a cap) and validation pipelines are all built this way.
 --- task
 Write:
 
@@ -226,7 +226,7 @@ Write:
 - `static Func<double, double> Clamp(double min, double max)`
 - `static Func<double, double> Pipeline(params Func<double, double>[] stages)` returning a function that applies the stages **in order** (no stages → identity)
 
-Example: `Pipeline(Offset(-512), Scale(5.0 / 512), Clamp(-5, 5))` converts a 10-bit ADC reading to a voltage.
+Example: an old-school arcade joystick reports a raw value from 0 to 1023 with 512 at rest. `Pipeline(Offset(-512), Scale(5.0 / 512), Clamp(-5, 5))` turns it into a move speed from -5 (full left) to 5 (full right).
 --- starter
 static Func<double, double> Offset(double amount) => x => x;
 static Func<double, double> Scale(double factor) => x => x;
@@ -263,10 +263,10 @@ public static class LessonTests
     public static void Pipe()
     {
         var stages = new[] { F("Offset", -512.0), F("Scale", 5.0 / 512), F("Clamp", -5.0, 5.0) };
-        var adc = CF.Call<Func<double, double>>("Pipeline", (object)stages);
-        CF.Near(0.0, adc(512), 1e-9, "ADC 512");
-        CF.Near(5.0, adc(1023), 0.02, "ADC 1023");
-        CF.Near(-5.0, adc(0), 1e-9, "ADC 0");
+        var stick = CF.Call<Func<double, double>>("Pipeline", (object)stages);
+        CF.Near(0.0, stick(512), 1e-9, "stick 512 (centre)");
+        CF.Near(5.0, stick(1023), 0.02, "stick 1023 (full right)");
+        CF.Near(-5.0, stick(0), 1e-9, "stick 0 (full left)");
         var order = CF.Call<Func<double, double>>("Pipeline", (object)new[] { F("Offset", 1.0), F("Scale", 10.0) });
         CF.Near(30.0, order(2), 1e-9, "Offset(1) then Scale(10) on 2");
         CF.Near(4.0, CF.Call<Func<double, double>>("Pipeline", (object)new Func<double, double>[0])(4), 1e-9, "empty pipeline");

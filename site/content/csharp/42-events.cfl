@@ -1,7 +1,7 @@
 chapter: cs-42
 title: Events
-level: advanced
-summary: Publish/subscribe with C# events — declaring events, raising them safely, the EventHandler<T> pattern, and unsubscribing.
+level: intermediate
+summary: Publish/subscribe with C# events — declaring events, raising them safely, the EventHandler<T> pattern, and unsubscribing. Events are how game objects talk without knowing about each other, and they are the C# side of Godot signals and Unity events.
 
 === lesson cs-42-01
 title: Declaring and raising events
@@ -15,43 +15,46 @@ Let objects announce changes with `event`, and raise events safely.
 An **event** is a delegate field with restricted access: outsiders can only **subscribe** (`+=`) and **unsubscribe** (`-=`); only the declaring class can **raise** it.
 
 ```csharp
-class Thermostat
+class Boss
 {
-    public event Action<double>? TooHot;      // subscribers receive the temperature
+    public event Action<int>? Enraged;        // subscribers receive the remaining HP
 
-    public void Report(double t)
+    public int Hp { get; private set; } = 100;
+
+    public void TakeDamage(int amount)
     {
-        if (t > 30) TooHot?.Invoke(t);        // ?. — no subscribers means null
+        Hp -= amount;
+        if (Hp < 30) Enraged?.Invoke(Hp);     // ?. — no subscribers means null
     }
 }
 
-var th = new Thermostat();
-th.TooHot += t => Console.WriteLine($"Fan on at {t}");
-th.Report(35);      // Fan on at 35
+var boss = new Boss();
+boss.Enraged += hp => Console.WriteLine($"Music changes! Boss at {hp} HP");
+boss.TakeDamage(75);      // Music changes! Boss at 25 HP
 ```
 
-Events decouple the publisher from subscribers: the thermostat doesn't know about fans, alarms or loggers.
+Events decouple the publisher from subscribers: the boss doesn't know about the music, the HUD or the achievement system. Godot **signals** declared with `[Signal] delegate void DiedEventHandler();` are C# events under the hood, and Unity uses the same idea with `UnityEvent` and C# events.
 --- task
-Write `class Tank` with a `Level` property (starts at 0, capacity given to the constructor) and events:
+Write `class Shield` for a sci-fi game's energy shield, with a `Level` property (starts at 0, capacity given to the constructor) and events the HUD and sound effects can subscribe to:
 
-- `event Action<double>? LevelChanged` — raised with the new level whenever `Fill(amount)` or `Drain(amount)` changes it
-- `event Action? Full` — raised when the tank **becomes** full (not on every fill while already full)
-- `event Action? Empty` — raised when the tank **becomes** empty
+- `event Action<double>? LevelChanged` — raised with the new level whenever `Charge(amount)` or `Hit(amount)` changes it
+- `event Action? Full` — raised when the shield **becomes** fully charged (not on every charge while already full)
+- `event Action? Empty` — raised when the shield **becomes** empty (it broke)
 
-The level stays between 0 and the capacity (excess fill/drain is ignored). If an operation doesn't change the level, raise nothing.
+The level stays between 0 and the capacity (excess charge/damage is ignored). If an operation doesn't change the level, raise nothing.
 --- starter
-class Tank
+class Shield
 {
     public double Level { get; private set; }
     public double Capacity { get; }
 
-    public Tank(double capacity) => Capacity = capacity;
+    public Shield(double capacity) => Capacity = capacity;
 
-    public void Fill(double amount) => Level += amount;
-    public void Drain(double amount) => Level -= amount;
+    public void Charge(double amount) => Level += amount;
+    public void Hit(double amount) => Level -= amount;
 }
 --- solution
-class Tank
+class Shield
 {
     public double Level { get; private set; }
     public double Capacity { get; }
@@ -60,10 +63,10 @@ class Tank
     public event Action? Full;
     public event Action? Empty;
 
-    public Tank(double capacity) => Capacity = capacity;
+    public Shield(double capacity) => Capacity = capacity;
 
-    public void Fill(double amount) => SetLevel(Level + amount);
-    public void Drain(double amount) => SetLevel(Level - amount);
+    public void Charge(double amount) => SetLevel(Level + amount);
+    public void Hit(double amount) => SetLevel(Level - amount);
 
     private void SetLevel(double value)
     {
@@ -83,48 +86,48 @@ public static class LessonTests
 {
     static void On(object target, string evt, Delegate handler)
     {
-        var e = target.GetType().GetEvent(evt) ?? throw new TestFailure($"Tank needs a public event named '{evt}'.");
+        var e = target.GetType().GetEvent(evt) ?? throw new TestFailure($"Shield needs a public event named '{evt}'.");
         e.AddEventHandler(target, handler);
     }
 
     [Test("events fire on changes")]
     public static void Changes()
     {
-        var tank = CF.New("Tank", 10.0);
+        var shield = CF.New("Shield", 10.0);
         var log = new List<string>();
-        On(tank, "LevelChanged", (Action<double>)(l => log.Add($"level {l}")));
-        On(tank, "Full", (Action)(() => log.Add("full")));
-        On(tank, "Empty", (Action)(() => log.Add("empty")));
-        CF.Invoke(tank, "Fill", 4.0);
-        CF.Invoke(tank, "Fill", 20.0);
-        CF.Invoke(tank, "Fill", 1.0);
-        CF.Invoke(tank, "Drain", 3.0);
-        CF.Invoke(tank, "Drain", 50.0);
-        CF.Invoke(tank, "Drain", 1.0);
+        On(shield, "LevelChanged", (Action<double>)(l => log.Add($"level {l}")));
+        On(shield, "Full", (Action)(() => log.Add("full")));
+        On(shield, "Empty", (Action)(() => log.Add("empty")));
+        CF.Invoke(shield, "Charge", 4.0);
+        CF.Invoke(shield, "Charge", 20.0);
+        CF.Invoke(shield, "Charge", 1.0);
+        CF.Invoke(shield, "Hit", 3.0);
+        CF.Invoke(shield, "Hit", 50.0);
+        CF.Invoke(shield, "Hit", 1.0);
         CF.Sequence(new[] { "level 4", "level 10", "full", "level 7", "level 0", "empty" }, log, "events raised");
     }
 
     [Test("no subscribers is fine", Hidden = true)]
     public static void NoSubscribers()
     {
-        var tank = CF.New("Tank", 5.0);
-        CF.Invoke(tank, "Fill", 5.0);
-        CF.Invoke(tank, "Drain", 5.0);
-        CF.Equal(0.0, CF.Get(tank, "Level"), "Level");
+        var shield = CF.New("Shield", 5.0);
+        CF.Invoke(shield, "Charge", 5.0);
+        CF.Invoke(shield, "Hit", 5.0);
+        CF.Equal(0.0, CF.Get(shield, "Level"), "Level");
     }
 
     [Test("declared as events", Hidden = true)]
-    public static void AreEvents() => CF.True(CF.Type("Tank").GetEvent("LevelChanged") != null && CF.Type("Tank").GetEvent("Full") != null,
+    public static void AreEvents() => CF.True(CF.Type("Shield").GetEvent("LevelChanged") != null && CF.Type("Shield").GetEvent("Full") != null,
         "Declare LevelChanged, Full and Empty with the event keyword.");
 }
 --- hints
 - Declare `public event Action<double>? LevelChanged;` and similar for `Full`/`Empty`.
-- Route both `Fill` and `Drain` through one private `SetLevel` method that clamps and compares with the old level.
+- Route both `Charge` and `Hit` through one private `SetLevel` method that clamps and compares with the old level.
 - Raise with `?.Invoke(...)` so it's safe when nobody subscribed.
 --- why
 A single `SetLevel` method owns the rules — clamp, detect change, notify — so both operations behave consistently, and `?.Invoke` handles the no-subscriber case.
 --- mistakes
-- Raising `Full` on every fill while already full.
+- Raising `Full` on every charge while already full (the "shield ready" sound would play over and over).
 - Calling the event without `?.`, which throws `NullReferenceException` with no subscribers.
 
 === lesson cs-42-02
@@ -139,84 +142,84 @@ Follow .NET's standard event pattern with `EventHandler<TEventArgs>`.
 Library events follow a convention: the handler receives the **sender** and an **event-args** object.
 
 ```csharp
-class AlarmEventArgs : EventArgs
+class TrapEventArgs : EventArgs
 {
-    public string Zone { get; }
-    public AlarmEventArgs(string zone) => Zone = zone;
+    public string Room { get; }
+    public TrapEventArgs(string room) => Room = room;
 }
 
-class AlarmPanel
+class PressurePlate
 {
-    public event EventHandler<AlarmEventArgs>? Triggered;
+    public event EventHandler<TrapEventArgs>? Triggered;
 
-    protected virtual void OnTriggered(AlarmEventArgs e) => Triggered?.Invoke(this, e);
+    protected virtual void OnTriggered(TrapEventArgs e) => Triggered?.Invoke(this, e);
 
-    public void Detect(string zone) => OnTriggered(new AlarmEventArgs(zone));
+    public void Step(string room) => OnTriggered(new TrapEventArgs(room));
 }
 
-panel.Triggered += (sender, e) => Console.WriteLine($"Alarm in {e.Zone}");
+plate.Triggered += (sender, e) => Console.WriteLine($"Trap sprung in {e.Room}");
 ```
 
 The `protected virtual OnX` method lets subclasses customise raising. Using an args class means you can add data later without breaking subscribers.
 --- task
-Write `class TemperatureChangedEventArgs : EventArgs` with `Old` and `New` (double) properties and a `Delta` property (`New - Old`). Write `class Sensor(string name)` with `Name`, `Temperature` (starts at 0) and `event EventHandler<TemperatureChangedEventArgs>? TemperatureChanged`, raised through `protected virtual void OnTemperatureChanged(...)` when `Update(double value)` changes the temperature by **at least 0.5** from the last *reported* value.
+Online games don't send every tiny movement over the network: they only send a player's position when it has moved far enough. Write `class PositionChangedEventArgs : EventArgs` with `Old` and `New` (double) properties and a `Delta` property (`New - Old`). Write `class NetPlayer(string name)` with `Name`, `X` (starts at 0) and `event EventHandler<PositionChangedEventArgs>? PositionChanged`, raised through `protected virtual void OnPositionChanged(...)` when `Update(double value)` moves the player by **at least 0.5** from the last *sent* position.
 
 The top-level program (already written) subscribes and prints — don't change it.
 --- starter
-var s = new Sensor("lab");
-s.TemperatureChanged += (sender, e) =>
-    Console.WriteLine($"{((Sensor)sender!).Name}: {e.Old} -> {e.New} ({e.Delta:+0.0;-0.0})");
+var s = new NetPlayer("p1");
+s.PositionChanged += (sender, e) =>
+    Console.WriteLine($"{((NetPlayer)sender!).Name}: {e.Old} -> {e.New} ({e.Delta:+0.0;-0.0})");
 foreach (var v in new[] { 0.2, 0.6, 0.9, 1.0, 1.4, 0.0 })
     s.Update(v);
-Console.WriteLine($"final {s.Temperature}");
+Console.WriteLine($"final {s.X}");
 
-class Sensor(string name)
+class NetPlayer(string name)
 {
     public string Name { get; } = name;
-    public double Temperature { get; private set; }
+    public double X { get; private set; }
 
-    public void Update(double value) => Temperature = value;
+    public void Update(double value) => X = value;
 }
 --- solution
-var s = new Sensor("lab");
-s.TemperatureChanged += (sender, e) =>
-    Console.WriteLine($"{((Sensor)sender!).Name}: {e.Old} -> {e.New} ({e.Delta:+0.0;-0.0})");
+var s = new NetPlayer("p1");
+s.PositionChanged += (sender, e) =>
+    Console.WriteLine($"{((NetPlayer)sender!).Name}: {e.Old} -> {e.New} ({e.Delta:+0.0;-0.0})");
 foreach (var v in new[] { 0.2, 0.6, 0.9, 1.0, 1.4, 0.0 })
     s.Update(v);
-Console.WriteLine($"final {s.Temperature}");
+Console.WriteLine($"final {s.X}");
 
-class TemperatureChangedEventArgs : EventArgs
+class PositionChangedEventArgs : EventArgs
 {
     public double Old { get; }
     public double New { get; }
     public double Delta => New - Old;
 
-    public TemperatureChangedEventArgs(double oldValue, double newValue)
+    public PositionChangedEventArgs(double oldValue, double newValue)
     {
         Old = oldValue;
         New = newValue;
     }
 }
 
-class Sensor(string name)
+class NetPlayer(string name)
 {
     private double _reported;
 
     public string Name { get; } = name;
-    public double Temperature { get; private set; }
+    public double X { get; private set; }
 
-    public event EventHandler<TemperatureChangedEventArgs>? TemperatureChanged;
+    public event EventHandler<PositionChangedEventArgs>? PositionChanged;
 
-    protected virtual void OnTemperatureChanged(TemperatureChangedEventArgs e) => TemperatureChanged?.Invoke(this, e);
+    protected virtual void OnPositionChanged(PositionChangedEventArgs e) => PositionChanged?.Invoke(this, e);
 
     public void Update(double value)
     {
-        Temperature = value;
+        X = value;
         if (Math.Abs(value - _reported) >= 0.5)
         {
-            var e = new TemperatureChangedEventArgs(_reported, value);
+            var e = new PositionChangedEventArgs(_reported, value);
             _reported = value;
-            OnTemperatureChanged(e);
+            OnPositionChanged(e);
         }
     }
 }
@@ -225,25 +228,25 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("events report significant changes")]
-    public static void Output() => CF.Output("lab: 0 -> 0.6 (+0.6)\nlab: 0.6 -> 1.4 (+0.8)\nlab: 1.4 -> 0 (-1.4)\nfinal 0", CF.Run());
+    [Test("events report significant moves")]
+    public static void Output() => CF.Output("p1: 0 -> 0.6 (+0.6)\np1: 0.6 -> 1.4 (+0.8)\np1: 1.4 -> 0 (-1.4)\nfinal 0", CF.Run());
 
     [Test("standard pattern", Hidden = true)]
     public static void Pattern()
     {
-        CF.True(typeof(EventArgs).IsAssignableFrom(CF.Type("TemperatureChangedEventArgs")), "TemperatureChangedEventArgs should inherit from EventArgs.");
-        var m = CF.Type("Sensor").GetMethod("OnTemperatureChanged", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        CF.True(m != null && m.IsVirtual && m.IsFamily, "Raise the event from a protected virtual OnTemperatureChanged method.");
+        CF.True(typeof(EventArgs).IsAssignableFrom(CF.Type("PositionChangedEventArgs")), "PositionChangedEventArgs should inherit from EventArgs.");
+        var m = CF.Type("NetPlayer").GetMethod("OnPositionChanged", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        CF.True(m != null && m.IsVirtual && m.IsFamily, "Raise the event from a protected virtual OnPositionChanged method.");
     }
 }
 --- hints
-- Keep a private field with the last *reported* temperature, separate from `Temperature`.
+- Keep a private field with the last *sent* position, separate from `X`.
 - Compare `Math.Abs(value - _reported) >= 0.5` before raising.
-- Raise with `TemperatureChanged?.Invoke(this, e)` inside `OnTemperatureChanged`.
+- Raise with `PositionChanged?.Invoke(this, e)` inside `OnPositionChanged`.
 --- why
-Comparing against the last reported value (not the last reading) means slow drifts still trigger once they add up to 0.5, while noise below the threshold is filtered out. The standard pattern gives subscribers the sender and a typed payload.
+Comparing against the last reported value (not the last reading) means slow movement still gets sent once it adds up to 0.5, while tiny jitters are never sent, which saves bandwidth. The standard pattern gives subscribers the sender and a typed payload.
 --- mistakes
-- Comparing with the previous reading, so a slow drift (0.2, 0.4, 0.6 …) never triggers.
+- Comparing with the previous position, so slow walking (0.2, 0.4, 0.6 …) never triggers.
 - Updating the reported value before creating the args (losing `Old`).
 
 === lesson cs-42-03

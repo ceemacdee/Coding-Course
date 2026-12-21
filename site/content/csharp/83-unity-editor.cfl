@@ -1,0 +1,260 @@
+chapter: cs-83
+title: Unity hands-on — install, the editor and your first scene
+level: unity
+summary: Set up Unity on your own computer: install Unity Hub and a Unity 6 editor, find your way around the editor, build a scene from GameObjects and components, attach a C# script, connect it to other objects in the Inspector and press Play.
+
+=== lesson cs-83-01
+title: Installing Unity
+type: quiz
+minutes: 10
+skills: unity, setup
+--- explain
+The Unity chapters run right here in CodeForge, but the real goal is to make 3D games on your own computer. Here's the one-time setup.
+
+**1. Install Unity Hub.** Unity Hub is a small launcher from the Unity website that installs Unity editors and manages your projects. You'll need a free **Unity account**; the free **Personal** licence is fine for learning and for small studios.
+
+**2. Install an editor version.** In the Hub, open **Installs → Install Editor** and pick the newest **Unity 6 LTS** release. **LTS** (long-term support) versions get bug fixes for two years, so they're the safe choice for a project you'll keep working on. Unlike Godot, Unity comes with its own copy of .NET, so there's no separate SDK to install.
+
+**3. Choose modules.** The installer asks which **modules** to add. **Build Support** modules let you make a game for other platforms: tick **Web Build Support** to publish in a browser, or **Android/iOS Build Support** for phones. You can add modules later from the cog next to the version in **Installs**.
+
+**4. A code editor.** Unity offers to install **Visual Studio** (Windows/Mac). **JetBrains Rider** and **VS Code** with the **Unity** extension also work well. In Unity, open **Edit → Preferences → External Tools** (macOS: **Unity → Settings → External Tools**) and choose your editor as **External Script Editor**. Double-clicking a script then opens it there, with autocomplete for Unity's API.
+
+**5. Create a project.** In the Hub, click **New project** and pick a **template**:
+
+| Template | Use it for |
+|---|---|
+| **Universal 3D** | most 3D games; good-looking and runs on most hardware |
+| **Universal 2D** | 2D games with sprites and 2D lights |
+| **High Definition 3D** | high-end PC and console graphics |
+
+Give it a name and a folder, and click **Create project**. The first launch takes a few minutes while Unity imports everything.
+--- question
+What is Unity Hub for?
+[x] Installing Unity editor versions and managing your projects
+[ ] Writing C# scripts
+[ ] Hosting your finished game online
+> The Hub is a launcher. The game itself is made in the Unity editor it installs.
+--- question
+Why pick an LTS version of Unity for a new project?
+[ ] It has the newest experimental features
+[x] It gets bug fixes for a long time, so it stays stable while you work
+[ ] It's the only version that supports C#
+> Every Unity version uses C#. LTS releases are the stable, long-supported ones.
+--- question
+You want to publish your game on a website you can play in the browser. What do you need?
+[x] The Web Build Support module for your editor version
+[ ] A second copy of Unity Hub
+[ ] The High Definition 3D template
+> Build Support modules add platforms you can build for. You can add them later from the Installs page.
+--- question
+Double-clicking a script opens a plain text editor with no autocomplete. Where do you fix this?
+[x] Edit → Preferences → External Tools → External Script Editor
+[ ] In the script's Inspector
+[ ] File → Build Profiles
+> Choose Visual Studio, Rider or VS Code there, and Unity generates the project files they need for autocomplete.
+
+=== lesson cs-83-02
+title: A tour of the Unity editor
+type: quiz
+minutes: 8
+skills: unity, editor
+--- explain
+The Unity editor has six windows you'll use constantly:
+
+| Window | What it's for |
+|---|---|
+| **Hierarchy** | every **GameObject** in the open scene; drag one onto another to make it a child |
+| **Scene** view | where you arrange the world: press `W` to move, `E` to rotate, `R` to scale; hold right-click and use `WASD` to fly around |
+| **Game** view | what the player's camera sees when the game runs |
+| **Inspector** | the components of the selected GameObject and all their settings, including your scripts' `[SerializeField]` fields |
+| **Project** window | every file (asset) in your project: scenes, scripts, models, materials, sounds and prefabs |
+| **Console** | your `Debug.Log` messages, warnings and errors; double-click an error to jump to the line |
+
+**GameObjects and components.** Everything in a scene is a GameObject. On its own, a GameObject is an empty container with a **Transform** (position, rotation, scale). What it *does* comes from the **components** you add with **Add Component** in the Inspector: a Mesh Renderer to draw it, a Collider for physics, a Rigidbody to make it fall, your own scripts for behaviour. **GameObject → 3D Object → Cube** creates a GameObject with a cube mesh, a renderer and a Box Collider already attached.
+
+**Play mode.** The **Play** button at the top runs the game inside the editor, and pressing it again stops it. While playing you can still select objects and watch or change their values in the Inspector, which is great for tuning. But **changes you make in Play mode are thrown away when you stop**. Many people set a tint colour for Play mode (**Preferences → Colors → Playmode tint**) so they notice.
+--- question
+You want a cube to fall when the game starts. What do you add to it?
+[x] A Rigidbody component
+[ ] A second Transform
+[ ] A new scene
+> A Rigidbody puts the object under the physics engine's control, including gravity.
+--- question
+While the game was running you tuned the player's speed in the Inspector until it felt perfect. You press Play again to stop. What happens to your change?
+[ ] It's saved automatically
+[x] It's lost, because changes made in Play mode are reset when you stop
+[ ] It's saved to a backup scene
+> Write the value down (or copy the component's values with its ⋮ menu → Copy Component), stop, then set it again.
+--- question
+Where do `Debug.Log` messages appear?
+[ ] In the Game view
+[x] In the Console window
+[ ] In the Hierarchy
+> The Console also shows warnings and errors, each with a stack trace.
+--- question
+What is every object in a Unity scene?
+[x] A GameObject with a Transform, plus any components added to it
+[ ] A C# class you wrote
+[ ] A file in the Project window
+> Behaviour comes from components; your scripts are components too.
+
+=== lesson cs-83-03
+title: Attach a script and connect it in the Inspector
+type: code
+difficulty: 2
+minutes: 15
+skills: unity, monobehaviour, inspector, serializefield
+--- objective
+Attach a C# script to a GameObject and give it a reference to another object through the Inspector instead of searching by name.
+--- explain
+Here's how you'd set up a player in the editor:
+
+1. **GameObject → 3D Object → Capsule**, and rename it `Player` in the Hierarchy.
+2. **GameObject → Create Empty**, rename it `SpawnPoint` and move it to where the player should start. Empty GameObjects are handy markers.
+3. In the Project window: **Create → Scripting → MonoBehaviour Script** (in older versions, **Create → C# Script**), name it `PlayerSetup`. **The file name must match the class name**, or Unity can't attach it.
+4. Drag `PlayerSetup` from the Project window onto `Player` in the Hierarchy (or select `Player` and use **Add Component → PlayerSetup**). The script now appears as a component in the Inspector.
+
+A script often needs another object. You *can* search by name:
+
+```csharp
+Transform spawn = GameObject.Find("SpawnPoint").transform;
+```
+
+…but if someone renames the object or makes a typo, `Find` returns `null` and the game crashes with a `NullReferenceException`. Searching every object is also slow. The Unity way is a **serialized field**:
+
+```csharp
+[SerializeField] private Transform spawnPoint;
+```
+
+It shows up in the Inspector as an empty slot called **Spawn Point**. Drag the `SpawnPoint` object from the Hierarchy into that slot, and Unity fills in the reference when the scene loads. Renaming the object no longer breaks anything.
+
+If the slot is left empty the field is `null`, so good scripts check for it and log a clear warning with `Debug.LogWarning`.
+--- task
+Fix `PlayerSetup.cs`:
+
+- replace the `GameObject.Find` call with a `[SerializeField] private Transform spawnPoint;` field,
+- in `Start()`, if `spawnPoint` is `null`, log the warning `PlayerSetup: assign Spawn Point in the Inspector` and leave the player where it is; otherwise move the player to the spawn point's position,
+- then log `<name> spawned with <startHealth> HP` (use the GameObject's `name`).
+--- starter: PlayerSetup.cs
+using UnityEngine;
+
+public class PlayerSetup : MonoBehaviour
+{
+    [SerializeField] private int startHealth = 100;
+
+    void Start()
+    {
+        transform.position = GameObject.Find("Spawnpoint").transform.position;
+        Debug.Log($"{name} spawned with {startHealth} HP");
+    }
+}
+--- solution: PlayerSetup.cs
+using UnityEngine;
+
+public class PlayerSetup : MonoBehaviour
+{
+    [SerializeField] private int startHealth = 100;
+    [SerializeField] private Transform spawnPoint;
+
+    void Start()
+    {
+        if (spawnPoint == null)
+        {
+            Debug.LogWarning("PlayerSetup: assign Spawn Point in the Inspector");
+        }
+        else
+        {
+            transform.position = spawnPoint.position;
+        }
+        Debug.Log($"{name} spawned with {startHealth} HP");
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("moves to the spawn point set in the Inspector")]
+    public static void Spawn()
+    {
+        UnitySim.Start();
+        var spawn = new GameObject("Start Pad");
+        spawn.transform.position = new Vector3(3, 0, 5);
+        var player = new GameObject("Player");
+        var setup = player.AddComponent<PlayerSetup>();
+        CF.Set(setup, "spawnPoint", spawn.transform);
+        var output = CF.Capture(() => UnitySim.Scene.Frame());
+        CF.Equal(new Vector3(3, 0, 5), player.transform.position, "Player position after Start");
+        CF.Output("Player spawned with 100 HP", output, "Console output");
+    }
+
+    [Test("warns when the slot is empty")]
+    public static void Empty()
+    {
+        UnitySim.Start();
+        var player = new GameObject("Hero");
+        player.transform.position = new Vector3(1, 2, 3);
+        player.AddComponent<PlayerSetup>();
+        var output = CF.Capture(() => UnitySim.Scene.Frame());
+        CF.Equal(new Vector3(1, 2, 3), player.transform.position, "Player should stay where it is");
+        CF.Output("Warning: PlayerSetup: assign Spawn Point in the Inspector\nHero spawned with 100 HP", output, "Console output");
+    }
+
+    [Test("no searching by name", Hidden = true)]
+    public static void NoFind()
+    {
+        CF.SourceLacks("GameObject.Find", "Use a [SerializeField] reference instead of GameObject.Find.");
+        CF.SourceMatches(@"\[SerializeField\]\s*private\s+Transform\s+spawnPoint", "Declare [SerializeField] private Transform spawnPoint;");
+    }
+}
+--- hints
+- Add `[SerializeField] private Transform spawnPoint;` next to `startHealth`.
+- `if (spawnPoint == null) { Debug.LogWarning(...); } else { transform.position = spawnPoint.position; }`
+- The `Debug.Log` line stays at the end of `Start()`.
+--- why
+A serialized reference is set once in the editor and survives renames, while `GameObject.Find` depends on an exact name and searches the whole scene. The null check turns a confusing crash into a message that says exactly which slot to fill.
+--- mistakes
+- Naming the script file differently from the class (`playerSetup.cs` for `class PlayerSetup`): Unity says it can't add the script.
+- Making the field `private` without `[SerializeField]`, so it doesn't appear in the Inspector.
+- Using `?.` on Unity objects (`spawnPoint?.position`): it skips Unity's special null check for destroyed objects. Compare with `== null` instead.
+
+=== lesson cs-83-04
+title: Input, the Console and debugging
+type: quiz
+minutes: 8
+skills: unity, input, debugging
+--- explain
+**Input.** Unity has two input systems. The classic **Input Manager** is what `Input.GetAxis("Horizontal")` and `Input.GetKeyDown(KeyCode.Space)` use, and it's what this course's Unity lessons use because it's the simplest. Its axes (Horizontal, Vertical, Jump, Fire1…) are listed in **Edit → Project Settings → Input Manager**. Newer projects default to the **Input System** package, which uses **Input Actions** (like Godot's Input Map) and handles gamepads and rebinding better. To use the classic calls, set **Project Settings → Player → Other Settings → Active Input Handling** to **Both** (or **Input Manager (Old)**).
+
+**The Console.** `Debug.Log`, `Debug.LogWarning` and `Debug.LogError` print white, yellow and red messages. **Collapse** groups identical messages; **Error Pause** pauses the game on the first error; clicking a message shows its stack trace, and double-clicking opens the line in your code editor.
+
+**Debugging.** Set a breakpoint in Visual Studio, Rider or VS Code, choose **Attach to Unity**, then press Play. When the game reaches the line it pauses and you can inspect every variable. You may need to switch the editor to **Debug Mode** (the bug icon at the bottom right of the editor) first.
+
+**Where your game starts.** A Unity game has no `Main()`. It loads the first scene in the build's **scene list**, then calls `Awake()` and `Start()` on every script, and `Update()` every frame.
+--- question
+`Input.GetAxis("Horizontal")` throws an error saying you're using the old Input Manager while the Input System package is active. What do you change?
+[x] Project Settings → Player → Active Input Handling, to Both
+[ ] The script's file name
+[ ] The Main Camera's Transform
+> That setting decides which input system(s) Unity enables.
+--- question
+Which method prints a yellow warning in the Console?
+[ ] Debug.Log
+[x] Debug.LogWarning
+[ ] Debug.LogError
+> Log is white, LogWarning yellow, LogError red.
+--- question
+How do you pause the running game on a specific line of your script?
+[x] Set a breakpoint in your code editor, attach it to Unity, then press Play
+[ ] Add Debug.Log on that line
+[ ] Press the Pause button at the right moment
+> An attached debugger stops exactly at the breakpoint so you can inspect variables.
+--- question
+Which method does Unity call on your script every frame?
+[ ] Start
+[ ] Awake
+[x] Update
+> Awake and Start run once; Update runs every frame (and FixedUpdate at each physics step).

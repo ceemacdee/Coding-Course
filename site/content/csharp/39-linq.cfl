@@ -1,7 +1,7 @@
 chapter: cs-39
 title: LINQ
 level: intermediate
-summary: Query collections declaratively with LINQ — Where, Select, OrderBy, aggregates, First/Any/All, and understand deferred execution.
+summary: Query collections declaratively with LINQ — Where, Select, OrderBy, aggregates, First/Any/All, and understand deferred execution — perfect for picking targets, building leaderboards and summarising match stats.
 
 === lesson cs-39-01
 title: Where, Select and OrderBy
@@ -15,34 +15,34 @@ Filter, transform and sort sequences with LINQ method syntax.
 **LINQ** (Language Integrated Query) adds query methods to every `IEnumerable<T>`:
 
 ```csharp
-var temps = new[] { 21.5, -3.0, 30.2, 18.0 };
-var warm = temps
-    .Where(t => t > 20)          // filter
-    .OrderByDescending(t => t)   // sort
-    .Select(t => $"{t:F1}°C")    // transform
-    .ToList();                   // materialise: ["30.2°C", "21.5°C"]
+var scores = new[] { 2150, 300, 4020, 1800 };
+var top = scores
+    .Where(s => s > 2000)            // filter
+    .OrderByDescending(s => s)       // sort
+    .Select(s => $"{s} pts")         // transform
+    .ToList();                       // materialise: ["4020 pts", "2150 pts"]
 ```
 
-Each method takes a **lambda** (`t => t > 20`) describing what to do with one element. Chained, they read like a sentence. (`using System.Linq;` is included automatically.)
+Each method takes a **lambda** (`s => s > 2000`) describing what to do with one element. Chained, they read like a sentence. (`using System.Linq;` is included automatically.)
 --- task
-`Sensor` records are provided. Write `static List<string> HotSensorIds(List<Sensor> sensors, double threshold)` returning the IDs of **online** sensors whose temperature is **above** the threshold, ordered by temperature descending (ties by ID ascending). Use LINQ.
+A turret picks what to shoot at. `Enemy` records are provided. Write `static List<string> TargetIds(List<Enemy> enemies, double threshold)` returning the IDs of **visible** enemies whose threat is **above** the threshold, ordered by threat descending (ties by ID ascending), so the turret fires at the most dangerous first. Use LINQ.
 --- starter
-static List<string> HotSensorIds(List<Sensor> sensors, double threshold)
+static List<string> TargetIds(List<Enemy> enemies, double threshold)
 {
     return new List<string>();
 }
 
-record Sensor(string Id, double Temp, bool Online);
+record Enemy(string Id, double Threat, bool Visible);
 --- solution
-static List<string> HotSensorIds(List<Sensor> sensors, double threshold) =>
-    sensors
-        .Where(s => s.Online && s.Temp > threshold)
-        .OrderByDescending(s => s.Temp)
+static List<string> TargetIds(List<Enemy> enemies, double threshold) =>
+    enemies
+        .Where(s => s.Visible && s.Threat > threshold)
+        .OrderByDescending(s => s.Threat)
         .ThenBy(s => s.Id, StringComparer.Ordinal)
         .Select(s => s.Id)
         .ToList();
 
-record Sensor(string Id, double Temp, bool Online);
+record Enemy(string Id, double Threat, bool Visible);
 --- tests
 using CodeForge.Testing;
 using System.Collections;
@@ -51,24 +51,24 @@ public static class LessonTests
 {
     static IList Data()
     {
-        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Sensor")))!;
-        foreach (var (id, t, on) in new[] { ("S1", 41.5, true), ("S2", 22.0, false), ("S3", 55.0, true), ("S4", 41.5, true), ("S5", 30.0, true) })
-            list.Add(CF.New("Sensor", id, t, on));
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Enemy")))!;
+        foreach (var (id, t, on) in new[] { ("E1", 41.5, true), ("E2", 22.0, false), ("E3", 55.0, true), ("E4", 41.5, true), ("E5", 30.0, true) })
+            list.Add(CF.New("Enemy", id, t, on));
         return list;
     }
 
-    [Test("hot online sensors")]
-    public static void Hot() => CF.Sequence(new[] { "S3", "S1", "S4" }, CF.Call<List<string>>("HotSensorIds", Data(), 35.0));
+    [Test("visible high-threat enemies")]
+    public static void Hot() => CF.Sequence(new[] { "E3", "E1", "E4" }, CF.Call<List<string>>("TargetIds", Data(), 35.0));
 
     [Test("none above threshold", Hidden = true)]
-    public static void None() => CF.Equal(0, CF.Call<List<string>>("HotSensorIds", Data(), 100.0).Count, "count");
+    public static void None() => CF.Equal(0, CF.Call<List<string>>("TargetIds", Data(), 100.0).Count, "count");
 
     [Test("uses LINQ", Hidden = true)]
     public static void Linq() => CF.SourceContains(".Where(", "Filter with .Where(...).");
 }
 --- hints
-- Start with `sensors.Where(s => s.Online && s.Temp > threshold)`.
-- `OrderByDescending(s => s.Temp)` then `.ThenBy(s => s.Id)` for ties.
+- Start with `enemies.Where(s => s.Visible && s.Threat > threshold)`.
+- `OrderByDescending(s => s.Threat)` then `.ThenBy(s => s.Id)` for ties.
 - Finish with `.Select(s => s.Id).ToList()`.
 --- why
 Each LINQ step does one job — filter, order, project — and `ToList()` runs the whole query once to produce the result.
@@ -86,64 +86,64 @@ skills: linq
 Summarise data with Count, Sum, Average, Min, Max, Any, All and First.
 --- explain
 ```csharp
-orders.Count(o => o.Paid);           // how many match
-orders.Sum(o => o.Total);             // total of a projection
-orders.Average(o => o.Total);         // throws on an empty sequence!
-orders.Max(o => o.Total);
-orders.MaxBy(o => o.Total);           // the element with the max value
-orders.Any(o => o.Total > 1000);      // is there at least one?
-orders.All(o => o.Paid);              // are they all?
-orders.FirstOrDefault(o => o.Id == 7);  // first match or null/default
+matches.Count(m => m.Won);              // how many match
+matches.Sum(m => m.Score);              // total of a projection
+matches.Average(m => m.Score);          // throws on an empty sequence!
+matches.Max(m => m.Score);
+matches.MaxBy(m => m.Score);            // the element with the max value
+matches.Any(m => m.Score > 1000);       // is there at least one?
+matches.All(m => m.Won);                // are they all?
+matches.FirstOrDefault(m => m.Id == 7); // first match or null/default
 ```
 
 `First()`, `Single()`, `Average()` and `Max()` throw on empty sequences — use the `...OrDefault` versions or check `Any()` first.
 --- task
-Write `static string Summary(List<Order> orders)` returning `"count=<n> paid=<paid count> total=<sum F2> avg=<average F2> biggest=<customer of largest order> allPaid=<bool>"`. For an empty list return `"no orders"`.
+Build the end-of-season stats screen. Write `static string Summary(List<Match> matches)` returning `"count=<n> wins=<win count> total=<score sum F2> avg=<average F2> best=<player with the highest score> allWon=<bool>"`. For an empty list return `"no matches"`.
 --- starter
-static string Summary(List<Order> orders)
+static string Summary(List<Match> matches)
 {
-    return $"count={orders.Count} avg={orders.Average(o => o.Total)}";
+    return $"count={matches.Count} avg={matches.Average(m => m.Score)}";
 }
 
-record Order(string Customer, decimal Total, bool Paid);
+record Match(string Player, decimal Score, bool Won);
 --- solution
-static string Summary(List<Order> orders)
+static string Summary(List<Match> matches)
 {
-    if (!orders.Any()) return "no orders";
-    return $"count={orders.Count} paid={orders.Count(o => o.Paid)} total={orders.Sum(o => o.Total):F2} " +
-           $"avg={orders.Average(o => o.Total):F2} biggest={orders.MaxBy(o => o.Total)!.Customer} allPaid={orders.All(o => o.Paid)}";
+    if (!matches.Any()) return "no matches";
+    return $"count={matches.Count} wins={matches.Count(m => m.Won)} total={matches.Sum(m => m.Score):F2} " +
+           $"avg={matches.Average(m => m.Score):F2} best={matches.MaxBy(m => m.Score)!.Player} allWon={matches.All(m => m.Won)}";
 }
 
-record Order(string Customer, decimal Total, bool Paid);
+record Match(string Player, decimal Score, bool Won);
 --- tests
 using CodeForge.Testing;
 using System.Collections;
 
 public static class LessonTests
 {
-    static IList Orders(params (string, decimal, bool)[] items)
+    static IList Matches(params (string, decimal, bool)[] items)
     {
-        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Order")))!;
-        foreach (var (c, t, p) in items) list.Add(CF.New("Order", c, t, p));
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Match")))!;
+        foreach (var (c, t, p) in items) list.Add(CF.New("Match", c, t, p));
         return list;
     }
 
     [Test("summary")]
-    public static void Summary() => CF.Equal("count=3 paid=2 total=230.50 avg=76.83 biggest=Grace allPaid=False",
-        CF.Call("Summary", Orders(("Ada", 40.5m, true), ("Grace", 150m, false), ("Alan", 40m, true))));
+    public static void Summary() => CF.Equal("count=3 wins=2 total=230.50 avg=76.83 best=Grace allWon=False",
+        CF.Call("Summary", Matches(("Ada", 40.5m, true), ("Grace", 150m, false), ("Alan", 40m, true))));
 
     [Test("empty list")]
-    public static void Empty() => CF.Equal("no orders", CF.Call("Summary", Orders()));
+    public static void Empty() => CF.Equal("no matches", CF.Call("Summary", Matches()));
 }
 --- hints
-- Return early with `if (!orders.Any())`.
-- `Count(o => o.Paid)`, `Sum(o => o.Total)`, `Average(...)`, `All(o => o.Paid)`.
-- `MaxBy(o => o.Total)` returns the whole order with the largest total.
+- Return early with `if (!matches.Any())`.
+- `Count(m => m.Won)`, `Sum(m => m.Score)`, `Average(...)`, `All(m => m.Won)`.
+- `MaxBy(m => m.Score)` returns the whole match with the highest score.
 --- why
 LINQ's aggregates express each statistic in one call; checking `Any()` first avoids the exception `Average` throws on empty input.
 --- mistakes
 - Calling `Average` on an empty list → `InvalidOperationException`.
-- Using `Max(o => o.Total)` when you need the customer (that returns only the number).
+- Using `Max(m => m.Score)` when you need the player (that returns only the number).
 
 === lesson cs-39-03
 title: Deferred execution
@@ -194,8 +194,8 @@ skills: linq
 --- predict
 What does this print?
 ```csharp
-var words = new[] { "kiwi", "fig", "banana", "apple" };
-Console.WriteLine(string.Join(" ", words.OrderBy(w => w.Length).ThenBy(w => w)));
+var items = new[] { "bow", "dagger", "axe", "sword" };
+Console.WriteLine(string.Join(" ", items.OrderBy(w => w.Length).ThenBy(w => w)));
 ```
 > Shortest first; ties alphabetical.
 --- predict

@@ -1,7 +1,7 @@
 chapter: cs-30
 title: Enums
 level: intermediate
-summary: Name a fixed set of values with enums, switch over them, parse and print them, and combine options with flags.
+summary: Name a fixed set of game states with enums (day and night, weapon types, AI states), switch over them, parse them from config files, and combine status effects with flags.
 
 === lesson cs-30-01
 title: Defining and using enums
@@ -15,82 +15,82 @@ Replace magic strings and numbers with an enum.
 An **enum** defines a named set of constants:
 
 ```csharp
-enum Gear { Park, Reverse, Neutral, Drive }
+enum WeaponType { Sword, Bow, Staff, Axe }
 
-Gear g = Gear.Drive;
-Console.WriteLine(g);             // Drive
-Console.WriteLine((int)g);        // 3 — underlying value
+WeaponType w = WeaponType.Axe;
+Console.WriteLine(w);             // Axe
+Console.WriteLine((int)w);        // 3: underlying value
 ```
 
-Enums prevent typos (`"Dirve"` compiles; `Gear.Dirve` doesn't) and work beautifully with `switch`. `Enum.Parse<Gear>("Park")` and `Enum.TryParse` convert text; `Enum.GetValues<Gear>()` lists all values.
+Enums prevent typos (`"Swrod"` compiles; `WeaponType.Swrod` doesn't) and work beautifully with `switch`. `Enum.Parse<WeaponType>("Bow")` and `Enum.TryParse` convert text; `Enum.GetValues<WeaponType>()` lists all values. Enums are the classic way to store an enemy's AI state (`Idle`, `Chase`, `Attack`), and both Unity and Godot show `[Export]`/public enum fields as drop-down menus in the Inspector.
 --- task
-Declare `enum TrafficLight { Red, Amber, Green }`. Write:
+A game has a day/night cycle. Declare `enum TimeOfDay { Night, Dusk, Day }`. Write:
 
-- `static TrafficLight Next(TrafficLight light)` — Red → Green → Amber → Red
-- `static int DurationSeconds(TrafficLight light)` — Red 30, Amber 5, Green 25 (switch expression)
-- `static TrafficLight? ParseLight(string text)` — case-insensitive parse, or `null` if invalid
+- `static TimeOfDay Next(TimeOfDay light)`: Night → Day → Dusk → Night
+- `static int DurationSeconds(TimeOfDay light)`: Night 30, Dusk 5, Day 25 (switch expression)
+- `static TimeOfDay? ParseLight(string text)`: case-insensitive parse of a value from a level's config file, or `null` if invalid
 --- starter
-enum TrafficLight
+enum TimeOfDay
 {
 }
 --- solution
-static TrafficLight Next(TrafficLight light) => light switch
+static TimeOfDay Next(TimeOfDay light) => light switch
 {
-    TrafficLight.Red => TrafficLight.Green,
-    TrafficLight.Green => TrafficLight.Amber,
-    _ => TrafficLight.Red,
+    TimeOfDay.Night => TimeOfDay.Day,
+    TimeOfDay.Day => TimeOfDay.Dusk,
+    _ => TimeOfDay.Night,
 };
 
-static int DurationSeconds(TrafficLight light) => light switch
+static int DurationSeconds(TimeOfDay light) => light switch
 {
-    TrafficLight.Red => 30,
-    TrafficLight.Amber => 5,
-    TrafficLight.Green => 25,
+    TimeOfDay.Night => 30,
+    TimeOfDay.Dusk => 5,
+    TimeOfDay.Day => 25,
     _ => throw new ArgumentOutOfRangeException(nameof(light)),
 };
 
-static TrafficLight? ParseLight(string text) => Enum.TryParse<TrafficLight>(text, ignoreCase: true, out var light) && Enum.IsDefined(light) ? light : null;
+static TimeOfDay? ParseLight(string text) => Enum.TryParse<TimeOfDay>(text, ignoreCase: true, out var light) && Enum.IsDefined(light) ? light : null;
 
-enum TrafficLight { Red, Amber, Green }
+enum TimeOfDay { Night, Dusk, Day }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    static object L(string name) => Enum.Parse(CF.Type("TrafficLight"), name);
+    static object L(string name) => Enum.Parse(CF.Type("TimeOfDay"), name);
 
     [Test("cycle")]
     public static void Cycle()
     {
-        CF.Equal("Green", CF.Call("Next", L("Red"))!.ToString(), "Next(Red)");
-        CF.Equal("Amber", CF.Call("Next", L("Green"))!.ToString(), "Next(Green)");
-        CF.Equal("Red", CF.Call("Next", L("Amber"))!.ToString(), "Next(Amber)");
+        CF.Equal("Day", CF.Call("Next", L("Night"))!.ToString(), "Next(Night)");
+        CF.Equal("Dusk", CF.Call("Next", L("Day"))!.ToString(), "Next(Day)");
+        CF.Equal("Night", CF.Call("Next", L("Dusk"))!.ToString(), "Next(Dusk)");
     }
 
     [Test("durations")]
     public static void Durations()
     {
-        CF.Equal(30, CF.Call("DurationSeconds", L("Red")), "Red");
-        CF.Equal(5, CF.Call("DurationSeconds", L("Amber")), "Amber");
-        CF.Equal(25, CF.Call("DurationSeconds", L("Green")), "Green");
+        CF.Equal(30, CF.Call("DurationSeconds", L("Night")), "Night");
+        CF.Equal(5, CF.Call("DurationSeconds", L("Dusk")), "Dusk");
+        CF.Equal(25, CF.Call("DurationSeconds", L("Day")), "Day");
     }
 
     [Test("parsing", Hidden = true)]
     public static void Parsing()
     {
-        CF.Equal("Amber", CF.Call("ParseLight", "aMbEr")?.ToString(), "ParseLight(\"aMbEr\")");
-        CF.Equal(null, CF.Call("ParseLight", "Blue"), "ParseLight(\"Blue\")");
+        CF.Equal("Dusk", CF.Call("ParseLight", "dUsK")?.ToString(), "ParseLight(\"dUsK\")");
+        CF.Equal(null, CF.Call("ParseLight", "Noon"), "ParseLight(\"Noon\")");
         CF.Equal(null, CF.Call("ParseLight", "7"), "ParseLight(\"7\") — numbers that aren't defined values");
     }
 }
 --- hints
-- `enum TrafficLight { Red, Amber, Green }`.
-- Switch expressions on enums: `TrafficLight.Red => TrafficLight.Green`.
-- `Enum.TryParse<TrafficLight>(text, true, out var light)`; also check `Enum.IsDefined(light)` because TryParse accepts any number.
+- `enum TimeOfDay { Night, Dusk, Day }`.
+- Switch expressions on enums: `TimeOfDay.Night => TimeOfDay.Day`.
+- `Enum.TryParse<TimeOfDay>(text, true, out var light)`; also check `Enum.IsDefined(light)` because TryParse accepts any number.
 --- why
-The enum gives the three states names the compiler checks. TryParse plus IsDefined rejects both unknown names and undefined numeric strings like "7".
+The enum gives the three phases names the compiler checks. TryParse plus IsDefined rejects both unknown names and undefined numeric strings like "7".
 --- mistakes
-- Using strings like `"red"` throughout the code.
+- Using strings like `"night"` throughout the code.
 - Trusting `Enum.TryParse` alone — `"7"` parses successfully to an undefined value.
 
 === lesson cs-30-02
@@ -106,47 +106,47 @@ When options can be **combined**, give each a distinct bit and add `[Flags]`:
 
 ```csharp
 [Flags]
-enum Permission { None = 0, Read = 1, Write = 2, Execute = 4 }
+enum Element { None = 0, Fire = 1, Ice = 2, Poison = 4 }
 
-var p = Permission.Read | Permission.Write;     // combine with |
-p.HasFlag(Permission.Write);                     // True
-p &= ~Permission.Write;                          // remove with & ~
-Console.WriteLine(p);                            // Read
+var e = Element.Fire | Element.Ice;     // combine with |
+e.HasFlag(Element.Ice);                  // True
+e &= ~Element.Ice;                       // remove with & ~
+Console.WriteLine(e);                    // Fire
 ```
 
-Values must be powers of two (1, 2, 4, 8…) so each option occupies its own bit. This is how hardware registers and OS permissions work too.
+Values must be powers of two (1, 2, 4, 8…) so each option occupies its own bit. Unity's physics **layer masks** and Godot's **collision layers** work exactly like this: one bit per layer.
 --- task
-Declare `[Flags] enum SensorFault { None = 0, Overheat = 1, LowBattery = 2, SignalLost = 4, Calibration = 8 }`. Write:
+A character can suffer several status effects at once. Declare `[Flags] enum StatusEffect { None = 0, Burning = 1, Exhausted = 2, Blinded = 4, Cursed = 8 }`. Write:
 
-- `static SensorFault Detect(double temp, int battery, bool signal)` — Overheat if temp > 80, LowBattery if battery < 15, SignalLost if `!signal`
-- `static string Describe(SensorFault f)` — `"OK"` for None, otherwise the flags joined with `", "` in declaration order (e.g. `"Overheat, SignalLost"`)
+- `static StatusEffect Detect(double temp, int stamina, bool canSee)`: `Burning` if the ground temperature `temp` is above 80 (standing in lava), `Exhausted` if stamina < 15, `Blinded` if the player can't see (`!canSee`)
+- `static string Describe(StatusEffect f)`: `"OK"` for None, otherwise the effects joined with `", "` in declaration order (e.g. `"Burning, Blinded"`), for the HUD
 --- starter
-enum SensorFault
+enum StatusEffect
 {
 }
 --- solution
-static SensorFault Detect(double temp, int battery, bool signal)
+static StatusEffect Detect(double temp, int stamina, bool canSee)
 {
-    var f = SensorFault.None;
-    if (temp > 80) f |= SensorFault.Overheat;
-    if (battery < 15) f |= SensorFault.LowBattery;
-    if (!signal) f |= SensorFault.SignalLost;
+    var f = StatusEffect.None;
+    if (temp > 80) f |= StatusEffect.Burning;
+    if (stamina < 15) f |= StatusEffect.Exhausted;
+    if (!canSee) f |= StatusEffect.Blinded;
     return f;
 }
 
-static string Describe(SensorFault f)
+static string Describe(StatusEffect f)
 {
-    if (f == SensorFault.None) return "OK";
+    if (f == StatusEffect.None) return "OK";
     var parts = new List<string>();
-    foreach (var value in Enum.GetValues<SensorFault>())
+    foreach (var value in Enum.GetValues<StatusEffect>())
     {
-        if (value != SensorFault.None && f.HasFlag(value)) parts.Add(value.ToString());
+        if (value != StatusEffect.None && f.HasFlag(value)) parts.Add(value.ToString());
     }
     return string.Join(", ", parts);
 }
 
 [Flags]
-enum SensorFault { None = 0, Overheat = 1, LowBattery = 2, SignalLost = 4, Calibration = 8 }
+enum StatusEffect { None = 0, Burning = 1, Exhausted = 2, Blinded = 4, Cursed = 8 }
 --- tests
 using CodeForge.Testing;
 
@@ -155,29 +155,29 @@ public static class LessonTests
     [Test("detect")]
     public static void Detect()
     {
-        CF.Equal(0, Convert.ToInt32(CF.Call("Detect", 25.0, 90, true)), "no faults");
-        CF.Equal(5, Convert.ToInt32(CF.Call("Detect", 95.0, 50, false)), "overheat + signal lost");
-        CF.Equal(2, Convert.ToInt32(CF.Call("Detect", 20.0, 14, true)), "low battery");
+        CF.Equal(0, Convert.ToInt32(CF.Call("Detect", 25.0, 90, true)), "no effects");
+        CF.Equal(5, Convert.ToInt32(CF.Call("Detect", 95.0, 50, false)), "burning + blinded");
+        CF.Equal(2, Convert.ToInt32(CF.Call("Detect", 20.0, 14, true)), "exhausted");
     }
 
     [Test("describe")]
     public static void Describe()
     {
-        var t = CF.Type("SensorFault");
+        var t = CF.Type("StatusEffect");
         CF.Equal("OK", CF.Call("Describe", Enum.ToObject(t, 0)), "Describe(None)");
-        CF.Equal("Overheat, SignalLost", CF.Call("Describe", Enum.ToObject(t, 5)), "Describe(Overheat | SignalLost)");
-        CF.Equal("LowBattery, Calibration", CF.Call("Describe", Enum.ToObject(t, 10)), "Describe(LowBattery | Calibration)");
+        CF.Equal("Burning, Blinded", CF.Call("Describe", Enum.ToObject(t, 5)), "Describe(Burning | Blinded)");
+        CF.Equal("Exhausted, Cursed", CF.Call("Describe", Enum.ToObject(t, 10)), "Describe(Exhausted | Cursed)");
     }
 
     [Test("is a [Flags] enum", Hidden = true)]
-    public static void Flags() => CF.True(CF.Type("SensorFault").IsDefined(typeof(FlagsAttribute), false), "Mark SensorFault with [Flags].");
+    public static void Flags() => CF.True(CF.Type("StatusEffect").IsDefined(typeof(FlagsAttribute), false), "Mark StatusEffect with [Flags].");
 }
 --- hints
-- Start with `SensorFault.None` and add faults with `|=`.
-- `Enum.GetValues<SensorFault>()` lists values in declaration order; use `HasFlag`.
+- Start with `StatusEffect.None` and add effects with `|=`.
+- `Enum.GetValues<StatusEffect>()` lists values in declaration order; use `HasFlag`.
 - Skip `None` when describing.
 --- why
-Each fault is a separate bit, so any combination fits in one value; `HasFlag` tests individual bits when describing.
+Each effect is a separate bit, so any combination fits in one value; `HasFlag` tests individual bits when describing.
 --- mistakes
 - Using values 1, 2, 3, 4 — 3 overlaps 1 | 2.
 - Forgetting to skip `None` (HasFlag(None) is always true).

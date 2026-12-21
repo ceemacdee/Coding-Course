@@ -1,7 +1,7 @@
 chapter: cs-29
 title: Structs and records
 level: intermediate
-summary: Lightweight value types with struct, immutable data types with records, value equality, with-expressions and deconstruction.
+summary: Lightweight value types with struct (like the Vector2 and Vector3 you use in Godot and Unity), immutable game data with records, value equality, with-expressions and deconstruction.
 
 === lesson cs-29-01
 title: Structs are values
@@ -27,7 +27,7 @@ struct Point2(double x, double y)
 }
 ```
 
-Use structs for **small, simple values** (coordinates, colours, measurements). Classes are better for larger objects with identity and behaviour. Making structs `readonly` (all members immutable) avoids surprising copy bugs.
+Use structs for **small, simple values** (coordinates, colours, measurements). Engines agree: Godot's `Vector2`, `Color` and `Rect2` and Unity's `Vector3` and `Quaternion` are all structs. That's why in Unity `transform.position.x = 5;` doesn't compile: `position` returns a *copy*, so you must assign a whole new vector. Classes are better for larger objects with identity and behaviour. Making structs `readonly` (all members immutable) avoids surprising copy bugs.
 --- task
 Write `readonly struct Vector2(double x, double y)` with read-only properties `X`, `Y`, a computed `Length`, methods `Vector2 Add(Vector2 other)` and `Vector2 Scale(double k)` that return **new** vectors, and `ToString()` → `"(x, y)"`. Then show that structs copy: print `new Vector2(3, 4).Add(new Vector2(1, 1)).Scale(2)` → `(8, 10)`.
 --- starter
@@ -92,29 +92,29 @@ Model immutable data with records: value equality, `with` expressions and decons
 A **record** is a type designed for **data**:
 
 ```csharp
-public record Reading(string Sensor, double Value, string Unit);
+public record Hit(string Attacker, double Damage, string Element);
 
-var r1 = new Reading("T1", 21.5, "C");
-var r2 = new Reading("T1", 21.5, "C");
-Console.WriteLine(r1 == r2);          // True  — value equality!
-Console.WriteLine(r1);                // Reading { Sensor = T1, Value = 21.5, Unit = C }
-var r3 = r1 with { Value = 22.0 };    // copy with one change
-var (sensor, value, unit) = r1;       // deconstruction
+var h1 = new Hit("Goblin", 21.5, "fire");
+var h2 = new Hit("Goblin", 21.5, "fire");
+Console.WriteLine(h1 == h2);          // True: value equality!
+Console.WriteLine(h1);                // Hit { Attacker = Goblin, Damage = 21.5, Element = fire }
+var h3 = h1 with { Damage = 30.0 };   // copy with one change
+var (attacker, damage, element) = h1; // deconstruction
 ```
 
-The positional syntax generates init-only properties, a constructor, `Equals`, `GetHashCode`, `ToString` and `Deconstruct`. `record struct` gives a value-type record. Records are ideal for messages, DTOs, events and results.
+The positional syntax generates init-only properties, a constructor, `Equals`, `GetHashCode`, `ToString` and `Deconstruct`. `record struct` gives a value-type record. Records are ideal for messages, events, save data and multiplayer network messages.
 --- task
-Declare `record Telemetry(string Drone, int Altitude, double Battery)`. Write `static Telemetry Climb(Telemetry t, int metres)` returning a copy with altitude increased and battery reduced by `metres * 0.05` (use `with`). Write `static List<Telemetry> Deduplicate(List<Telemetry> items)` removing exact duplicates while keeping order (records' value equality makes this easy).
+A flight game sends the plane's state to other players many times a second. Declare `record FlightState(string Pilot, int Altitude, double Fuel)`. Write `static FlightState Climb(FlightState t, int metres)` returning a copy with altitude increased and fuel reduced by `metres * 0.05` (use `with`). Write `static List<FlightState> Deduplicate(List<FlightState> items)` removing exact duplicate messages while keeping order (records' value equality makes this easy).
 --- starter
-class Telemetry
+class FlightState
 {
 }
 --- solution
-static Telemetry Climb(Telemetry t, int metres) => t with { Altitude = t.Altitude + metres, Battery = t.Battery - metres * 0.05 };
+static FlightState Climb(FlightState t, int metres) => t with { Altitude = t.Altitude + metres, Fuel = t.Fuel - metres * 0.05 };
 
-static List<Telemetry> Deduplicate(List<Telemetry> items)
+static List<FlightState> Deduplicate(List<FlightState> items)
 {
-    var result = new List<Telemetry>();
+    var result = new List<FlightState>();
     foreach (var item in items)
     {
         if (!result.Contains(item)) result.Add(item);
@@ -122,7 +122,7 @@ static List<Telemetry> Deduplicate(List<Telemetry> items)
     return result;
 }
 
-record Telemetry(string Drone, int Altitude, double Battery);
+record FlightState(string Pilot, int Altitude, double Fuel);
 --- tests
 using CodeForge.Testing;
 using System.Collections;
@@ -132,37 +132,37 @@ public static class LessonTests
     [Test("value equality and ToString")]
     public static void Equality()
     {
-        var a = CF.New("Telemetry", "D1", 100, 80.0);
-        var b = CF.New("Telemetry", "D1", 100, 80.0);
+        var a = CF.New("FlightState", "D1", 100, 80.0);
+        var b = CF.New("FlightState", "D1", 100, 80.0);
         CF.True(a.Equals(b), "Two records with the same values should be equal.");
-        CF.Equal("Telemetry { Drone = D1, Altitude = 100, Battery = 80 }", a.ToString(), "ToString()");
+        CF.Equal("FlightState { Pilot = D1, Altitude = 100, Fuel = 80 }", a.ToString(), "ToString()");
     }
 
     [Test("Climb uses with")]
     public static void Climb()
     {
-        var a = CF.New("Telemetry", "D1", 100, 80.0);
+        var a = CF.New("FlightState", "D1", 100, 80.0);
         var c = CF.Call("Climb", a, 40);
         CF.Equal(140, CF.Get(c!, "Altitude"), "Altitude after climbing 40 m");
-        CF.Near(78, CF.Get(c!, "Battery"), what: "Battery after climbing 40 m");
+        CF.Near(78, CF.Get(c!, "Fuel"), what: "Fuel after climbing 40 m");
         CF.Equal(100, CF.Get(a, "Altitude"), "original record unchanged");
     }
 
     [Test("Deduplicate", Hidden = true)]
     public static void Dedup()
     {
-        var listType = typeof(List<>).MakeGenericType(CF.Type("Telemetry"));
+        var listType = typeof(List<>).MakeGenericType(CF.Type("FlightState"));
         var list = (IList)Activator.CreateInstance(listType)!;
-        list.Add(CF.New("Telemetry", "A", 1, 1.0));
-        list.Add(CF.New("Telemetry", "B", 2, 2.0));
-        list.Add(CF.New("Telemetry", "A", 1, 1.0));
+        list.Add(CF.New("FlightState", "A", 1, 1.0));
+        list.Add(CF.New("FlightState", "B", 2, 2.0));
+        list.Add(CF.New("FlightState", "A", 1, 1.0));
         var result = (IList)CF.Call("Deduplicate", list)!;
         CF.Equal(2, result.Count, "items after removing duplicates");
     }
 }
 --- hints
-- `record Telemetry(string Drone, int Altitude, double Battery);` — one line.
-- `t with { Altitude = t.Altitude + metres, Battery = ... }` makes a modified copy.
+- `record FlightState(string Pilot, int Altitude, double Fuel);` — one line.
+- `t with { Altitude = t.Altitude + metres, Fuel = ... }` makes a modified copy.
 - `List.Contains` uses `Equals`, which records implement by value.
 --- why
 Records provide value equality and non-destructive mutation for free, so data transformations are concise and the originals can't be changed accidentally.

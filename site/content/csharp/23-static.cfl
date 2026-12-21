@@ -1,7 +1,7 @@
 chapter: cs-23
 title: Static members
 level: intermediate
-summary: Members that belong to the type itself — static fields, methods and properties, static classes, constants and readonly fields.
+summary: Members that belong to the type itself: enemy ID counters, shared game rules, utility classes like GD and Mathf, constants and readonly fields.
 
 === lesson cs-23-01
 title: Static fields and methods
@@ -15,22 +15,22 @@ Share state across all instances and write utility methods with `static`.
 A **static** member belongs to the **type**, not to any object:
 
 ```csharp
-class Sensor
+class Enemy
 {
-    private static int _nextId = 1;      // shared by all sensors
+    private static int _nextId = 1;      // shared by all enemies
     public int Id { get; }
 
-    public Sensor() { Id = _nextId++; }
+    public Enemy() { Id = _nextId++; }
 
-    public static double CToF(double c) => c * 9 / 5 + 32;   // no instance needed
+    public static int HpForLevel(int level) => 10 + level * 5;   // no instance needed
 }
 
-double f = Sensor.CToF(21);   // called on the type
+int hp = Enemy.HpForLevel(3);   // called on the type
 ```
 
 Static methods can't use instance members (there's no `this`) — calling them from a static context gives `CS0120: An object reference is required`.
 --- task
-Write `class Ticket` where each new ticket gets a sequential `Number` (starting at 1) from a private static counter, plus:
+An online game puts players in a matchmaking queue. Write `class Ticket` where each new queue ticket gets a sequential `Number` (starting at 1) from a private static counter, plus:
 
 - `static int Issued` — a read-only static property returning how many tickets exist
 - `static string Format(int number)` returning `"T-0001"` style (4-digit padding)
@@ -101,49 +101,52 @@ skills: static-members
 --- objective
 Group utilities in a static class and use `const` vs `readonly` correctly.
 --- explain
-A **static class** can't be instantiated and contains only static members — ideal for utilities (`Math`, `Console`, `File` are static classes).
+A **static class** can't be instantiated and contains only static members, which is ideal for utilities (`Math`, `Console`, `File` are static classes, and so are Godot's `GD` and Unity's `Mathf`).
 
-- `const` — a compile-time constant (numbers, strings, bools). Implicitly static.
-- `readonly` — a field assigned once (at declaration or in the constructor), possibly computed at runtime.
-- `static readonly` — one shared value computed at runtime, e.g. `public static readonly DateTime Started = DateTime.Now;`.
+- `const`: a compile-time constant (numbers, strings, bools). Implicitly static.
+- `readonly`: a field assigned once (at declaration or in the constructor), possibly computed at runtime.
+- `static readonly`: one shared value computed at runtime, e.g. `public static readonly DateTime Started = DateTime.Now;`.
 
 ```csharp
 static class Physics
 {
-    public const double G = 9.80665;
-    public static double FallTime(double h) => Math.Sqrt(2 * h / G);
+    public const double Gravity = 9.81;
+    public static double FallTime(double h) => Math.Sqrt(2 * h / Gravity);
 }
 ```
+
+Physics engines (Box2D, Godot's and Unity's physics) work in **metres**, while 2D art is drawn in **pixels**, so 2D games keep a conversion factor like "100 pixels per metre" in one place.
 --- task
-Write `static class Units` with `const double InchToCm = 2.54`, `const double MileToKm = 1.609344`, and static methods `double CmFromInches(double inches)` and `double KmFromMiles(double miles)` (both rounded to 3 decimals). Then print `Units.KmFromMiles(26.2)` → `42.165`.
+Write `static class Units` with `const double PixelsPerMeter = 100`, `const int FramesPerSecond = 60`, and static methods `double MetersFromPixels(double pixels)` and `double FramesFromSeconds(double seconds)` (both rounded to 3 decimals). Then print `Units.FramesFromSeconds(2.5)` → `150`.
 --- starter
 class Units
 {
 }
 --- solution
-Console.WriteLine(Units.KmFromMiles(26.2));
+Console.WriteLine(Units.FramesFromSeconds(2.5));
 
 static class Units
 {
-    public const double InchToCm = 2.54;
-    public const double MileToKm = 1.609344;
+    public const double PixelsPerMeter = 100;
+    public const int FramesPerSecond = 60;
 
-    public static double CmFromInches(double inches) => Math.Round(inches * InchToCm, 3);
-    public static double KmFromMiles(double miles) => Math.Round(miles * MileToKm, 3);
+    public static double MetersFromPixels(double pixels) => Math.Round(pixels / PixelsPerMeter, 3);
+    public static double FramesFromSeconds(double seconds) => Math.Round(seconds * FramesPerSecond, 3);
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints a marathon in km")]
-    public static void Output() => CF.Output("42.165", CF.Run());
+    [Test("prints 150 frames")]
+    public static void Output() => CF.Output("150", CF.Run());
 
     [Test("conversions")]
     public static void Conversions()
     {
-        CF.Near(25.4, CF.CallOn("Units", "CmFromInches", 10.0), what: "CmFromInches(10)");
-        CF.Near(1.609, CF.CallOn("Units", "KmFromMiles", 1.0), what: "KmFromMiles(1)");
+        CF.Near(2.5, CF.CallOn("Units", "MetersFromPixels", 250.0), what: "MetersFromPixels(250)");
+        CF.Near(0.333, CF.CallOn("Units", "MetersFromPixels", 33.333), what: "MetersFromPixels(33.333)");
+        CF.Near(60, CF.CallOn("Units", "FramesFromSeconds", 1.0), what: "FramesFromSeconds(1)");
     }
 
     [Test("is a static class with constants", Hidden = true)]
@@ -151,18 +154,18 @@ public static class LessonTests
     {
         var t = CF.Type("Units");
         CF.True(t.IsAbstract && t.IsSealed, "Declare Units as a static class.");
-        CF.True(t.GetField("InchToCm")?.IsLiteral == true, "InchToCm should be a const.");
+        CF.True(t.GetField("PixelsPerMeter")?.IsLiteral == true, "PixelsPerMeter should be a const.");
     }
 }
 --- hints
-- `static class Units { ... }` — every member must be static.
-- `public const double InchToCm = 2.54;`
+- `static class Units { ... }`: every member must be static.
+- `public const double PixelsPerMeter = 100;`
 - Round with `Math.Round(value, 3)`.
 --- why
-A static class signals "this is a collection of related functions"; constants document the conversion factors and can't be changed by accident.
+A static class signals "this is a collection of related functions"; constants document the conversion factors in one place and can't be changed by accident.
 --- mistakes
 - Adding an instance member to a static class (compile error CS0708).
-- Writing `static const` — `const` is already static.
+- Writing `static const`: `const` is already static.
 
 === lesson cs-23-03
 title: Chapter exam — static members
@@ -172,13 +175,13 @@ skills: static-members
 --- predict
 What does this print?
 ```csharp
-new Widget(); new Widget(); new Widget();
-Console.WriteLine(Widget.Count);
+new Zombie(); new Zombie(); new Zombie();
+Console.WriteLine(Zombie.Count);
 
-class Widget
+class Zombie
 {
     public static int Count;
-    public Widget() => Count++;
+    public Zombie() => Count++;
 }
 ```
 > One shared counter incremented by each constructor call.

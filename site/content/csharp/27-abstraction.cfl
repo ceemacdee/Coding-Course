@@ -1,7 +1,7 @@
 chapter: cs-27
 title: Abstraction
 level: intermediate
-summary: Model concepts that are incomplete on their own with abstract classes and abstract members, and hide complex details behind simple interfaces.
+summary: Model ideas that are incomplete on their own, like "a weapon" or "a quest", with abstract classes and members, and fix a quest's structure with the template method pattern.
 
 === lesson cs-27-01
 title: Abstract classes
@@ -12,29 +12,29 @@ skills: abstraction, inheritance
 --- objective
 Declare an abstract base class with abstract members that subclasses must implement.
 --- explain
-Some concepts are too general to exist on their own. A "sensor" is meaningless until you know *what* it senses. Mark such classes **`abstract`**:
+Some concepts are too general to exist on their own. A "weapon" means nothing until you know *which* weapon. Mark such classes **`abstract`**:
 
 ```csharp
-abstract class Sensor
+abstract class Weapon
 {
-    public string Id { get; }
-    protected Sensor(string id) => Id = id;
+    public string Name { get; }
+    protected Weapon(string name) => Name = name;
 
-    public abstract double Read();                     // no body: subclasses MUST implement
-    public string Describe() => $"{Id}: {Read():F1}";  // concrete, shared
+    public abstract double Damage();                          // no body: subclasses MUST implement
+    public string Describe() => $"{Name}: {Damage():F1} dmg";  // concrete, shared
 }
 
-class TemperatureSensor(string id, double value) : Sensor(id)
+class Sword(string name, double sharpness) : Weapon(name)
 {
-    public override double Read() => value;
+    public override double Damage() => 10 * sharpness;
 }
 ```
 
-- You can't write `new Sensor(...)` (CS0144).
+- You can't write `new Weapon(...)` (CS0144).
 - A concrete subclass must override every abstract member (CS0534 otherwise).
 - Abstract classes can still contain fields, constructors and concrete methods — that's the difference from interfaces.
 --- task
-Write `abstract class Shape` with `abstract double Area()`, `abstract double Perimeter()` and a concrete `string Describe()` returning `"<TypeName>: area=<Area:F2> perimeter=<Perimeter:F2>"` (use `GetType().Name`). Implement `Circle(double r)` and `RectangleShape(double w, double h)`.
+Collision hitboxes come in different shapes. Write `abstract class Shape` with `abstract double Area()`, `abstract double Perimeter()` and a concrete `string Describe()` returning `"<TypeName>: area=<Area:F2> perimeter=<Perimeter:F2>"` (use `GetType().Name`). Implement `Circle(double r)` and `RectangleShape(double w, double h)`.
 --- starter
 class Shape
 {
@@ -97,7 +97,7 @@ skills: abstraction, design-patterns
 --- objective
 Fix an algorithm's skeleton in a base class and let subclasses fill in steps.
 --- explain
-A powerful use of abstraction is the **template method**: the base class defines the overall algorithm, and subclasses supply specific steps:
+A powerful use of abstraction is the **template method**: the base class defines the overall algorithm, and subclasses supply specific steps. Engines use it everywhere: the engine's game loop is the template, and your `_Process`/`Update` overrides are the steps.
 
 ```csharp
 abstract class Report
@@ -110,39 +110,39 @@ abstract class Report
 
 Callers use the simple `Render()`; the complex, fixed structure is hidden inside the base class.
 --- task
-Write `abstract class Mission` with a public `List<string> Run()` that returns the log lines `"<Name>: prepare"`, then each line from the abstract `IEnumerable<string> Execute()`, then `"<Name>: complete"`. `Name` is an abstract property. Implement `SurveyMission` (Name `"Survey"`, executes `"scan sector 1"`, `"scan sector 2"`) and `SampleMission(int samples)` (Name `"Sample"`, executes `"collect sample k"` for k = 1..samples).
+Every quest in an RPG follows the same shape: accept it, do the steps, hand it in. Write `abstract class Quest` with a public `List<string> Run()` that returns the quest log lines `"<Name>: accepted"`, then each line from the abstract `IEnumerable<string> Execute()`, then `"<Name>: complete"`. `Name` is an abstract property. Implement `ScoutQuest` (Name `"Scout"`, executes `"explore area 1"`, `"explore area 2"`) and `GatherQuest(int herbs)` (Name `"Gather"`, executes `"collect herb k"` for k = 1..herbs).
 --- starter
-abstract class Mission
+abstract class Quest
 {
 }
 --- solution
-abstract class Mission
+abstract class Quest
 {
     public abstract string Name { get; }
     protected abstract IEnumerable<string> Execute();
 
     public List<string> Run()
     {
-        var log = new List<string> { $"{Name}: prepare" };
+        var log = new List<string> { $"{Name}: accepted" };
         log.AddRange(Execute());
         log.Add($"{Name}: complete");
         return log;
     }
 }
 
-class SurveyMission : Mission
+class ScoutQuest : Quest
 {
-    public override string Name => "Survey";
-    protected override IEnumerable<string> Execute() => new[] { "scan sector 1", "scan sector 2" };
+    public override string Name => "Scout";
+    protected override IEnumerable<string> Execute() => new[] { "explore area 1", "explore area 2" };
 }
 
-class SampleMission(int samples) : Mission
+class GatherQuest(int herbs) : Quest
 {
-    public override string Name => "Sample";
+    public override string Name => "Gather";
     protected override IEnumerable<string> Execute()
     {
         var steps = new List<string>();
-        for (int k = 1; k <= samples; k++) steps.Add($"collect sample {k}");
+        for (int k = 1; k <= herbs; k++) steps.Add($"collect herb {k}");
         return steps;
     }
 }
@@ -151,23 +151,23 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("survey mission")]
-    public static void Survey() => CF.Sequence(new[] { "Survey: prepare", "scan sector 1", "scan sector 2", "Survey: complete" },
-        (IEnumerable<string>)CF.Invoke(CF.New("SurveyMission"), "Run")!);
+    [Test("scout quest")]
+    public static void Scout() => CF.Sequence(new[] { "Scout: accepted", "explore area 1", "explore area 2", "Scout: complete" },
+        (IEnumerable<string>)CF.Invoke(CF.New("ScoutQuest"), "Run")!);
 
-    [Test("sample mission")]
-    public static void Sample() => CF.Sequence(new[] { "Sample: prepare", "collect sample 1", "collect sample 2", "collect sample 3", "Sample: complete" },
-        (IEnumerable<string>)CF.Invoke(CF.New("SampleMission", 3), "Run")!);
+    [Test("gather quest")]
+    public static void Gather() => CF.Sequence(new[] { "Gather: accepted", "collect herb 1", "collect herb 2", "collect herb 3", "Gather: complete" },
+        (IEnumerable<string>)CF.Invoke(CF.New("GatherQuest", 3), "Run")!);
 
-    [Test("zero samples", Hidden = true)]
-    public static void Zero() => CF.Sequence(new[] { "Sample: prepare", "Sample: complete" }, (IEnumerable<string>)CF.Invoke(CF.New("SampleMission", 0), "Run")!);
+    [Test("zero herbs", Hidden = true)]
+    public static void Zero() => CF.Sequence(new[] { "Gather: accepted", "Gather: complete" }, (IEnumerable<string>)CF.Invoke(CF.New("GatherQuest", 0), "Run")!);
 }
 --- hints
 - Declare `public abstract string Name { get; }` and `protected abstract IEnumerable<string> Execute();`.
-- `Run()` builds the log: prepare, `AddRange(Execute())`, complete.
+- `Run()` builds the log: accepted, `AddRange(Execute())`, complete.
 - Subclasses override `Name` and `Execute`.
 --- why
-`Run` fixes the order (prepare → steps → complete) for every mission, so subclasses can't accidentally skip preparation or completion — they only describe their own steps.
+`Run` fixes the order (accepted → steps → complete) for every quest, so subclasses can't accidentally skip accepting or completing — they only describe their own steps.
 --- mistakes
 - Making `Run` virtual and re-implementing it in every subclass.
 - Returning `null` from `Execute` instead of an empty sequence.

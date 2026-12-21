@@ -1,7 +1,7 @@
 chapter: cs-60
 title: Performance optimization
 level: advanced
-summary: Measure with Stopwatch, avoid hidden costs (string concatenation, boxing, repeated enumeration, LINQ in hot loops), cache expensive results, and know when to stop optimizing.
+summary: Measure with Stopwatch, avoid hidden costs (string concatenation, boxing, repeated enumeration, LINQ in hot loops), cache expensive results, and know when to stop optimizing — keeping your game inside its frame budget.
 
 === lesson cs-60-01
 title: Measuring with Stopwatch
@@ -12,7 +12,7 @@ skills: performance
 --- objective
 Benchmark code fairly: warm up, repeat, and report the best and median times.
 --- explain
-Always **measure** before optimizing. `Stopwatch` is the high-resolution timer:
+Always **measure** before optimizing. At 60 FPS each frame has 16.7 ms for everything, so you need to know where the time goes. Engines have profilers (Godot's Debugger → Profiler, Unity's Profiler window); in plain C#, `Stopwatch` is the high-resolution timer:
 
 ```csharp
 var sw = Stopwatch.StartNew();
@@ -29,7 +29,7 @@ Fair micro-benchmarks:
 
 For serious benchmarking, the BenchmarkDotNet library does all of this rigorously.
 --- task
-Write `static (double BestMs, double MedianMs, int Runs) Benchmark(Action action, int runs, int warmup = 1)` that calls `action` `warmup` times untimed, then `runs` times timed individually, and returns the best and median durations in milliseconds (median of an even count = average of the middle two). Throw `ArgumentOutOfRangeException` if `runs < 1`.
+Write a mini profiler for your game systems: `static (double BestMs, double MedianMs, int Runs) Benchmark(Action action, int runs, int warmup = 1)` that calls `action` `warmup` times untimed, then `runs` times timed individually, and returns the best and median durations in milliseconds (median of an even count = average of the middle two). Throw `ArgumentOutOfRangeException` if `runs < 1`.
 --- starter
 using System.Diagnostics;
 
@@ -114,18 +114,18 @@ Two classic performance traps:
 **Repeated enumeration** — a LINQ query or iterator re-runs its whole pipeline each time it's enumerated:
 
 ```csharp
-IEnumerable<Reading> valid = readings.Where(IsValid);     // deferred
-var count = valid.Count();     // runs the filter
-var avg = valid.Average(...);  // runs it again
-var max = valid.Max(...);      // and again
+IEnumerable<Enemy> alive = enemies.Where(IsAlive);       // deferred
+var count = alive.Count();     // runs the filter
+var avg = alive.Average(...);  // runs it again
+var max = alive.Max(...);      // and again
 ```
 
-Materialise once (`ToList()`) or compute everything in a single pass.
+Materialise once (`ToList()`) or compute everything in a single pass. Doing this every frame in `_Process` or `Update` is a classic cause of a game slowing down as more enemies spawn.
 --- task
 Write:
 
-- `static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)` — `"name,value\n"` header then `"<name>,<value>\n"` per row (invariant culture), using a `StringBuilder`
-- `static (int Count, double Min, double Max, double Mean) Stats(IEnumerable<double> values)` — computed in a **single pass** over `values` (the tests give you a sequence that may only be enumerated once); an empty sequence returns `(0, 0, 0, 0)`
+- `static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)` — export a balance spreadsheet of stats for your designer: `"name,value\n"` header then `"<name>,<value>\n"` per row (invariant culture), using a `StringBuilder`
+- `static (int Count, double Min, double Max, double Mean) Stats(IEnumerable<double> values)` — frame-time stats for a performance overlay, computed in a **single pass** over `values` (the tests give you a sequence that may only be enumerated once); an empty sequence returns `(0, 0, 0, 0)`
 --- starter
 static string BuildCsv(IReadOnlyList<(string Name, double Value)> rows)
 {
@@ -184,8 +184,8 @@ public static class LessonTests
     [Test("CSV output")]
     public static void Csv()
     {
-        var rows = new List<(string, double)> { ("temp", 21.5), ("rpm", 1500) };
-        CF.Equal("name,value\ntemp,21.5\nrpm,1500\n", CF.Call("BuildCsv", rows));
+        var rows = new List<(string, double)> { ("speed", 21.5), ("hp", 1500) };
+        CF.Equal("name,value\nspeed,21.5\nhp,1500\n", CF.Call("BuildCsv", rows));
         CF.SourceContains("StringBuilder", "Build the CSV with a StringBuilder.");
     }
 
@@ -225,9 +225,9 @@ static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull
 }
 ```
 
-Recursive functions need the memoized version to call itself, so the recursion also benefits — the classic example being path counting or Fibonacci.
+Recursive functions need the memoized version to call itself, so the recursion also benefits — the classic example being path counting or Fibonacci. Games memoize expensive pure functions such as pathfinding results between two tiles or procedurally generated chunk data for a seed.
 --- task
-Write the generic `static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull` and `static long CountRoutes(int rows, int cols)` that counts monotone (right/down) paths across a grid of `rows × cols` cells using a **memoized** recursive helper over `(r, c)` tuples. `CountRoutes(18, 18)` must be instant.
+Write the generic `static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull` and `static long CountRoutes(int rows, int cols)` that counts the ways a puzzle piece can slide right/down across a board of `rows × cols` cells using a **memoized** recursive helper over `(r, c)` tuples. `CountRoutes(18, 18)` must be instant.
 --- starter
 static Func<TIn, TOut> Memoize<TIn, TOut>(Func<TIn, TOut> f) where TIn : notnull => f;
 

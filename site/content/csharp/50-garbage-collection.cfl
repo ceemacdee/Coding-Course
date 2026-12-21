@@ -1,7 +1,7 @@
 chapter: cs-50
 title: Garbage collection
 level: advanced
-summary: How the .NET garbage collector works — reachability, generations, the large object heap, finalizers — and practical techniques that reduce GC pressure such as weak references and object pooling.
+summary: How the .NET garbage collector works — reachability, generations, the large object heap, finalizers — and practical techniques that reduce GC pressure such as weak references and object pooling — the techniques behind stutter-free games.
 
 === lesson cs-50-01
 title: How the GC works
@@ -20,7 +20,9 @@ The .NET **garbage collector** reclaims heap objects that are no longer **reacha
 
 **Finalizers** (`~MyType()`) run on a background thread some time after an object becomes unreachable — unpredictably, and they make collection slower. Use `IDisposable` for cleanup; a finalizer is only a safety net for unmanaged handles.
 
-Avoid calling `GC.Collect()` in normal code — the runtime tunes itself better than manual calls.
+Avoid calling `GC.Collect()` in normal code — the runtime tunes itself better than manual calls. (Some games do trigger a collection deliberately during a loading screen, when a pause can't be noticed.)
+
+A Gen 2 collection can pause the game for several milliseconds. At 60 FPS you only have 16.7 ms per frame, so that shows up as a visible hitch. Unity's older Mono runtime is especially sensitive, which is why game developers care so much about allocations.
 --- question
 When does an object become eligible for garbage collection?
 [x] When no root can reach it through any chain of references
@@ -49,7 +51,9 @@ skills: memory, gc, generics
 --- objective
 Reduce allocations in hot paths by reusing objects from a pool.
 --- explain
-Allocating many short-lived buffers (e.g. one per network packet) creates GC pressure. A **pool** keeps returned objects and hands them out again:
+A bullet-hell shooter can fire hundreds of bullets a second. Creating a new bullet object for each one and throwing it away when it leaves the screen creates GC pressure. A **pool** keeps returned objects and hands them out again. Godot and Unity games pool bullets, particles, enemies and damage-number labels; Unity even ships `UnityEngine.Pool.ObjectPool<T>`.
+
+For raw buffers, .NET has a built-in pool:
 
 ```csharp
 var buffer = ArrayPool<byte>.Shared.Rent(4096);   // may be larger than requested
@@ -60,9 +64,9 @@ A pool should:
 
 - reuse returned objects before creating new ones,
 - cap how many it keeps (an unbounded pool is a memory leak),
-- optionally **reset** objects so no data leaks between users.
+- optionally **reset** objects so no data leaks between users (a reused bullet must not keep the last one's speed).
 --- task
-Write a generic `class ObjectPool<T> where T : class` with constructor `(Func<T> factory, int maxRetained, Action<T>? reset = null)` and:
+Write a generic `class ObjectPool<T> where T : class` you could use for bullets, particles or text labels, with constructor `(Func<T> factory, int maxRetained, Action<T>? reset = null)` and:
 
 - `T Rent()` — returns a pooled object if available (most recently returned first), otherwise creates one with the factory
 - `void Return(T item)` — runs `reset` on the item, then keeps it if fewer than `maxRetained` are pooled (otherwise drops it)
@@ -165,7 +169,7 @@ skills: memory, gc, dictionaries
 --- objective
 Build a cache that doesn't keep objects alive with `WeakReference<T>`.
 --- explain
-A normal cache holds **strong** references: cached objects can never be collected, even if nobody else uses them. A `WeakReference<T>` lets the GC collect the target when memory is needed:
+A normal cache holds **strong** references: cached objects can never be collected, even if nobody else uses them. Imagine caching every texture and sound the player has ever seen: memory would only grow. A `WeakReference<T>` lets the GC collect the target when memory is needed:
 
 ```csharp
 var weak = new WeakReference<byte[]>(bigArray);
@@ -175,7 +179,7 @@ else
     Reload();           // collected — recreate it
 ```
 
-`ConditionalWeakTable<TKey, TValue>` attaches data to objects without keeping the keys alive. For most caches, `MemoryCache` with size limits and expiration is the practical choice; weak caches suit large objects that are cheap to recreate.
+`ConditionalWeakTable<TKey, TValue>` attaches data to objects without keeping the keys alive. For most caches, `MemoryCache` with size limits and expiration is the practical choice; weak caches suit large objects that are cheap to recreate, such as decoded level previews or generated thumbnails. (Engines have their own resource caches too: Godot's `ResourceLoader` and Unity's `Resources`/Addressables.)
 --- task
 Write `class WeakCache<TKey, TValue> where TKey : notnull where TValue : class` with:
 

@@ -1,7 +1,7 @@
 chapter: cs-46
 title: Async and await
 level: advanced
-summary: Asynchronous programming with async/await — Task and Task<T>, running operations concurrently with Task.WhenAll, timeouts with cancellation tokens, and the rules that avoid deadlocks.
+summary: Asynchronous programming with async/await — Task and Task<T>, running operations concurrently with Task.WhenAll, timeouts with cancellation tokens, and the rules that avoid deadlocks — for loading screens, server pings and anything that shouldn't freeze the game.
 
 === lesson cs-46-01
 title: async, await and Task.WhenAll
@@ -12,16 +12,16 @@ skills: async, tasks
 --- objective
 Write async methods and run several concurrently with `Task.WhenAll`.
 --- explain
-I/O operations (network calls, file reads, sensor queries) spend most of their time **waiting**. `async`/`await` lets a method pause without blocking the thread:
+I/O operations (network calls, loading files, talking to a game server) spend most of their time **waiting**. If the game waits on the main thread, the screen freezes. `async`/`await` lets a method pause without blocking the thread:
 
 ```csharp
-static async Task<string> FetchAsync(string name, int ms)
+static async Task<string> LoadAsync(string name, int ms)
 {
     await Task.Delay(ms);        // pause here; the thread is free for other work
     return $"{name} done";
 }
 
-var results = await Task.WhenAll(FetchAsync("A", 200), FetchAsync("B", 100));
+var results = await Task.WhenAll(LoadAsync("music", 200), LoadAsync("map", 100));
 // both run at the same time: ~200 ms total, not 300
 ```
 
@@ -29,36 +29,36 @@ var results = await Task.WhenAll(FetchAsync("A", 200), FetchAsync("B", 100));
 - `await` suspends until the task completes, then continues with its result.
 - Start several tasks first, **then** await them together — awaiting each one immediately runs them one after another.
 
-(CodeForge runs real .NET async code in your browser; `Task.Delay` uses the browser's timers.)
+(CodeForge runs real .NET async code in your browser; `Task.Delay` uses the browser's timers. Godot C# scripts can `await` too, for example `await ToSignal(GetTree().CreateTimer(1.0), "timeout")`; Unity offers coroutines and `Awaitable`.)
 --- task
-Write `static async Task<(string Name, double Value)> ReadSensorAsync(string name, int delayMs, double value)` that waits `delayMs` then returns the pair, and `static async Task<Dictionary<string, double>> ReadAllAsync(List<(string Name, int DelayMs, double Value)> specs)` that reads every sensor **concurrently** and returns a dictionary.
+Build the loading screen. Write `static async Task<(string Name, double Value)> LoadAssetAsync(string name, int delayMs, double value)` that waits `delayMs` (pretending to load) then returns the asset name and its size in MB, and `static async Task<Dictionary<string, double>> LoadAllAsync(List<(string Name, int DelayMs, double Value)> specs)` that loads every asset **concurrently** and returns a dictionary of sizes.
 --- starter
-static async Task<(string Name, double Value)> ReadSensorAsync(string name, int delayMs, double value)
+static async Task<(string Name, double Value)> LoadAssetAsync(string name, int delayMs, double value)
 {
     Thread.Sleep(delayMs);
     return (name, value);
 }
 
-static async Task<Dictionary<string, double>> ReadAllAsync(List<(string Name, int DelayMs, double Value)> specs)
+static async Task<Dictionary<string, double>> LoadAllAsync(List<(string Name, int DelayMs, double Value)> specs)
 {
     var result = new Dictionary<string, double>();
     foreach (var s in specs)
     {
-        var r = await ReadSensorAsync(s.Name, s.DelayMs, s.Value);
+        var r = await LoadAssetAsync(s.Name, s.DelayMs, s.Value);
         result[r.Name] = r.Value;
     }
     return result;
 }
 --- solution
-static async Task<(string Name, double Value)> ReadSensorAsync(string name, int delayMs, double value)
+static async Task<(string Name, double Value)> LoadAssetAsync(string name, int delayMs, double value)
 {
     await Task.Delay(delayMs);
     return (name, value);
 }
 
-static async Task<Dictionary<string, double>> ReadAllAsync(List<(string Name, int DelayMs, double Value)> specs)
+static async Task<Dictionary<string, double>> LoadAllAsync(List<(string Name, int DelayMs, double Value)> specs)
 {
-    var tasks = specs.Select(s => ReadSensorAsync(s.Name, s.DelayMs, s.Value));
+    var tasks = specs.Select(s => LoadAssetAsync(s.Name, s.DelayMs, s.Value));
     var results = await Task.WhenAll(tasks);
     return results.ToDictionary(r => r.Name, r => r.Value);
 }
@@ -70,27 +70,27 @@ public static class LessonTests
 {
     static async Task<Dictionary<string, double>> ReadAll(List<(string, int, double)> specs)
     {
-        var ret = CF.Call("ReadAllAsync", specs);
+        var ret = CF.Call("LoadAllAsync", specs);
         return ret is Task<Dictionary<string, double>> t ? await t : (Dictionary<string, double>)ret!;
     }
 
-    [Test("reads every sensor")]
+    [Test("loads every asset")]
     public static async Task Reads()
     {
-        var d = await ReadAll(new List<(string, int, double)> { ("temp", 30, 21.5), ("batt", 10, 88), ("gps", 20, 1.25) });
-        CF.Equal(3, d.Count, "number of readings");
-        CF.Equal(21.5, d["temp"], "temp");
-        CF.Equal(88.0, d["batt"], "batt");
+        var d = await ReadAll(new List<(string, int, double)> { ("music", 30, 21.5), ("textures", 10, 88), ("map", 20, 1.25) });
+        CF.Equal(3, d.Count, "number of assets");
+        CF.Equal(21.5, d["music"], "music");
+        CF.Equal(88.0, d["textures"], "textures");
     }
 
-    [Test("reads concurrently")]
+    [Test("loads concurrently")]
     public static async Task Concurrent()
     {
         CF.SourceLacks("Thread.Sleep", "Use await Task.Delay instead of Thread.Sleep — sleeping blocks the thread.");
         var specs = Enumerable.Range(0, 5).Select(i => ($"s{i}", 200, (double)i)).ToList();
         var sw = Stopwatch.StartNew();
         await ReadAll(specs);
-        CF.True(sw.ElapsedMilliseconds < 700, $"Five 200 ms reads took {sw.ElapsedMilliseconds} ms — start them all, then await Task.WhenAll.");
+        CF.True(sw.ElapsedMilliseconds < 700, $"Five 200 ms loads took {sw.ElapsedMilliseconds} ms — start them all, then await Task.WhenAll.");
     }
 }
 --- hints
@@ -100,7 +100,7 @@ public static class LessonTests
 --- why
 All five tasks are started before any is awaited, so their delays overlap; `Task.WhenAll` completes when the slowest one does, returning results in the original order.
 --- mistakes
-- `await` inside the loop, which waits for each read before starting the next.
+- `await` inside the loop, which waits for each asset before starting the next (a much longer loading screen).
 - Blocking with `Thread.Sleep` or `.Result` inside async code.
 
 === lesson cs-46-02
@@ -128,9 +128,9 @@ catch (OperationCanceledException)
 
 Long-running loops call `token.ThrowIfCancellationRequested()`. Good async APIs accept a `CancellationToken` as their last parameter.
 --- task
-Write `static async Task<string> QueryAsync(string device, int delayMs, CancellationToken token)` that waits `delayMs` (honouring the token) and returns `"<device>: ok"`.
+The multiplayer menu pings each region's server. Write `static async Task<string> QueryAsync(string device, int delayMs, CancellationToken token)` that waits `delayMs` (honouring the token) and returns `"<device>: ok"`.
 
-Write `static async Task<List<string>> PollAllAsync(List<(string Device, int DelayMs)> devices, int timeoutMs)` that queries all devices **concurrently**, each with its own timeout, returning `"<device>: ok"` or `"<device>: timeout"` in input order.
+Write `static async Task<List<string>> PollAllAsync(List<(string Device, int DelayMs)> devices, int timeoutMs)` that pings all servers **concurrently**, each with its own timeout, returning `"<device>: ok"` or `"<device>: timeout"` in input order.
 --- starter
 static async Task<string> QueryAsync(string device, int delayMs, CancellationToken token)
 {
@@ -185,11 +185,11 @@ public static class LessonTests
     [Test("reports timeouts in order")]
     public static async Task Order()
     {
-        var r = await Poll(new List<(string, int)> { ("cam", 20), ("lidar", 3000), ("gps", 10) }, 300);
-        CF.Sequence(new[] { "cam: ok", "lidar: timeout", "gps: ok" }, r);
+        var r = await Poll(new List<(string, int)> { ("eu", 20), ("asia", 3000), ("us", 10) }, 300);
+        CF.Sequence(new[] { "eu: ok", "asia: timeout", "us: ok" }, r);
     }
 
-    [Test("doesn't wait for slow devices")]
+    [Test("doesn't wait for slow servers")]
     public static async Task Fast()
     {
         var sw = Stopwatch.StartNew();
@@ -217,7 +217,7 @@ public static class LessonTests
 - Write a helper that creates `new CancellationTokenSource(timeoutMs)` and catches `OperationCanceledException`.
 - Run the helpers with `Task.WhenAll` — results keep the input order.
 --- why
-Each device gets its own token source that cancels after the timeout; the delay throws `OperationCanceledException` when that happens, which the helper turns into a "timeout" result while the others keep running.
+Each server gets its own token source that cancels after the timeout; the delay throws `OperationCanceledException` when that happens, which the helper turns into a "timeout" result while the others keep running.
 --- mistakes
 - Ignoring the token inside `QueryAsync`, so the timeout can't stop it.
 - Forgetting to dispose the `CancellationTokenSource` (`using var`).
@@ -232,6 +232,7 @@ Async code has a few traps:
 
 - **Async all the way**: blocking on a task with `.Result` or `.Wait()` can **deadlock** in UI apps (and is impossible on single-threaded platforms like the browser). Await instead.
 - **Avoid `async void`** except for event handlers — exceptions can't be caught by the caller and nobody can await completion.
+- **Never block the game loop**: in Godot and Unity, `.Result` on the main thread freezes every frame until the task finishes.
 - **Async ≠ parallel**: `await` frees the thread while waiting; it doesn't make CPU work faster. For CPU-heavy work use `Task.Run` (on platforms with a thread pool).
 - **Exceptions** thrown in an async method are stored in the task and re-thrown when it's awaited.
 - Name async methods with the `Async` suffix and accept a `CancellationToken`.

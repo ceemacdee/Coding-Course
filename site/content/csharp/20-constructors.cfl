@@ -1,7 +1,7 @@
 chapter: cs-20
 title: Constructors
 level: intermediate
-summary: Initialise objects correctly with constructors — parameters, overloading and chaining with this(...), validation, primary constructors and object initializers.
+summary: Make sure every weapon, timer and spell starts in a valid state: constructors with parameters, overloading and chaining with this(...), validation, primary constructors and object initializers.
 
 === lesson cs-20-01
 title: Writing a constructor
@@ -15,87 +15,87 @@ Guarantee that every object starts in a valid state.
 A **constructor** runs when an object is created. It has the class's name and no return type:
 
 ```csharp
-class Battery
+class HealthPool
 {
-    public int CapacityWh;
-    public int ChargeWh;
+    public int MaxHp;
+    public int Hp;
 
-    public Battery(int capacityWh)
+    public HealthPool(int maxHp)
     {
-        if (capacityWh <= 0) throw new ArgumentOutOfRangeException(nameof(capacityWh));
-        CapacityWh = capacityWh;
-        ChargeWh = capacityWh;   // start fully charged
+        if (maxHp <= 0) throw new ArgumentOutOfRangeException(nameof(maxHp));
+        MaxHp = maxHp;
+        Hp = maxHp;   // start at full health
     }
 }
 
-var b = new Battery(500);
+var boss = new HealthPool(500);
 ```
 
-Once you declare a constructor with parameters, the free parameterless one disappears — callers **must** supply a capacity, so an object can never exist without one.
+Once you declare a constructor with parameters, the free parameterless one disappears — callers **must** supply a maximum, so a health pool can never exist without one. (Unity and Godot create your *script* objects themselves, so you'll use `_Ready`/`Awake` there, but every plain C# class in your game, like items, stats or save data, uses constructors.)
 --- task
-Write class `Resistor` with a constructor `Resistor(double ohms, double tolerancePercent = 5)`. Reject `ohms <= 0` and tolerance outside 0–20 with `ArgumentOutOfRangeException`. Store them in public fields `Ohms` and `TolerancePercent`, and add `double MinOhms()` / `double MaxOhms()`.
+Each hit of a weapon does its base damage give or take a random spread. Write class `Weapon` with a constructor `Weapon(double damage, double spreadPercent = 5)`. Reject `damage <= 0` and a spread outside 0–20 with `ArgumentOutOfRangeException`. Store them in public fields `Damage` and `SpreadPercent`, and add `double MinDamage()` / `double MaxDamage()`.
 
-`new Resistor(1000).MaxOhms()` → `1050`.
+`new Weapon(1000).MaxDamage()` → `1050`.
 --- starter
-class Resistor
+class Weapon
 {
-    public double Ohms;
-    public double TolerancePercent;
+    public double Damage;
+    public double SpreadPercent;
 }
 --- solution
-class Resistor
+class Weapon
 {
-    public double Ohms;
-    public double TolerancePercent;
+    public double Damage;
+    public double SpreadPercent;
 
-    public Resistor(double ohms, double tolerancePercent = 5)
+    public Weapon(double damage, double spreadPercent = 5)
     {
-        if (ohms <= 0) throw new ArgumentOutOfRangeException(nameof(ohms));
-        if (tolerancePercent < 0 || tolerancePercent > 20) throw new ArgumentOutOfRangeException(nameof(tolerancePercent));
-        Ohms = ohms;
-        TolerancePercent = tolerancePercent;
+        if (damage <= 0) throw new ArgumentOutOfRangeException(nameof(damage));
+        if (spreadPercent < 0 || spreadPercent > 20) throw new ArgumentOutOfRangeException(nameof(spreadPercent));
+        Damage = damage;
+        SpreadPercent = spreadPercent;
     }
 
-    public double MinOhms() => Ohms * (1 - TolerancePercent / 100);
-    public double MaxOhms() => Ohms * (1 + TolerancePercent / 100);
+    public double MinDamage() => Damage * (1 - SpreadPercent / 100);
+    public double MaxDamage() => Damage * (1 + SpreadPercent / 100);
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("min and max with tolerance")]
+    [Test("min and max with spread")]
     public static void Range()
     {
-        var r = CF.New("Resistor", 1000.0, 5.0);
-        CF.Near(950, CF.Invoke(r, "MinOhms"), what: "MinOhms()");
-        CF.Near(1050, CF.Invoke(r, "MaxOhms"), what: "MaxOhms()");
-        var r2 = CF.New("Resistor", 220.0, 10.0);
-        CF.Near(242, CF.Invoke(r2, "MaxOhms"), what: "MaxOhms() at 10%");
+        var r = CF.New("Weapon", 1000.0, 5.0);
+        CF.Near(950, CF.Invoke(r, "MinDamage"), what: "MinDamage()");
+        CF.Near(1050, CF.Invoke(r, "MaxDamage"), what: "MaxDamage()");
+        var r2 = CF.New("Weapon", 220.0, 10.0);
+        CF.Near(242, CF.Invoke(r2, "MaxDamage"), what: "MaxDamage() at 10%");
     }
 
     [Test("invalid values are rejected")]
     public static void Invalid()
     {
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Resistor", 0.0, 5.0), "new Resistor(0)");
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Resistor", 100.0, 25.0), "new Resistor(100, 25)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Weapon", 0.0, 5.0), "new Weapon(0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("Weapon", 100.0, 25.0), "new Weapon(100, 25)");
     }
 
-    [Test("tolerance defaults to 5", Hidden = true)]
+    [Test("spread defaults to 5", Hidden = true)]
     public static void Default()
     {
-        var ctor = CF.Type("Resistor").GetConstructors()[0];
-        CF.True(ctor.GetParameters().Length == 2 && ctor.GetParameters()[1].HasDefaultValue && (double)ctor.GetParameters()[1].DefaultValue! == 5, "The tolerance parameter should default to 5.");
+        var ctor = CF.Type("Weapon").GetConstructors()[0];
+        CF.True(ctor.GetParameters().Length == 2 && ctor.GetParameters()[1].HasDefaultValue && (double)ctor.GetParameters()[1].DefaultValue! == 5, "The spread parameter should default to 5.");
     }
 }
 --- hints
-- A constructor is `public Resistor(double ohms, double tolerancePercent = 5) { ... }`.
+- A constructor is `public Weapon(double damage, double spreadPercent = 5) { ... }`.
 - Validate first, then assign the fields.
-- `MaxOhms` is `Ohms * (1 + TolerancePercent / 100)`.
+- `MaxDamage` is `Damage * (1 + SpreadPercent / 100)`.
 --- why
-The constructor is the single entry point for creating a resistor, so validating there guarantees no invalid resistor can ever exist.
+The constructor is the single entry point for creating a weapon, so validating there guarantees no broken weapon (zero damage, absurd spread) can ever exist in the game.
 --- mistakes
-- Giving the constructor a return type (`public void Resistor`) — that makes it an ordinary method.
+- Giving the constructor a return type (`public void Weapon`) — that makes it an ordinary method.
 - Validating after assigning.
 
 === lesson cs-20-02
@@ -124,7 +124,7 @@ class Color
 
 **Object initializers** set public members after construction: `new Color(0) { B = 255 }`.
 --- task
-Write `TimeSpan2` (a tiny time class) with a public field `int TotalSeconds` and constructors:
+A speedrun timer shows split times. Write `TimeSpan2` (a tiny time class) with a public field `int TotalSeconds` and constructors:
 
 - `TimeSpan2(int totalSeconds)` — rejects negatives with `ArgumentOutOfRangeException`
 - `TimeSpan2(int hours, int minutes, int seconds)` — chains to the first
@@ -203,10 +203,10 @@ Use C# 12 primary constructors for concise classes.
 C# 12 added **primary constructors**: parameters written directly after the class name are available throughout the class body:
 
 ```csharp
-class Sensor(string name, double offset)
+class Buff(string name, double bonus)
 {
     public string Name { get; } = name;
-    public double Calibrate(double raw) => raw + offset;   // parameter captured
+    public double Apply(double stat) => stat + bonus;   // parameter captured
 }
 ```
 
@@ -219,43 +219,43 @@ public string Name { get; } = string.IsNullOrWhiteSpace(name)
 
 (`{ get; }` declares a read-only **property** — the next chapter covers properties.)
 --- task
-Using a primary constructor, write `class Thermocouple(string id, double gain, double offset)` with a read-only property `Id` and a method `double ToCelsius(double millivolts)` returning `millivolts * gain + offset`, rounded to 2 decimals. Reject an empty or whitespace `id` with `ArgumentException`.
+Spells get stronger as the player levels up. Using a primary constructor, write `class SpellScaling(string id, double gain, double offset)` with a read-only property `Id` and a method `double DamageAt(double level)` returning `level * gain + offset`, rounded to 2 decimals. Reject an empty or whitespace `id` with `ArgumentException`.
 --- starter
-class Thermocouple
+class SpellScaling
 {
 }
 --- solution
-class Thermocouple(string id, double gain, double offset)
+class SpellScaling(string id, double gain, double offset)
 {
     public string Id { get; } = string.IsNullOrWhiteSpace(id) ? throw new ArgumentException("id is required", nameof(id)) : id;
 
-    public double ToCelsius(double millivolts) => Math.Round(millivolts * gain + offset, 2);
+    public double DamageAt(double level) => Math.Round(level * gain + offset, 2);
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("converts readings")]
-    public static void Convert()
+    [Test("scales damage")]
+    public static void Scale()
     {
-        var t = CF.New("Thermocouple", "TC-1", 24.4, 0.5);
-        CF.Equal("TC-1", CF.Get(t, "Id"), "Id");
-        CF.Near(49.3, CF.Invoke(t, "ToCelsius", 2.0), 1e-9, "ToCelsius(2.0)");
+        var t = CF.New("SpellScaling", "fireball", 24.4, 0.5);
+        CF.Equal("fireball", CF.Get(t, "Id"), "Id");
+        CF.Near(49.3, CF.Invoke(t, "DamageAt", 2.0), 1e-9, "DamageAt(2.0)");
     }
 
     [Test("rejects empty id")]
-    public static void EmptyId() => CF.Throws<ArgumentException>(() => CF.New("Thermocouple", "  ", 1.0, 0.0), "new Thermocouple(\"  \", ...)");
+    public static void EmptyId() => CF.Throws<ArgumentException>(() => CF.New("SpellScaling", "  ", 1.0, 0.0), "new SpellScaling(\"  \", ...)");
 
     [Test("uses a primary constructor", Hidden = true)]
-    public static void Primary() => CF.SourceMatches(@"class\s+Thermocouple\s*\(", "Declare the constructor parameters after the class name.");
+    public static void Primary() => CF.SourceMatches(@"class\s+SpellScaling\s*\(", "Declare the constructor parameters after the class name.");
 }
 --- hints
 - Write the parameters in brackets after the class name.
 - `public string Id { get; } = ...;` initialises a read-only property from the parameter.
 - A `throw` expression works inside `?:`.
 --- why
-Primary constructor parameters are in scope for the whole class, so `ToCelsius` can use `gain` and `offset` directly with no fields or assignments.
+Primary constructor parameters are in scope for the whole class, so `DamageAt` can use `gain` and `offset` directly with no fields or assignments.
 --- mistakes
 - Trying to declare the class body before the parameter list.
 - Forgetting that primary constructor parameters aren't automatically public properties.

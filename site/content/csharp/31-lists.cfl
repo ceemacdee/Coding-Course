@@ -1,7 +1,7 @@
 chapter: cs-31
 title: Lists
 level: intermediate
-summary: Use List<T> — the go-to resizable collection — adding, inserting, removing, searching, sorting and iterating safely.
+summary: Use List<T>, the go-to resizable collection, for quest logs, enemy lists and leaderboards: adding, inserting, removing, searching, sorting and iterating safely (the classic "removed an enemy while looping" crash).
 
 === lesson cs-31-01
 title: List<T> basics
@@ -15,28 +15,28 @@ Create a `List<T>`, add and remove items, and use `Count` and indexing.
 Arrays have a fixed size; **`List<T>`** grows and shrinks as needed:
 
 ```csharp
-var tasks = new List<string> { "scan", "move" };   // collection initializer
-tasks.Add("report");          // append
-tasks.Insert(0, "charge");    // insert at index
-tasks.Remove("move");         // remove first match (returns bool)
-tasks.RemoveAt(0);            // remove by index
-bool has = tasks.Contains("scan");
-int count = tasks.Count;      // not Length!
-string first = tasks[0];
+var quests = new List<string> { "find sword", "open gate" };   // collection initializer
+quests.Add("slay dragon");          // append
+quests.Insert(0, "talk to king");   // insert at index
+quests.Remove("open gate");         // remove first match (returns bool)
+quests.RemoveAt(0);                 // remove by index
+bool has = quests.Contains("find sword");
+int count = quests.Count;           // not Length!
+string first = quests[0];
 ```
 
-`T` is a **type parameter**: `List<int>`, `List<string>`, `List<Robot>`… the compiler ensures only that type goes in.
+`T` is a **type parameter**: `List<int>`, `List<string>`, `List<Enemy>`… the compiler ensures only that type goes in.
 --- task
-Write `static void ApplyCommand(List<string> tasks, string command)` that changes the list in place:
+An RPG's quest log reacts to game events. Write `static void ApplyCommand(List<string> tasks, string command)` that changes the quest list in place:
 
 | command | effect |
 |---|---|
 | `add X` | append X |
 | `urgent X` | insert X at the front |
-| `done` | remove the first task (nothing if empty) |
+| `done` | remove the first quest (nothing if empty) |
 | `drop X` | remove X if present |
 
-Task names may contain spaces.
+Quest names may contain spaces.
 --- starter
 static void ApplyCommand(List<string> tasks, string command)
 {
@@ -72,21 +72,21 @@ public static class LessonTests
     }
 
     [Test("add and urgent")]
-    public static void AddUrgent() => CF.Sequence(new[] { "charge", "scan", "drill" }, Apply(new List<string> { "scan" }, "add drill", "urgent charge"));
+    public static void AddUrgent() => CF.Sequence(new[] { "save village", "find sword", "open gate" }, Apply(new List<string> { "find sword" }, "add open gate", "urgent save village"));
 
     [Test("done")]
     public static void Done()
     {
-        CF.Sequence(new[] { "drill" }, Apply(new List<string> { "scan", "drill" }, "done"));
+        CF.Sequence(new[] { "open gate" }, Apply(new List<string> { "find sword", "open gate" }, "done"));
         CF.Sequence(new string[0], Apply(new List<string>(), "done"), "done on an empty list");
     }
 
     [Test("drop and names with spaces", Hidden = true)]
     public static void Drop()
     {
-        CF.Sequence(new[] { "scan" }, Apply(new List<string> { "scan", "photo" }, "drop photo"));
-        CF.Sequence(new[] { "take photo" }, Apply(new List<string>(), "add take photo"), "task name with spaces");
-        CF.Sequence(new[] { "a" }, Apply(new List<string> { "a" }, "drop missing"), "drop missing task");
+        CF.Sequence(new[] { "find sword" }, Apply(new List<string> { "find sword", "fish" }, "drop fish"));
+        CF.Sequence(new[] { "catch fish" }, Apply(new List<string>(), "add catch fish"), "quest name with spaces");
+        CF.Sequence(new[] { "a" }, Apply(new List<string> { "a" }, "drop missing"), "drop missing quest");
     }
 }
 --- hints
@@ -94,9 +94,9 @@ public static class LessonTests
 - `tasks.Insert(0, name)` puts an item at the front.
 - `tasks.Remove(name)` safely does nothing if the item isn't there.
 --- why
-The list is passed by reference, so modifying it inside the method changes the caller's list. Splitting only at the first space keeps multi-word task names intact.
+The list is passed by reference, so modifying it inside the method changes the caller's list. Splitting only at the first space keeps multi-word quest names intact.
 --- mistakes
-- `command.Split(' ')`, which breaks "take photo" into separate words.
+- `command.Split(' ')`, which breaks "catch fish" into separate words.
 - `RemoveAt(0)` on an empty list → `ArgumentOutOfRangeException`.
 
 === lesson cs-31-02
@@ -118,14 +118,14 @@ var big = list.FindAll(x => x > 100);          // new list of matches
 list.RemoveAll(x => x < 0);                    // remove every match, returns count
 ```
 
-(The `x => ...` syntax is a **lambda** — a tiny inline function; you'll study them in depth later.)
+(The `x => ...` syntax is a **lambda**, a tiny inline function; you'll study them in depth later.)
 
-**Never** add or remove items from a list inside a `foreach` over that same list — you get `InvalidOperationException: Collection was modified`. Use `RemoveAll`, iterate a copy, or loop backwards with `for`.
+**Never** add or remove items from a list inside a `foreach` over that same list: you get `InvalidOperationException: Collection was modified`. In games this bites when an enemy dies while you're looping over all enemies to update them. Use `RemoveAll`, iterate a copy, or loop backwards with `for`.
 --- task
 Write:
 
-- `static List<double> CleanReadings(List<double> readings)` — returns a **new** list without negatives or values above 1000, sorted ascending (don't modify the input)
-- `static int RemoveDuplicatesInPlace(List<string> names)` — removes repeated names (case-insensitive, keep first occurrence) **from the given list** and returns how many were removed
+- `static List<double> CleanReadings(List<double> readings)`: a leaderboard's anti-cheat. Returns a **new** list of scores without negatives or impossible values above 1000, sorted ascending (don't modify the input)
+- `static int RemoveDuplicatesInPlace(List<string> names)`: removes repeated player names from a lobby (case-insensitive, keep the first occurrence) **from the given list** and returns how many were removed
 --- starter
 static List<double> CleanReadings(List<double> readings)
 {

@@ -1,7 +1,7 @@
 chapter: cs-21
 title: Properties
 level: intermediate
-summary: Expose data safely with properties — auto-properties, get/set/init accessors, validation in setters, computed and read-only properties, and required members.
+summary: Expose game data safely with properties: auto-properties, get/set/init accessors, validation in setters, and computed values like a kart's power or a health bar percentage. Unity and Godot are full of properties like Position and Velocity.
 
 === lesson cs-21-01
 title: Auto-properties and accessors
@@ -15,46 +15,46 @@ Replace public fields with properties and control who can set them.
 A **property** looks like a field to callers but is really a pair of methods (`get`/`set`). The simplest form is an **auto-property**:
 
 ```csharp
-class Sensor
+class Player
 {
-    public string Name { get; set; } = "";     // read & write
-    public double Reading { get; private set; } // anyone reads, only the class writes
-    public DateTime Created { get; } = DateTime.Now;   // read-only after construction
-    public string Unit { get; init; } = "C";   // settable only during object initialisation
+    public string Name { get; set; } = "";       // read & write
+    public int Score { get; private set; }        // anyone reads, only the class writes
+    public DateTime Joined { get; } = DateTime.Now;   // read-only after construction
+    public string Team { get; init; } = "Red";    // settable only during object initialisation
 }
 
-var s = new Sensor { Name = "T1", Unit = "K" };   // init accessors work here
+var p = new Player { Name = "Nova", Team = "Blue" };   // init accessors work here
 ```
 
-Why not public fields? Properties let you add validation or logic later **without changing how callers use them**, and accessors like `private set` express intent precisely. Convention: properties are PascalCase.
+Why not public fields? Properties let you add validation or logic later **without changing how callers use them**, and accessors like `private set` express intent precisely. Convention: properties are PascalCase. Engine APIs use properties everywhere: Godot's `Position` and `Velocity`, Unity's `transform.position`.
 --- task
-Write `class Probe` with:
+In a cave-diving game, write `class Diver` with:
 
 - `string Name { get; init; }` (default `""`)
 - `double Depth { get; private set; }`
-- `int Samples { get; private set; }`
+- `int Treasures { get; private set; }`
 - `void Descend(double metres)` that increases `Depth` (ignore non-positive amounts)
-- `void TakeSample()` that increments `Samples`
+- `void CollectTreasure()` that increments `Treasures`
 --- starter
-class Probe
+class Diver
 {
     public string Name;
     public double Depth;
-    public int Samples;
+    public int Treasures;
 }
 --- solution
-class Probe
+class Diver
 {
     public string Name { get; init; } = "";
     public double Depth { get; private set; }
-    public int Samples { get; private set; }
+    public int Treasures { get; private set; }
 
     public void Descend(double metres)
     {
         if (metres > 0) Depth += metres;
     }
 
-    public void TakeSample() => Samples++;
+    public void CollectTreasure() => Treasures++;
 }
 --- tests
 using CodeForge.Testing;
@@ -65,19 +65,19 @@ public static class LessonTests
     [Test("behaviour")]
     public static void Behaviour()
     {
-        var p = CF.New("Probe");
+        var p = CF.New("Diver");
         CF.Invoke(p, "Descend", 12.5);
         CF.Invoke(p, "Descend", -3.0);
-        CF.Invoke(p, "TakeSample");
-        CF.Invoke(p, "TakeSample");
+        CF.Invoke(p, "CollectTreasure");
+        CF.Invoke(p, "CollectTreasure");
         CF.Near(12.5, CF.Get(p, "Depth"), what: "Depth");
-        CF.Equal(2, CF.Get(p, "Samples"), "Samples");
+        CF.Equal(2, CF.Get(p, "Treasures"), "Treasures");
     }
 
     [Test("uses properties with restricted setters")]
     public static void Accessors()
     {
-        var t = CF.Type("Probe");
+        var t = CF.Type("Diver");
         var depth = t.GetProperty("Depth");
         CF.True(depth != null, "Depth should be a property ({ get; private set; }), not a field.");
         CF.True(depth!.SetMethod != null && !depth.SetMethod.IsPublic, "Depth's setter should be private.");
@@ -90,9 +90,9 @@ public static class LessonTests
 - `init` instead of `set` allows setting only in an object initializer.
 - `Descend` updates `Depth` inside the class, where the private setter is allowed.
 --- why
-Outside code can read `Depth` and `Samples` but can only change them through methods that enforce the rules. `init` makes `Name` fixed after creation.
+Outside code can read `Depth` and `Treasures` but can only change them through methods that enforce the rules. `init` makes `Name` fixed after creation.
 --- mistakes
-- Leaving public fields — anyone could set `Depth = -1000`.
+- Leaving public fields: any script (or a cheat mod!) could set `Depth = -1000`.
 - Using `private get` (callers couldn't read the value at all).
 
 === lesson cs-21-02
@@ -107,43 +107,43 @@ Write full properties with backing fields and validation, plus computed properti
 When a property needs logic, write the accessors yourself with a **backing field**:
 
 ```csharp
-class Thermostat
+class HealthBar
 {
-    private double _target = 20;
+    private int _hp = 100;
 
-    public double Target
+    public int Hp
     {
-        get => _target;
+        get => _hp;
         set
         {
-            if (value < 5 || value > 30) throw new ArgumentOutOfRangeException(nameof(value));
-            _target = value;          // 'value' is the incoming value
+            if (value < 0 || value > 100) throw new ArgumentOutOfRangeException(nameof(value));
+            _hp = value;          // 'value' is the incoming value
         }
     }
 
-    public double TargetF => _target * 9 / 5 + 32;   // computed, read-only
+    public bool IsLow => _hp < 25;   // computed, read-only
 }
 ```
 
 (C# 14 also offers the `field` keyword so simple validation doesn't need a separately declared backing field: `set => field = value > 0 ? value : throw ...;`.)
 --- task
-Write `class Motor` with:
+In a kart racing game, write `class KartEngine` with:
 
 - `int Rpm` property: valid range 0–12000, else `ArgumentOutOfRangeException`
-- `double Load` property: clamped silently to 0.0–1.0 (no exception)
-- computed `double PowerWatts` = `Rpm * Load * 0.05`
-- computed `bool IsOverloaded` = `Load > 0.9 && Rpm > 10000`
+- `double Throttle` property: how far the accelerator is pressed, clamped silently to 0.0–1.0 (no exception), since a gamepad trigger can report slightly out-of-range values
+- computed `double Power` = `Rpm * Throttle * 0.05`
+- computed `bool IsRedlining` = `Throttle > 0.9 && Rpm > 10000` (the HUD flashes red)
 --- starter
-class Motor
+class KartEngine
 {
     public int Rpm { get; set; }
-    public double Load { get; set; }
+    public double Throttle { get; set; }
 }
 --- solution
-class Motor
+class KartEngine
 {
     private int _rpm;
-    private double _load;
+    private double _throttle;
 
     public int Rpm
     {
@@ -155,15 +155,15 @@ class Motor
         }
     }
 
-    public double Load
+    public double Throttle
     {
-        get => _load;
-        set => _load = Math.Clamp(value, 0.0, 1.0);
+        get => _throttle;
+        set => _throttle = Math.Clamp(value, 0.0, 1.0);
     }
 
-    public double PowerWatts => Rpm * Load * 0.05;
+    public double Power => Rpm * Throttle * 0.05;
 
-    public bool IsOverloaded => Load > 0.9 && Rpm > 10000;
+    public bool IsRedlining => Throttle > 0.9 && Rpm > 10000;
 }
 --- tests
 using CodeForge.Testing;
@@ -173,38 +173,38 @@ public static class LessonTests
     [Test("computed properties")]
     public static void Computed()
     {
-        var m = CF.New("Motor");
+        var m = CF.New("KartEngine");
         CF.Set(m, "Rpm", 8000);
-        CF.Set(m, "Load", 0.5);
-        CF.Near(200, CF.Get(m, "PowerWatts"), what: "PowerWatts");
-        CF.Equal(false, CF.Get(m, "IsOverloaded"), "IsOverloaded");
+        CF.Set(m, "Throttle", 0.5);
+        CF.Near(200, CF.Get(m, "Power"), what: "Power");
+        CF.Equal(false, CF.Get(m, "IsRedlining"), "IsRedlining");
         CF.Set(m, "Rpm", 11000);
-        CF.Set(m, "Load", 0.95);
-        CF.Equal(true, CF.Get(m, "IsOverloaded"), "IsOverloaded at high load");
+        CF.Set(m, "Throttle", 0.95);
+        CF.Equal(true, CF.Get(m, "IsRedlining"), "IsRedlining at full throttle");
     }
 
     [Test("validation and clamping")]
     public static void Validation()
     {
-        var m = CF.New("Motor");
+        var m = CF.New("KartEngine");
         CF.Throws<ArgumentOutOfRangeException>(() => CF.Set(m, "Rpm", 13000), "Rpm = 13000");
         CF.Throws<ArgumentOutOfRangeException>(() => CF.Set(m, "Rpm", -1), "Rpm = -1");
-        CF.Set(m, "Load", 1.7);
-        CF.Near(1.0, CF.Get(m, "Load"), what: "Load after setting 1.7");
+        CF.Set(m, "Throttle", 1.7);
+        CF.Near(1.0, CF.Get(m, "Throttle"), what: "Throttle after setting 1.7");
     }
 
     [Test("computed properties are read-only", Hidden = true)]
-    public static void ReadOnly() => CF.True(CF.Type("Motor").GetProperty("PowerWatts")?.SetMethod == null, "PowerWatts should have no setter.");
+    public static void ReadOnly() => CF.True(CF.Type("KartEngine").GetProperty("Power")?.SetMethod == null, "Power should have no setter.");
 }
 --- hints
-- Declare private backing fields `_rpm` and `_load`.
-- In the `Rpm` setter, throw for out-of-range values; in `Load`, use `Math.Clamp`.
-- Expression-bodied properties: `public double PowerWatts => Rpm * Load * 0.05;`.
+- Declare private backing fields `_rpm` and `_throttle`.
+- In the `Rpm` setter, throw for out-of-range values; in `Throttle`, use `Math.Clamp`.
+- Expression-bodied properties: `public double Power => Rpm * Throttle * 0.05;`.
 --- why
 Setters enforce the rules every time a value is assigned; computed properties always reflect the current state and can't get out of sync because they're never stored.
 --- mistakes
 - Assigning `Rpm = value` inside the `Rpm` setter — infinite recursion (stack overflow).
-- Storing `PowerWatts` in a field that isn't updated when Rpm changes.
+- Storing `Power` in a field that isn't updated when Rpm changes.
 
 === lesson cs-21-03
 title: Chapter exam — properties
