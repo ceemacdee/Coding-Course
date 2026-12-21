@@ -1,0 +1,331 @@
+chapter: py-67
+title: Pygame on your computer
+level: games
+summary: Set up a real pygame project on your own computer: install Python and pygame-ce, lay out a game folder, run it from VS Code or a terminal, load images and sounds from an assets folder, and read the errors your game prints.
+
+=== lesson py-67-01
+title: Installing Python and pygame-ce
+type: quiz
+minutes: 8
+skills: pygame, setup
+--- explain
+CodeForge runs your code in the browser with a simulated pygame. To make games that open a real window, install two things on your own computer.
+
+**1. Python**
+
+- **Windows and macOS:** download the latest Python 3 installer from **python.org** and run it. On Windows, tick **"Add python.exe to PATH"** on the first screen. That lets you type `python` in a terminal.
+- **Linux:** Python 3 is usually already installed. If it isn't, install it with your package manager.
+
+Check it worked by opening a terminal and typing:
+
+```
+python --version
+```
+
+On macOS and Linux the command is often `python3` instead.
+
+**2. pygame-ce**
+
+pygame-ce ("community edition") is the maintained version of pygame. Install it with **pip**, Python's package installer:
+
+```
+python -m pip install pygame-ce
+```
+
+You still write `import pygame` in your code. Don't install the old `pygame` package as well, because both use the same `pygame` name and they clash. If you installed it earlier, run `python -m pip uninstall pygame` first.
+
+Test the install by running one of the examples that comes with pygame-ce:
+
+```
+python -m pygame.examples.aliens
+```
+
+A small game window should open. If you get `ModuleNotFoundError: No module named 'pygame'`, pip installed pygame-ce for a different Python than the one you're running. Always use `python -m pip …` with the same `python` command you use to run your game.
+
+**Virtual environments (optional, but tidy)**
+
+A **virtual environment** is a private set of packages for one project:
+
+```
+python -m venv .venv
+```
+
+Activate it (`.venv\Scripts\activate` on Windows, `source .venv/bin/activate` on macOS and Linux), then `pip install pygame-ce` inside it. Each game can then use its own package versions without affecting the others.
+--- question
+Which command installs pygame-ce?
+[x] `python -m pip install pygame-ce`
+[ ] `import pygame-ce`
+[ ] `python install pygame`
+> pip installs packages from the command line. `import` is Python code, not a terminal command.
+--- question
+After installing pygame-ce, what do you write at the top of your game?
+[x] `import pygame`
+[ ] `import pygame_ce`
+[ ] `import pygame-ce`
+> pygame-ce keeps the `pygame` module name, so code written for pygame works with it.
+--- question
+Your game says `ModuleNotFoundError: No module named 'pygame'`, but you're sure you installed it. What's the most likely cause?
+[x] pip installed it for a different Python than the one running the game
+[ ] pygame-ce doesn't work on your computer
+[ ] You need to restart the computer
+> Running `python -m pip install pygame-ce` with the same `python` command you use to start the game installs it in the right place.
+--- question
+Why shouldn't you install both `pygame` and `pygame-ce`?
+[x] Both provide a module called `pygame`, so they overwrite each other
+[ ] pygame-ce is slower when pygame is installed
+[ ] It's not possible to install both
+> Uninstall the old `pygame` package, then install `pygame-ce`.
+--- question
+On Windows, what does ticking "Add python.exe to PATH" in the installer do?
+[x] Lets you start Python by typing `python` in any terminal
+[ ] Installs pygame automatically
+[ ] Makes Python start when Windows starts
+> PATH is the list of folders the terminal searches for commands.
+
+=== lesson py-67-02
+title: Your game's project folder
+type: quiz
+minutes: 8
+skills: pygame, setup, editor
+--- explain
+A pygame game is just a folder of files. A tidy layout makes it easy to find things and, later, to package the game:
+
+```
+meteor-dodge/
+├── main.py            ← starts the game
+├── settings.py        ← constants: screen size, speeds, colours
+├── player.py          ← a module per big piece of the game
+├── assets/
+│   ├── images/        ← .png sprites and backgrounds
+│   ├── sounds/        ← .ogg / .wav effects and music
+│   └── fonts/         ← .ttf fonts
+└── .venv/             ← virtual environment (optional)
+```
+
+**Editing:** any editor works, but **Visual Studio Code** with Microsoft's **Python** extension is a popular free choice. Use **File → Open Folder…** and open the whole game folder, not just one file. Then pick your interpreter (the Python, or the `.venv`, that has pygame-ce) with **Python: Select Interpreter** in the Command Palette (Ctrl+Shift+P, or Cmd+Shift+P on a Mac).
+
+**Running:** open a terminal **in the game folder** and run the main file:
+
+```
+cd meteor-dodge
+python main.py
+```
+
+In VS Code, the ▶ **Run Python File** button at the top right does the same. The game window opens, and anything you `print()` appears in the terminal underneath. Close the window, or press **Ctrl+C** in the terminal to stop a game that has frozen.
+
+**One game loop, many files:** `main.py` imports the other modules (`from player import Player`) and runs the loop. Keep the loop inside a `main()` function and start it with `if __name__ == "__main__": main()`, exactly like the lessons here. That way other files and test scripts can import your code without the window opening.
+--- question
+Where should you run `python main.py` from?
+[x] A terminal whose current folder is the game folder
+[ ] Any folder: Python finds the game by itself
+[ ] Inside the Python shell, after typing `python`
+> `python main.py` looks for `main.py` in the current folder. `cd` into the game folder first.
+--- question
+In VS Code, why open the whole game folder rather than just `main.py`?
+[x] So the editor, the terminal and imports all work from the project folder
+[ ] Because VS Code can't open single files
+[ ] It makes the game run faster
+> The terminal starts in the opened folder, and the editor can see `settings.py`, `player.py` and the assets.
+--- question
+Your game window froze and won't close. What can you do?
+[x] Press Ctrl+C in the terminal that started it
+[ ] Delete `main.py`
+[ ] Run `pip uninstall pygame-ce`
+> Ctrl+C stops the running Python program. A frozen window usually means the loop stopped calling `pygame.event.get()`, or got stuck in a loop that never ends.
+--- question
+Where does the output of `print("score:", score)` go when the game runs?
+[x] The terminal that started the game
+[ ] The game window
+[ ] A file called output.txt
+> To show text in the window you render it with `pygame.font`. `print` is for debugging.
+--- question
+Why put sprites in `assets/images/` rather than next to `main.py`?
+[x] It keeps code and art separate and makes the game easy to package later
+[ ] pygame can only load images from a folder called `assets`
+[ ] Images next to code files run slower
+> pygame can load from anywhere. The folder layout is for you, and for packaging tools that need to know which files to copy.
+
+=== lesson py-67-03
+title: Loading assets safely
+type: code
+difficulty: 2
+minutes: 12
+skills: pygame, files, error-handling
+--- objective
+Build file paths to your assets that work wherever the game is started from, and show a placeholder instead of crashing when an image is missing.
+--- explain
+On your computer you load a sprite like this:
+
+```python
+player_img = pygame.image.load("assets/images/player.png").convert_alpha()
+```
+
+But a path like `"assets/images/player.png"` is **relative to the folder the terminal is in**, not to your game. Start the game from another folder (or double-click it) and it crashes with `FileNotFoundError`.
+
+The fix is to build paths from the folder that **`main.py` itself** is in. Python stores the path of the running file in `__file__`:
+
+```python
+import os
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+path = os.path.join(BASE_DIR, "assets", "images", "player.png")
+```
+
+- `os.path.abspath(__file__)` is the full path of `main.py`, and `os.path.dirname` removes the file name, leaving its folder.
+- `os.path.join` glues the parts together with the right separator: `\` on Windows, `/` on macOS and Linux.
+
+This works when you package the game with PyInstaller too, which sets `__file__` for you.
+
+**Missing-texture placeholders.** Many engines draw a bright magenta square when an image is missing, so the game keeps running and the problem is easy to spot. In pygame, `image.load` raises `FileNotFoundError` for a missing file, and you can catch it and return a plain `Surface` instead.
+
+> In CodeForge's simulated pygame there are no image files, so `image.load` always raises `FileNotFoundError`. That's perfect for testing your placeholder.
+--- task
+Complete the two functions:
+
+- `asset_path(*parts)` returns the full path of a file inside the `assets` folder next to your script, e.g. `asset_path("images", "player.png")` → `<folder of main.py>/assets/images/player.png`. Use `__file__`, `os.path.abspath`, `os.path.dirname` and `os.path.join`.
+- `load_image(*parts)` loads `asset_path(*parts)` with `pygame.image.load(...).convert_alpha()`. If that raises `FileNotFoundError`, print `Missing image: ` followed by `os.path.join(*parts)`, and return a 32 × 32 `pygame.Surface` filled with `"magenta"`.
+--- starter
+import os
+import pygame
+
+
+def asset_path(*parts):
+    return os.path.join("assets", *parts)
+
+
+def load_image(*parts):
+    return pygame.image.load(asset_path(*parts)).convert_alpha()
+
+
+if __name__ == "__main__":
+    pygame.init()
+    screen = pygame.display.set_mode((320, 240))
+    print(asset_path("images", "player.png"))
+    player = load_image("images", "player.png")
+    print("Player sprite size:", player.get_size())
+--- solution
+import os
+import pygame
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def asset_path(*parts):
+    return os.path.join(BASE_DIR, "assets", *parts)
+
+
+def load_image(*parts):
+    try:
+        return pygame.image.load(asset_path(*parts)).convert_alpha()
+    except FileNotFoundError:
+        print("Missing image: " + os.path.join(*parts))
+        placeholder = pygame.Surface((32, 32))
+        placeholder.fill("magenta")
+        return placeholder
+
+
+if __name__ == "__main__":
+    pygame.init()
+    screen = pygame.display.set_mode((320, 240))
+    print(asset_path("images", "player.png"))
+    player = load_image("images", "player.png")
+    print("Player sprite size:", player.get_size())
+--- tests
+import os, io, contextlib
+import pygame
+
+@cf.test("asset_path builds a full path")
+def _():
+    p = cf.call("asset_path", "images", "player.png")
+    cf.true(os.path.isabs(p), f"asset_path should return a full (absolute) path, but returned {p!r}.")
+    cf.true(p.endswith(os.path.join("assets", "images", "player.png")), f"The path should end with assets/images/player.png, but was {p!r}.")
+
+@cf.test("paths start from the script's folder")
+def _():
+    cf.require("__file__" in cf.source(), "Build the path from `__file__`, the location of your script.")
+    p = cf.call("asset_path", "sounds", "jump.ogg")
+    base = os.path.dirname(os.path.dirname(os.path.dirname(p)))
+    other = os.path.dirname(os.path.dirname(os.path.dirname(cf.call("asset_path", "images", "x.png"))))
+    cf.equal(base, other, "The base folder for different assets")
+    cf.true(p.endswith(os.path.join("assets", "sounds", "jump.ogg")), f"asset_path('sounds', 'jump.ogg') returned {p!r}.")
+
+@cf.test("missing images become a magenta placeholder")
+def _():
+    pygame._sim.reset()
+    pygame.init()
+    pygame.display.set_mode((320, 240))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        img = cf.call("load_image", "images", "player.png")
+    cf.true(isinstance(img, pygame.Surface), "load_image should return a pygame.Surface.")
+    cf.equal((32, 32), img.get_size(), "Placeholder size")
+    cf.equal((255, 0, 255, 255), tuple(img.fill_color), "Placeholder colour (magenta)")
+    cf.output("Missing image: " + os.path.join("images", "player.png"), buf.getvalue(), "What load_image prints")
+--- hints
+- `BASE_DIR = os.path.dirname(os.path.abspath(__file__))` at the top of the file gives the script's folder.
+- `os.path.join(BASE_DIR, "assets", *parts)` adds the asset folder and every part you were given.
+- Wrap the `image.load` line in `try:` and catch `FileNotFoundError`, then make a `pygame.Surface((32, 32))` and `fill("magenta")` it.
+--- why
+Paths built from `__file__` don't depend on where the game was started from, so double-clicking it, running it from another folder, or running a packaged build all find the same assets. Catching `FileNotFoundError` turns a crash into a visible magenta square plus a message in the terminal, which is much easier to fix during development.
+--- mistakes
+- Using `os.getcwd()`: that's the terminal's folder, which is exactly the problem.
+- Writing paths with `"\\"` or `"/"` by hand instead of `os.path.join`.
+- Catching every exception with a bare `except:`, which would also hide real bugs in your code.
+
+=== lesson py-67-04
+title: Reading errors from your game
+type: quiz
+minutes: 7
+skills: pygame, debugging
+--- explain
+When your game crashes on your computer, the window closes and the **terminal** shows a traceback. Read it from the bottom up:
+
+```
+Traceback (most recent call last):
+  File "C:\games\meteor-dodge\main.py", line 88, in <module>
+    main()
+  File "C:\games\meteor-dodge\main.py", line 61, in main
+    player.update(dt)
+  File "C:\games\meteor-dodge\player.py", line 23, in update
+    self.rect.x += self.speed * dt
+AttributeError: 'Player' object has no attribute 'speed'
+```
+
+- The **last line** says what went wrong: `Player` has no `speed`. Maybe it's spelled `self.sped` in `__init__`.
+- The line above it shows **where**: `player.py`, line 23. In VS Code, Ctrl+click the file name to jump there.
+- The lines above that show **how the game got there**: `main()` called `player.update(dt)`.
+
+Common pygame errors:
+
+| Error | Usual cause |
+|---|---|
+| `FileNotFoundError: No file 'player.png' found` | Wrong path, or the terminal was in another folder |
+| `pygame.error: video system not initialized` | `pygame.init()` / `display.set_mode` wasn't called first |
+| `TypeError: invalid color argument` | A typo in a colour name, or a tuple with the wrong number of values |
+| Window says "Not responding" | The loop isn't calling `pygame.event.get()` every frame |
+
+Two good habits: print values to the terminal while testing (`print("pos", player.rect.topleft)`), and run the game **from the terminal** rather than by double-clicking, so you can see the errors.
+--- question
+Which line of a traceback tells you what kind of error happened?
+[x] The last line
+[ ] The first line
+[ ] The line with the highest line number
+> The last line names the exception and its message. Read upwards from there to find where it happened.
+--- question
+The game window shows "Not responding" but there's no traceback. What's the most likely cause?
+[x] The game loop stopped calling `pygame.event.get()`, for example because it's stuck in an inner loop
+[ ] An image is missing
+[ ] pygame-ce isn't installed
+> The operating system marks a window as not responding when its events aren't being read.
+--- question
+What does `pygame.error: video system not initialized` usually mean?
+[x] Drawing or event code ran before `pygame.init()` and `pygame.display.set_mode(...)`
+[ ] Your graphics card is too old
+[ ] An image file is the wrong format
+> Call `pygame.init()` and create the window before the game loop.
+--- question
+Why run your game from a terminal while you're developing it?
+[x] You can see `print` output and the full traceback when it crashes
+[ ] It makes the game faster
+[ ] pygame only works from a terminal
+> Double-clicking can close the console before you can read the error.

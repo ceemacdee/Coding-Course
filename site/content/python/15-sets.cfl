@@ -1,7 +1,7 @@
 chapter: py-15
 title: Sets
 level: beginner
-summary: Store unique items in sets, test membership quickly, and combine collections with union, intersection and difference.
+summary: Store unique items in sets (players online, achievements, explored tiles), test membership quickly, and combine them with union, intersection and difference.
 
 === lesson py-15-01
 title: Unique collections
@@ -15,8 +15,8 @@ Create sets and use them to remove duplicates.
 A **set** is an unordered collection of **unique** items, written with curly braces:
 
 ```python
-tags = {"python", "robotics", "python"}
-print(tags)          # {'python', 'robotics'} — duplicates vanish
+tags = {"rpg", "pixel art", "rpg"}
+print(tags)          # {'rpg', 'pixel art'} — duplicates vanish
 print(len(tags))     # 2
 ```
 
@@ -27,7 +27,7 @@ Key facts:
 - Membership tests with `in` are **very fast**, even for huge sets.
 - `set(some_list)` removes duplicates from a list. An empty set is `set()` — `{}` is an empty *dict*.
 --- task
-Write `unique_visitors(log)` that takes a list of visitor IDs (with repeats) and returns how many **different** visitors there were.
+Your game server logs a player ID every time someone joins. Write `unique_visitors(log)` that takes that list of IDs (with repeats) and returns how many **different** players joined.
 
 ```python
 unique_visitors(["u1", "u2", "u1", "u3", "u2"])   # 3
@@ -46,13 +46,13 @@ def _():
 @cf.test("edge cases", hidden=True)
 def _():
     cf.equal(0, cf.call("unique_visitors", []), "empty log")
-    cf.equal(1, cf.call("unique_visitors", ["a"] * 50), "one visitor, many visits")
+    cf.equal(1, cf.call("unique_visitors", ["a"] * 50), "one player, many joins")
 --- hints
 - A set keeps only one copy of each item.
 - `set(log)` converts the list to a set.
 - Return the `len` of that set.
 --- why
-Converting to a set discards duplicates automatically, so its length is the number of distinct visitors.
+Converting to a set discards duplicates automatically, so its length is the number of distinct players.
 --- mistakes
 - Writing `{log}` — that tries to put the whole list inside a set (and fails, because lists aren't hashable).
 - Counting with nested loops — it works, but is slow and complicated compared to a set.
@@ -68,15 +68,15 @@ Modify sets and use them for fast membership checks.
 --- explain
 ```python
 seen = set()
-seen.add("A12")        # add an item
-seen.discard("Z99")    # remove if present (no error if missing)
-seen.remove("A12")     # remove (KeyError if missing)
-"A12" in seen          # membership
+seen.add("ach_first_kill")        # add an item
+seen.discard("ach_speedrun")    # remove if present (no error if missing)
+seen.remove("ach_first_kill")     # remove (KeyError if missing)
+"ach_first_kill" in seen          # membership
 ```
 
-A set of things you've **already seen** is a classic tool — for example, to detect the first repeated value in a stream.
+A set of things you've **already seen** is a classic tool — for example, to spot the first tile a wandering monster visits twice.
 --- task
-Write `first_repeat(readings)` that returns the first value that appears **for the second time** while scanning the list from left to right, or `None` if every value is unique.
+A monster wanders between numbered tiles. Write `first_repeat(readings)` that takes the list of tiles it visited and returns the first value that appears **for the second time** while scanning the list from left to right, or `None` if every value is unique.
 
 ```python
 first_repeat([4, 8, 15, 8, 4])   # 8   (8 repeats before 4 does)
@@ -107,7 +107,7 @@ def _():
     cf.equal(None, cf.call("first_repeat", []), "empty list")
 --- hints
 - Keep a `seen` set, starting empty.
-- For each reading: if it's already in `seen`, return it; otherwise add it.
+- For each tile: if it's already in `seen`, return it; otherwise add it.
 - After the loop, return `None`.
 --- why
 Each value is checked against everything seen so far in constant time, so the first repeat is found in a single pass.
@@ -134,15 +134,15 @@ Sets support the operations from mathematics:
 | symmetric difference | `a ^ b` | items in exactly one |
 
 ```python
-python_devs = {"Ada", "Grace", "Alan"}
-cs_devs = {"Grace", "Linus"}
-python_devs & cs_devs    # {'Grace'}
-python_devs - cs_devs    # {'Ada', 'Alan'}
+my_games = {"Celeste", "Hades", "Terraria"}
+your_games = {"Hades", "Minecraft"}
+my_games & your_games    # {'Hades'}
+my_games - your_games    # {'Celeste', 'Terraria'}
 ```
 
 There are method versions too: `a.union(b)`, `a.intersection(b)`, `a.difference(b)`.
 --- task
-Two network scans report the sets of device IDs online yesterday and today. Write `compare_scans(yesterday, today)` that returns a tuple of three **sorted lists**: `(new_devices, missing_devices, stable_devices)`.
+Your game's friends screen compares who was online yesterday and today (two sets of player names). Write `compare_scans(yesterday, today)` that returns a tuple of three **sorted lists**: `(new_players, missing_players, stable_players)`.
 
 ```python
 compare_scans({"A", "B", "C"}, {"B", "C", "D"})
@@ -167,8 +167,8 @@ def _():
     cf.equal(([], [], ["x", "y"]), cf.call("compare_scans", {"x", "y"}, {"y", "x"}))
     cf.equal((["c"], ["a", "b"], []), cf.call("compare_scans", {"a", "b"}, {"c"}))
 --- hints
-- New devices are in today but not yesterday: `today - yesterday`.
-- Missing devices: `yesterday - today`; stable: `yesterday & today`.
+- New players are in today but not yesterday: `today - yesterday`.
+- Missing players: `yesterday - today`; stable: `yesterday & today`.
 - `sorted()` turns each set into a sorted list.
 --- why
 Set difference and intersection express "new", "missing" and "stable" directly, and `sorted` gives a predictable order for display and testing.

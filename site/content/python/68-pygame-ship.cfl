@@ -1,0 +1,275 @@
+chapter: py-68
+title: Share your pygame game
+level: games
+summary: Get your pygame game to other players: bundle it into an app with PyInstaller, check your assets before a release, and put it on the web with pygbag so people can play it in a browser or on itch.io.
+
+=== lesson py-68-01
+title: Packaging with PyInstaller
+type: quiz
+minutes: 8
+skills: pygame, packaging
+--- explain
+Your friends probably don't have Python and pygame-ce installed. **PyInstaller** bundles your game, Python itself and pygame into a folder or a single program they can just run.
+
+Install it in the same environment as pygame-ce, then run it from your game folder:
+
+```
+python -m pip install pyinstaller
+pyinstaller --onefile --windowed --add-data "assets:assets" main.py
+```
+
+- `--onefile` makes **one** executable file instead of a folder of files. It's easier to share but starts a little more slowly, because it unpacks itself first.
+- `--windowed` (also `--noconsole`) hides the black console window on Windows and macOS. Leave it off while you're still debugging, so you can see errors.
+- `--add-data "assets:assets"` copies your `assets` folder into the bundle, at `assets`. PyInstaller doesn't know your game loads files at runtime, so without this the images and sounds are missing. (Older PyInstaller versions on Windows used a semicolon: `"assets;assets"`.)
+
+The finished game appears in the **`dist`** folder: `dist/main.exe` on Windows, `dist/main` on macOS and Linux. The `build` folder and `main.spec` file are working files. `main.spec` records your options, so later you can rebuild with just `pyinstaller main.spec`.
+
+Things to know:
+
+- PyInstaller makes a build **for the system you run it on**. To get a Windows `.exe` you build on Windows; for a Mac app, build on a Mac.
+- Paths built from `__file__`, as in the last chapter, keep working inside the bundle.
+- Antivirus programs sometimes flag freshly built one-file executables. Sharing the folder build (without `--onefile`), zipped, causes fewer false alarms.
+- Test the built game on a computer **without** Python, or at least from a different folder, before you share it.
+--- question
+Why do you need `--add-data "assets:assets"`?
+[x] PyInstaller only bundles code it can see being imported, not files your game opens while it runs
+[ ] It makes the executable smaller
+[ ] It's required for every PyInstaller build
+> Images, sounds and fonts are loaded at runtime with paths, so you must tell PyInstaller to copy them.
+--- question
+Where does PyInstaller put the finished game?
+[x] In the `dist` folder
+[ ] In the `build` folder
+[ ] Next to `main.py`
+> `build` holds temporary working files. The game you share is in `dist`.
+--- question
+You build on Windows. Who can run the result?
+[x] Windows players only. Build again on macOS or Linux for those systems.
+[ ] Everyone, on any system
+[ ] Only people who have Python installed
+> PyInstaller bundles the Python and pygame for the system it runs on.
+--- question
+Your packaged game opens and immediately closes, and you can't see why. What should you try first?
+[x] Rebuild without `--windowed` and run it from a terminal to see the error
+[ ] Reinstall Python
+[ ] Add `--onefile` twice
+> Without `--windowed` the console stays visible and shows the traceback, often a missing asset.
+
+=== lesson py-68-02
+title: Pre-release asset check
+type: code
+difficulty: 3
+minutes: 14
+skills: pygame, strings, sets, packaging
+--- objective
+Write a release-check tool that finds missing assets, file-name case mistakes and audio formats that may not work on the web.
+--- explain
+A classic shipping bug: the code loads `"player.png"`, but the file is called `Player.png`. On **Windows and macOS** file names usually ignore case, so the game works on your machine. On **Linux and on web servers** they don't, so the shipped game crashes or shows nothing.
+
+Another one: the web build (next lesson) plays **`.ogg`** audio everywhere, but `.mp3` and `.wav` can fail or be slow to load in some browsers, so it's safest to convert sounds to `.ogg` before a web release.
+
+A small check script, run before every release, catches these problems automatically. Sets make it quick:
+
+```python
+files = {"player.png", "Coin.png"}
+"coin.png" in files                       # False: exact match only
+lower = {f.lower(): f for f in files}     # "coin.png" → "Coin.png"
+```
+--- task
+Write `check_assets(used, files)`:
+
+- `used` is a list of asset file names your code loads (it may repeat names).
+- `files` is a list of the asset file names that actually exist.
+
+Return a list of problem strings, one per **distinct** used name, **sorted alphabetically by that used name**:
+
+- If the name exists exactly in `files`, there's no problem with it (but see the audio rule).
+- If it exists only with different capitals: `case mismatch: <used> vs <real file name>`.
+- If it doesn't exist at all: `missing: <used>`.
+- Separately, any used name that **exists** (exactly or with different case) and ends in `.mp3` or `.wav` (any capitals) also gets `convert to ogg: <used>`, after its other problem if it has one.
+
+```python
+check_assets(["player.png", "jump.wav", "coin.png", "boss.png", "player.png"],
+             ["player.png", "Coin.png", "jump.wav"])
+# ["missing: boss.png",
+#  "case mismatch: coin.png vs Coin.png",
+#  "convert to ogg: jump.wav"]
+```
+--- starter
+def check_assets(used, files):
+    problems = []
+    for name in used:
+        if name not in files:
+            problems.append("missing: " + name)
+    return problems
+
+
+if __name__ == "__main__":
+    used = ["player.png", "jump.wav", "coin.png", "boss.png", "player.png"]
+    files = ["player.png", "Coin.png", "jump.wav"]
+    for line in check_assets(used, files):
+        print(line)
+--- solution
+def check_assets(used, files):
+    exact = set(files)
+    by_lower = {}
+    for f in files:
+        by_lower[f.lower()] = f
+    problems = []
+    for name in sorted(set(used)):
+        exists = True
+        if name not in exact:
+            real = by_lower.get(name.lower())
+            if real is None:
+                problems.append("missing: " + name)
+                exists = False
+            else:
+                problems.append(f"case mismatch: {name} vs {real}")
+        if exists and name.lower().endswith((".mp3", ".wav")):
+            problems.append("convert to ogg: " + name)
+    return problems
+
+
+if __name__ == "__main__":
+    used = ["player.png", "jump.wav", "coin.png", "boss.png", "player.png"]
+    files = ["player.png", "Coin.png", "jump.wav"]
+    for line in check_assets(used, files):
+        print(line)
+--- tests
+@cf.test("the example")
+def _():
+    cf.equal(["missing: boss.png", "case mismatch: coin.png vs Coin.png", "convert to ogg: jump.wav"],
+             cf.call("check_assets", ["player.png", "jump.wav", "coin.png", "boss.png", "player.png"], ["player.png", "Coin.png", "jump.wav"]))
+
+@cf.test("everything fine")
+def _():
+    cf.equal([], cf.call("check_assets", ["a.png", "music.ogg", "a.png"], ["a.png", "music.ogg", "unused.png"]))
+    cf.equal([], cf.call("check_assets", [], ["a.png"]), "nothing used")
+
+@cf.test("audio rules", hidden=True)
+def _():
+    cf.equal(["case mismatch: hit.mp3 vs Hit.MP3", "convert to ogg: hit.mp3", "missing: theme.wav"],
+             cf.call("check_assets", ["theme.wav", "hit.mp3"], ["Hit.MP3"]))
+    cf.equal(["convert to ogg: Boom.WAV"], cf.call("check_assets", ["Boom.WAV"], ["Boom.WAV"]))
+
+@cf.test("each name reported once, sorted by name", hidden=True)
+def _():
+    cf.equal(["missing: a.png", "missing: b.png"], cf.call("check_assets", ["b.png", "a.png", "b.png"], []))
+--- hints
+- Loop over `sorted(set(used))` so each name is checked once, in order.
+- Build a dict from lowercase name to real name: `{f.lower(): f for f in files}`, then look up `name.lower()` in it.
+- `name.lower().endswith((".mp3", ".wav"))` checks both endings, whatever the capitals. Only add the ogg line if the file exists.
+--- why
+A set gives fast exact lookups, and a lowercase dictionary finds the "same name, different capitals" files that would break on Linux and the web. Looping over the sorted set of used names reports each asset once, in a predictable order, which makes the output easy to read and to test.
+--- mistakes
+- Looping over `used` directly, so repeated names are reported twice.
+- Reporting `convert to ogg` for files that are missing anyway.
+- Comparing only lowercase names, which hides the case mismatches the check is meant to find.
+
+=== lesson py-68-03
+title: Putting your game on the web with pygbag
+type: quiz
+minutes: 9
+skills: pygame, web, async
+--- explain
+**pygbag** turns a pygame-ce game into a web page using WebAssembly, the same technology CodeForge uses to run Python in your browser. Players need nothing but a browser, and you can upload the result to sites like **itch.io**.
+
+**1. Make the loop async.** A browser page can't run a `while True` loop that never lets go, so the loop goes inside an `async def main()` and gives control back to the browser once per frame:
+
+```python
+import asyncio
+import pygame
+
+async def main():
+    pygame.init()
+    screen = pygame.display.set_mode((640, 480))
+    clock = pygame.time.Clock()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+        # update and draw…
+        pygame.display.flip()
+        clock.tick(60)
+        await asyncio.sleep(0)   # let the browser breathe: keep it 0
+
+asyncio.run(main())
+```
+
+The same file still runs normally on your computer with `python main.py`.
+
+**2. Build it.** The game's entry file must be called **`main.py`**, inside the game folder:
+
+```
+python -m pip install pygbag
+pygbag meteor-dodge
+```
+
+pygbag builds the game into `meteor-dodge/build/web` and starts a local test server: open **http://localhost:8000** in your browser to play it. Check `pygbag --help` for the current options, for example to make a zip of `build/web` for uploading.
+
+**3. Publish.** On itch.io, create a new project, set its kind to **HTML**, upload the zip of the `build/web` folder, and tick **"This file will be played in the browser"**.
+
+Web tips: use `.ogg` for sounds, keep file names' capitals exactly right (web servers are case-sensitive), and expect the first load to take a few seconds while Python downloads.
+--- question
+Why does the game loop need `await asyncio.sleep(0)` for pygbag?
+[x] It hands control back to the browser once per frame, so the page can draw and handle input
+[ ] It slows the game down to 60 FPS
+[ ] It loads the assets
+> A browser tab runs your code and its own work on the same thread. Without the `await`, the loop never lets the page update.
+--- question
+What must the game's entry file be called for pygbag?
+[x] `main.py`
+[ ] `game.py`
+[ ] `index.html`
+> pygbag looks for `main.py` in the folder you give it.
+--- question
+Where does pygbag put the web build?
+[x] In the game folder's `build/web` folder
+[ ] In `dist`
+[ ] It uploads it to itch.io automatically
+> You zip that folder and upload it yourself.
+--- question
+Your game works on Windows, but in the browser the coin sprite is missing. What should you check first?
+[x] Whether the file name's capitals match the name in your code exactly
+[ ] Whether the browser supports PNG images
+[ ] Whether pygbag is the latest version
+> Web servers treat `Coin.png` and `coin.png` as different files. Your asset check from the last lesson catches this.
+--- question
+Which audio format is the safest choice for pygbag web builds?
+[x] `.ogg`
+[ ] `.mp3`
+[ ] `.mid`
+> `.ogg` works in every browser pygbag supports.
+
+=== lesson py-68-04
+title: Chapter exam — sharing your game
+type: exam
+minutes: 6
+skills: pygame, packaging, web
+--- question
+Which PyInstaller option hides the console window?
+[x] `--windowed`
+[ ] `--onefile`
+[ ] `--add-data`
+> `--onefile` packs everything into one file; `--add-data` copies assets.
+--- question
+What's the right way to find your assets folder so it works from any starting folder and inside a PyInstaller build?
+[x] Build the path from `os.path.dirname(os.path.abspath(__file__))`
+[ ] Use `os.getcwd()`
+[ ] Use the path `"C:/Users/me/game/assets"`
+> `os.getcwd()` is wherever the terminal happens to be, and a hard-coded path only works on your own computer.
+--- predict
+What does this print?
+```python
+files = {"Hero.png", "coin.png"}
+by_lower = {f.lower(): f for f in files}
+print("hero.png" in files, by_lower.get("hero.png"), by_lower.get("gem.png"))
+```
+> The exact check fails because of the capital H. The lowercase dictionary still finds the real name, and a name that isn't there gives `None`.
+--- question
+Which change is needed to run a pygame game with pygbag?
+[x] Put the loop in `async def main()` with `await asyncio.sleep(0)` each frame, and start it with `asyncio.run(main())`
+[ ] Rewrite the game in JavaScript
+[ ] Remove all images
+> The rest of the pygame code stays the same.

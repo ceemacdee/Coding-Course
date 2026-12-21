@@ -1,7 +1,7 @@
 chapter: py-16
 title: Error handling
 level: beginner
-summary: Catch and handle exceptions with try/except, clean up with else/finally, raise your own errors, and keep programs running when users make mistakes.
+summary: Catch and handle exceptions with try/except, raise your own errors, and keep games running when settings files or players give bad input.
 
 === lesson py-16-01
 title: try and except
@@ -26,17 +26,17 @@ print(value)   # 0
 - If the exception matches the `except` type, that block runs and the program **continues**.
 - Catch **specific** exception types — a bare `except:` hides bugs you didn't expect.
 --- task
-Write `parse_reading(text)` that converts `text` to a `float` and returns it. If the text isn't a valid number, return `None` instead of crashing.
+Your game reads the mouse sensitivity from a settings file that players can edit by hand. Write `parse_setting(text)` that converts `text` to a `float` and returns it. If the text isn't a valid number, return `None` instead of crashing, so the game can fall back to the default.
 
 ```python
-parse_reading("21.5")   # 21.5
-parse_reading("N/A")    # None
+parse_setting("21.5")   # 21.5
+parse_setting("N/A")    # None
 ```
 --- starter
-def parse_reading(text):
+def parse_setting(text):
     return float(text)
 --- solution
-def parse_reading(text):
+def parse_setting(text):
     try:
         return float(text)
     except ValueError:
@@ -44,13 +44,13 @@ def parse_reading(text):
 --- tests
 @cf.test("valid numbers")
 def _():
-    cf.equal(21.5, cf.call("parse_reading", "21.5"))
-    cf.equal(-3.0, cf.call("parse_reading", " -3 "), "parse_reading(' -3 ')")
+    cf.equal(21.5, cf.call("parse_setting", "21.5"))
+    cf.equal(-3.0, cf.call("parse_setting", " -3 "), "parse_setting(' -3 ')")
 
 @cf.test("invalid text returns None")
 def _():
-    cf.equal(None, cf.call("parse_reading", "N/A"))
-    cf.equal(None, cf.call("parse_reading", ""), "parse_reading('')")
+    cf.equal(None, cf.call("parse_setting", "N/A"))
+    cf.equal(None, cf.call("parse_setting", ""), "parse_setting('')")
 
 @cf.test("catches ValueError specifically", hidden=True)
 def _():
@@ -62,7 +62,7 @@ def _():
 - `float("N/A")` raises `ValueError`.
 - `except ValueError:` then `return None`.
 --- why
-If `float` succeeds, its result is returned from inside the `try`. If it raises `ValueError`, the `except` block runs and returns `None` — the caller decides what to do with missing data.
+If `float` succeeds, its result is returned from inside the `try`. If it raises `ValueError`, the `except` block runs and returns `None` — the caller decides what to do with a broken setting.
 --- mistakes
 - Using a bare `except:`, which would also hide unrelated bugs (like a typo in a variable name).
 - Catching `TypeError` instead — bad text produces `ValueError`.
@@ -80,20 +80,20 @@ A `try` can have several `except` clauses, plus two optional extras:
 
 ```python
 try:
-    result = total / count
+    ratio = kills / deaths
 except ZeroDivisionError:
-    print("No data")
+    print("No deaths yet")
 except TypeError:
     print("Bad data type")
 else:
-    print("Average:", result)   # runs only if no exception happened
+    print("K/D:", ratio)   # runs only if no exception happened
 finally:
     print("Done")               # runs no matter what
 ```
 
 `except (A, B):` catches either type. `except ValueError as e:` gives you the exception object, so you can show its message with `str(e)`.
 --- task
-Write `safe_divide(a, b)` that returns a tuple `(result, message)`:
+Your stats screen shows each player's K/D ratio (kills divided by deaths), and new players have 0 deaths. Write `safe_divide(a, b)` that returns a tuple `(result, message)`:
 
 - normal case → `(a / b, "ok")`
 - dividing by zero → `(None, "division by zero")`
@@ -156,44 +156,44 @@ Raising early is better than returning a strange value (like `-1`) that the call
 
 Choose a fitting built-in type: `ValueError` (right type, bad value), `TypeError` (wrong type), `KeyError`, `IndexError`…
 --- task
-Write `resistor_power(voltage, resistance)` that returns the power `V² / R` in watts.
+An explosion in your game does less damage the further away the target is. Write `blast_damage(power, distance)` that returns the damage `power² / distance`.
 
-- If `resistance` is 0 or negative, raise `ValueError` with the message `"resistance must be positive"`.
-- If `voltage` is negative, raise `ValueError` with the message `"voltage cannot be negative"`.
+- If `distance` is 0 or negative, raise `ValueError` with the message `"distance must be positive"`.
+- If `power` is negative, raise `ValueError` with the message `"power cannot be negative"`.
 --- starter
-def resistor_power(voltage, resistance):
-    return voltage ** 2 / resistance
+def blast_damage(power, distance):
+    return power ** 2 / distance
 --- solution
-def resistor_power(voltage, resistance):
-    if resistance <= 0:
-        raise ValueError("resistance must be positive")
-    if voltage < 0:
-        raise ValueError("voltage cannot be negative")
-    return voltage ** 2 / resistance
+def blast_damage(power, distance):
+    if distance <= 0:
+        raise ValueError("distance must be positive")
+    if power < 0:
+        raise ValueError("power cannot be negative")
+    return power ** 2 / distance
 --- tests
-@cf.test("computes power")
+@cf.test("computes damage")
 def _():
-    cf.near(0.25, cf.call("resistor_power", 5, 100))
+    cf.near(0.25, cf.call("blast_damage", 5, 100))
 
-@cf.test("rejects bad resistance")
+@cf.test("rejects bad distance")
 def _():
-    f = cf.fn("resistor_power")
+    f = cf.fn("blast_damage")
     cf.raises(ValueError, f, 5, 0)
     cf.raises(ValueError, f, 5, -10)
 
 @cf.test("error messages", hidden=True)
 def _():
-    f = cf.fn("resistor_power")
-    for args, msg in [((5, 0), "resistance must be positive"), ((-1, 10), "voltage cannot be negative")]:
+    f = cf.fn("blast_damage")
+    for args, msg in [((5, 0), "distance must be positive"), ((-1, 10), "power cannot be negative")]:
         try:
             f(*args)
-            cf.true(False, f"resistor_power{args} should raise ValueError")
+            cf.true(False, f"blast_damage{args} should raise ValueError")
         except ValueError as e:
-            cf.equal(msg, str(e), f"message for resistor_power{args}")
+            cf.equal(msg, str(e), f"message for blast_damage{args}")
 --- hints
 - Check the inputs at the start of the function.
-- `raise ValueError("resistance must be positive")`.
-- Only compute the power after both checks pass.
+- `raise ValueError("distance must be positive")`.
+- Only compute the damage after both checks pass.
 --- why
 Validating first means the function never produces a nonsense result (or a `ZeroDivisionError` with a confusing message). The caller gets a clear `ValueError` explaining what was wrong.
 --- mistakes
@@ -222,7 +222,7 @@ while True:
 
 This pattern appears in almost every interactive program. Add extra checks (like ranges) inside the `try` and `raise` or `continue` when they fail.
 --- task
-Write a program that asks `Speed (0-120): ` until the user enters a whole number between 0 and 120 (inclusive). For non-numbers print `Not a number`, for numbers out of range print `Out of range`. When valid, print `Speed set to N`.
+In your racing game's debug menu, write a program that asks `Speed (0-120): ` until the user enters a whole number between 0 and 120 (inclusive). For non-numbers print `Not a number`, for numbers out of range print `Out of range`. When valid, print `Speed set to N`.
 
 Example with inputs `fast`, `200`, `55`:
 
@@ -270,15 +270,15 @@ The loop only exits through `break` when the value is both numeric and in range.
 - Forgetting `continue` after "Not a number", so the range check uses an undefined or stale `speed`.
 
 === lesson py-16-05
-title: Contact manager — step 2: command interface
+title: Guild roster — step 2: chat commands
 type: project
 difficulty: 3
 minutes: 15
 skills: exceptions, dictionaries, loops, user-input
-project: py-contacts
+project: py-members
 continues: py-14-06
 --- objective
-Add a robust, menu-driven command loop to the contact manager.
+Add a robust command loop to the guild roster, like the slash commands in a game's chat box.
 --- explain
 Your functions from step 1 are in the editor. Now you'll give the manager a **command-line interface**: it reads commands until the user types `quit`, and it must never crash on bad input.
 
@@ -288,40 +288,40 @@ Keep your four functions and add a `main()` that repeatedly reads a command with
 
 | command | output |
 |---|---|
-| `add <name>;<phone>;<email>` | `Added <name>` or `Already exists: <name>` |
-| `find <name>` | `<name> | <phone> | <email>` or `Not found` |
+| `add <name>;<role>;<server>` | `Added <name>` or `Already exists: <name>` |
+| `find <name>` | `<name> | <role> | <server>` or `Not found` |
 | `search <text>` | one matching name per line, or `No matches` |
-| `delete <name>` | `Deleted <name>` or `Not found` |
+| `kick <name>` | `Kicked <name>` or `Not found` |
 | `quit` | `Goodbye` and stop |
 | anything else | `Unknown command` |
 
-If an `add` doesn't have exactly three `;`-separated parts, print `Usage: add name;phone;email`. Stop cleanly (as if `quit`) if input runs out (`EOFError`).
+If an `add` doesn't have exactly three `;`-separated parts, print `Usage: add name;role;server`. Stop cleanly (as if `quit`) if input runs out (`EOFError`).
 --- starter
-def add_contact(book, name, phone, email):
+def add_member(book, name, role, server):
     pass
 --- solution
-def add_contact(book, name, phone, email):
+def add_member(book, name, role, server):
     key = name.lower()
     if key in book:
         return False
-    book[key] = {"name": name, "phone": phone, "email": email}
+    book[key] = {"name": name, "role": role, "server": server}
     return True
 
 
-def find_contact(book, name):
+def find_member(book, name):
     return book.get(name.lower())
 
 
 def search(book, text):
     needle = text.lower()
     found = []
-    for contact in book.values():
-        if needle in contact["name"].lower() or needle in contact["email"].lower():
-            found.append(contact["name"])
+    for member in book.values():
+        if needle in member["name"].lower() or needle in member["server"].lower():
+            found.append(member["name"])
     return sorted(found)
 
 
-def delete_contact(book, name):
+def kick_member(book, name):
     key = name.lower()
     if key not in book:
         return False
@@ -345,16 +345,16 @@ def main():
         elif command == "add":
             parts = rest.split(";")
             if len(parts) != 3:
-                print("Usage: add name;phone;email")
+                print("Usage: add name;role;server")
                 continue
-            name, phone, email = parts[0].strip(), parts[1].strip(), parts[2].strip()
-            if add_contact(book, name, phone, email):
+            name, role, server = parts[0].strip(), parts[1].strip(), parts[2].strip()
+            if add_member(book, name, role, server):
                 print(f"Added {name}")
             else:
                 print(f"Already exists: {name}")
         elif command == "find":
-            c = find_contact(book, rest)
-            print(f"{c['name']} | {c['phone']} | {c['email']}" if c else "Not found")
+            c = find_member(book, rest)
+            print(f"{c['name']} | {c['role']} | {c['server']}" if c else "Not found")
         elif command == "search":
             matches = search(book, rest)
             if matches:
@@ -362,10 +362,10 @@ def main():
                     print(m)
             else:
                 print("No matches")
-        elif command == "delete":
-            c = find_contact(book, rest)
-            if c and delete_contact(book, rest):
-                print(f"Deleted {c['name']}")
+        elif command == "kick":
+            c = find_member(book, rest)
+            if c and kick_member(book, rest):
+                print(f"Kicked {c['name']}")
             else:
                 print("Not found")
         else:
@@ -387,28 +387,28 @@ def expect(lines, outputs):
 
 @cf.test("add, find and quit")
 def _():
-    expect(["add Ada Lovelace;555-0101;ada@engine.org", "find ada lovelace", "quit"],
-           ["Added Ada Lovelace", "Ada Lovelace | 555-0101 | ada@engine.org", "Goodbye"])
+    expect(["add Lara Swift;healer;eu-west", "find lara swift", "quit"],
+           ["Added Lara Swift", "Lara Swift | healer | eu-west", "Goodbye"])
 
 @cf.test("duplicates, search and delete")
 def _():
-    expect(["add Ada;1;a@x.io", "add ADA;2;b@x.io", "add Alan;3;alan@x.io", "search a", "delete ada", "find Ada", "quit"],
-           ["Added Ada", "Already exists: ADA", "Added Alan", "Ada\nAlan", "Deleted Ada", "Not found", "Goodbye"])
+    expect(["add Ada;tank;eu", "add ADA;dps;us", "add Alan;healer;eu", "search a", "kick ada", "find Ada", "quit"],
+           ["Added Ada", "Already exists: ADA", "Added Alan", "Ada\nAlan", "Kicked Ada", "Not found", "Goodbye"])
 
 @cf.test("bad commands don't crash")
 def _():
-    expect(["add only-a-name", "dance", "search zzz", "delete ghost", "quit"],
-           ["Usage: add name;phone;email", "Unknown command", "No matches", "Not found", "Goodbye"])
+    expect(["add only-a-name", "dance", "search zzz", "kick ghost", "quit"],
+           ["Usage: add name;role;server", "Unknown command", "No matches", "Not found", "Goodbye"])
 
 @cf.test("end of input stops cleanly", hidden=True)
 def _():
-    expect(["add Grace;9;g@navy.mil"], ["Added Grace", "Goodbye"])
+    expect(["add Grace;healer;us-east"], ["Added Grace", "Goodbye"])
 
 @cf.test("functions still importable", hidden=True)
 def _():
     book = {}
-    cf.equal(True, cf.call("add_contact", book, "Linus", "4", "l@k.org"))
-    cf.equal(["Linus"], cf.call("search", book, "K.ORG"))
+    cf.equal(True, cf.call("add_member", book, "Linus", "tank", "oceania"))
+    cf.equal(["Linus"], cf.call("search", book, "OCEAN"))
 --- hints
 - `line.partition(" ")` splits into `(command, " ", rest)` — handy for commands with arguments.
 - Wrap `input("> ")` in `try`/`except EOFError` and treat it like `quit`.
@@ -417,7 +417,7 @@ def _():
 The loop only parses commands and prints results; the data logic stays in the tested step-1 functions. Validating the `add` arguments and catching `EOFError` means no input can crash the program, and the `__main__` guard keeps the functions importable.
 --- mistakes
 - Calling `main()` without the `if __name__ == "__main__":` guard — the tests importing your file would start the loop.
-- Unpacking `name, phone, email = rest.split(";")` before checking the length → `ValueError`.
+- Unpacking `name, role, server = rest.split(";")` before checking the length → `ValueError`.
 
 === lesson py-16-06
 title: Chapter exam — error handling

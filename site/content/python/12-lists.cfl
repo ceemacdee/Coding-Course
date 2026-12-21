@@ -1,7 +1,7 @@
 chapter: py-12
 title: Lists
 level: beginner
-summary: Store ordered collections in lists — create, index, slice, modify, loop over, sort and search them, and build lists of lists.
+summary: Store ordered game data in lists (party members, quest logs, lap times, tile maps): create, index, slice, change, loop over, sort and search them.
 
 === lesson py-12-01
 title: Creating and indexing lists
@@ -15,28 +15,28 @@ Create lists and read items by index.
 A **list** holds an ordered collection of values in square brackets:
 
 ```python
-planets = ["Mercury", "Venus", "Earth", "Mars"]
-readings = [21.5, 22.0, 19.8]
-mixed = ["R2", 2, True]       # any types are allowed
+party = ["Knight", "Mage", "Rogue", "Bard"]
+hits = [21.5, 22.0, 19.8]
+mixed = ["Slime", 2, True]    # any types are allowed
 empty = []
 ```
 
 Lists use the **same indexing and slicing** as strings:
 
 ```python
-planets[0]     # "Mercury"
-planets[-1]    # "Mars"
-planets[1:3]   # ["Venus", "Earth"]
-len(planets)   # 4
+party[0]       # "Knight"
+party[-1]      # "Bard"
+party[1:3]     # ["Mage", "Rogue"]
+len(party)     # 4
 ```
 
 The big difference from strings: lists are **mutable** — you can change them after creating them.
 --- task
-Write `summarize(items)` that returns a string describing a non-empty list:
+Your backpack screen shows a one-line summary. Write `summarize(items)` that returns a string describing a non-empty list:
 
 ```python
-summarize(["bolt", "nut", "gear"])   # "3 items: first=bolt, last=gear"
-summarize([7])                       # "1 items: first=7, last=7"
+summarize(["sword", "shield", "potion"])   # "3 items: first=sword, last=potion"
+summarize([7])                             # "1 items: first=7, last=7"
 ```
 --- starter
 def summarize(items):
@@ -45,9 +45,9 @@ def summarize(items):
 def summarize(items):
     return f"{len(items)} items: first={items[0]}, last={items[-1]}"
 --- tests
-@cf.test("three parts")
+@cf.test("three items")
 def _():
-    cf.equal("3 items: first=bolt, last=gear", cf.call("summarize", ["bolt", "nut", "gear"]))
+    cf.equal("3 items: first=sword, last=potion", cf.call("summarize", ["sword", "shield", "potion"]))
 
 @cf.test("single item and numbers", hidden=True)
 def _():
@@ -84,18 +84,18 @@ Because lists are mutable, they have methods that change them **in place**:
 | `x in items` | True if `x` is in the list |
 
 ```python
-queue = ["scan", "move"]
-queue.append("report")      # ['scan', 'move', 'report']
-first = queue.pop(0)        # 'scan'; queue is ['move', 'report']
+spawns = ["goblin", "orc"]
+spawns.append("troll")      # ['goblin', 'orc', 'troll']
+first = spawns.pop(0)       # 'goblin'; spawns is ['orc', 'troll']
 ```
 --- task
-A rover keeps a list of `tasks`. Write `apply_command(tasks, command)` that changes the list **in place** according to the command string and returns nothing:
+Your RPG keeps the quest log as a list called `tasks`. Write `apply_command(tasks, command)` that changes the list **in place** according to the command string and returns nothing:
 
 | command | effect |
 |---|---|
 | `"add X"` | append `X` |
 | `"urgent X"` | insert `X` at the front |
-| `"done"` | remove the first task (do nothing if the list is empty) |
+| `"done"` | remove the first quest (do nothing if the list is empty) |
 | `"drop X"` | remove `X` if it's in the list |
 --- starter
 def apply_command(tasks, command):
@@ -124,21 +124,21 @@ def apply(tasks, *commands):
 
 @cf.test("add and urgent")
 def _():
-    cf.equal(["charge", "scan", "drill"], apply(["scan"], "add drill", "urgent charge"))
+    cf.equal(["heal", "rats", "boss"], apply(["rats"], "add boss", "urgent heal"))
 
-@cf.test("done removes the first task")
+@cf.test("done removes the first quest")
 def _():
-    cf.equal(["drill"], apply(["scan", "drill"], "done"))
+    cf.equal(["boss"], apply(["rats", "boss"], "done"))
     cf.equal([], apply([], "done"), "done on an empty list")
 
-@cf.test("drop removes a named task", hidden=True)
+@cf.test("drop removes a named quest", hidden=True)
 def _():
-    cf.equal(["scan"], apply(["scan", "photo"], "drop photo"))
-    cf.equal(["scan"], apply(["scan"], "drop missing"), "drop of a task that isn't there")
-    cf.equal(["take photo"], apply([], "add take photo"), "task names with spaces")
+    cf.equal(["rats"], apply(["rats", "chest"], "drop chest"))
+    cf.equal(["rats"], apply(["rats"], "drop missing"), "drop of a quest that isn't there")
+    cf.equal(["find the key"], apply([], "add find the key"), "quest names with spaces")
 --- hints
 - Handle `"done"` first; for the others, split into action and name with `command.split(" ", 1)`.
-- `split(" ", 1)` splits only at the first space, so task names can contain spaces.
+- `split(" ", 1)` splits only at the first space, so quest names can contain spaces.
 - Check `if tasks:` before popping, and `if name in tasks:` before removing.
 --- why
 The methods modify the list object that was passed in, so the caller sees the changes without anything being returned. Guarding `pop` and `remove` prevents errors on empty lists or missing names.
@@ -158,20 +158,20 @@ Loop over list items, and use `enumerate` when you need positions too.
 A `for` loop visits each item of a list:
 
 ```python
-for name in ["Ada", "Grace", "Alan"]:
+for name in ["Zed", "Mira", "Kai"]:
     print(name)
 ```
 
 When you also need the **index**, use `enumerate`:
 
 ```python
-for i, name in enumerate(["Ada", "Grace"]):
-    print(i, name)        # 0 Ada / 1 Grace
+for i, name in enumerate(["Zed", "Mira"]):
+    print(i, name)        # 0 Zed / 1 Mira
 ```
 
 To **build a new list** from an existing one, start with an empty list and `append` inside the loop.
 --- task
-Write `flag_outliers(values, limit)` that returns a **new list** of the **indexes** of values whose absolute value is greater than `limit`.
+Your anti-cheat checks every player's horizontal speed each frame (negative means moving left). Write `flag_outliers(values, limit)` that returns a **new list** of the **indexes** (player slots) whose speed has an absolute value greater than `limit`.
 
 ```python
 flag_outliers([0.2, -3.5, 1.0, 4.2], 3)   # [1, 3]
@@ -237,7 +237,7 @@ Two ways to sort:
 - `sorted(items)` returns a **new** sorted list and leaves the original alone.
 - `items.sort()` sorts the list **in place** and returns `None` — so `x = items.sort()` sets `x` to `None`!
 --- task
-Write `podium(times)` that takes a list of race times (seconds) and returns a **new list** of the **three fastest** times, fastest first. If there are fewer than three times, return them all sorted. Also write `average(times)` that returns the mean rounded to 2 decimals (or `0` for an empty list).
+Write `podium(times)` that takes a list of lap times (seconds) from your racing game and returns a **new list** of the **three fastest** times, fastest first. If there are fewer than three times, return them all sorted. Also write `average(times)` that returns the mean rounded to 2 decimals (or `0` for an empty list).
 --- starter
 def podium(times):
     pass
@@ -293,7 +293,7 @@ skills: lists, loops
 --- objective
 Represent grids as lists of lists and walk them with nested loops.
 --- explain
-A list can contain other lists — perfect for **grids** like game boards, images or sensor arrays:
+A list can contain other lists — perfect for **grids** like game boards, tile maps or heightmaps:
 
 ```python
 grid = [
@@ -313,19 +313,19 @@ for row in grid:
         print(value)
 ```
 --- task
-A thermal camera returns a grid of temperatures. Write:
+Your terrain generator builds a **heightmap**: a grid of heights, where negative numbers are below sea level. Write:
 
-- `hottest(grid)` — returns `(row, col)` of the hottest cell (the first one if tied).
+- `highest(grid)` — returns `(row, col)` of the highest tile, where the boss tower goes (the first one if tied).
 - `row_averages(grid)` — returns a list with each row's average, rounded to 1 decimal.
 --- starter
-def hottest(grid):
+def highest(grid):
     pass
 
 
 def row_averages(grid):
     pass
 --- solution
-def hottest(grid):
+def highest(grid):
     best = None
     position = None
     for r, row in enumerate(grid):
@@ -344,18 +344,18 @@ def row_averages(grid):
 --- tests
 GRID = [[20.5, 21.0, 22.5], [23.0, 35.5, 21.0], [19.0, 18.5, 35.5]]
 
-@cf.test("hottest cell")
+@cf.test("highest tile")
 def _():
-    cf.equal((1, 1), cf.call("hottest", GRID))
+    cf.equal((1, 1), cf.call("highest", GRID))
 
 @cf.test("row averages")
 def _():
     cf.equal([21.3, 26.5, 24.3], cf.call("row_averages", GRID))
 
-@cf.test("negative temperatures and single cells", hidden=True)
+@cf.test("below sea level and single tiles", hidden=True)
 def _():
-    cf.equal((0, 1), cf.call("hottest", [[-5, -1], [-3, -2]]), "all negative")
-    cf.equal((0, 0), cf.call("hottest", [[7]]), "single cell")
+    cf.equal((0, 1), cf.call("highest", [[-5, -1], [-3, -2]]), "all negative")
+    cf.equal((0, 0), cf.call("highest", [[7]]), "single cell")
     cf.equal([7.0], cf.call("row_averages", [[7]]), "single cell averages")
 --- hints
 - Use `enumerate` on both the grid (rows) and each row (columns) to know the position.
@@ -416,7 +416,7 @@ Which statement creates an independent copy of `data`?
 > A full slice builds a new list with the same items.
 
 === lesson py-12-07
-title: Inventory report
+title: Shop restock report
 type: challenge
 difficulty: 3
 minutes: 12
@@ -427,11 +427,11 @@ Process parallel lists and produce a formatted report.
 Sometimes related data arrives as **parallel lists** — the item at index `i` in one list belongs with the item at index `i` in another. `zip()` pairs them up:
 
 ```python
-for name, qty in zip(["bolt", "nut"], [40, 12]):
+for name, qty in zip(["arrow", "potion"], [40, 12]):
     print(name, qty)
 ```
 --- task
-Write `restock_report(names, quantities, minimum)` that returns a **list of strings**, one per item whose quantity is **below** `minimum`, in the original order, formatted as:
+The shopkeeper in your RPG restocks every morning. Write `restock_report(names, quantities, minimum)` that returns a **list of strings**, one per item whose quantity is **below** `minimum`, in the original order, formatted as:
 
 ```
 "<name>: <qty> (order <minimum - qty>)"
@@ -440,8 +440,8 @@ Write `restock_report(names, quantities, minimum)` that returns a **list of stri
 Items with quantity 0 should say `OUT OF STOCK` instead: `"<name>: OUT OF STOCK (order <minimum>)"`.
 
 ```python
-restock_report(["bolt", "gear", "fuse"], [40, 3, 0], 10)
-# ["gear: 3 (order 7)", "fuse: OUT OF STOCK (order 10)"]
+restock_report(["arrow", "potion", "bomb"], [40, 3, 0], 10)
+# ["potion: 3 (order 7)", "bomb: OUT OF STOCK (order 10)"]
 ```
 --- starter
 def restock_report(names, quantities, minimum):
@@ -460,7 +460,7 @@ def restock_report(names, quantities, minimum):
 --- tests
 @cf.test("example")
 def _():
-    cf.equal(["gear: 3 (order 7)", "fuse: OUT OF STOCK (order 10)"], cf.call("restock_report", ["bolt", "gear", "fuse"], [40, 3, 0], 10))
+    cf.equal(["potion: 3 (order 7)", "bomb: OUT OF STOCK (order 10)"], cf.call("restock_report", ["arrow", "potion", "bomb"], [40, 3, 0], 10))
 
 @cf.test("nothing to restock")
 def _():

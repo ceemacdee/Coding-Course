@@ -29,53 +29,53 @@ show_banner()   # and again
 
 Functions let you write something once and reuse it, and give a meaningful name to a chunk of logic.
 --- task
-Define a function `beep()` that prints `BEEP`. Then call it **three** times so the program prints:
+In a space shooter, every shot makes a sound effect. Define a function `shoot()` that prints `PEW`. Then call it **three** times so the program prints:
 
 ```
-BEEP
-BEEP
-BEEP
+PEW
+PEW
+PEW
 ```
 --- starter
-# define beep() here
+# define shoot() here
 
 --- solution
-def beep():
-    print("BEEP")
+def shoot():
+    print("PEW")
 
-beep()
-beep()
-beep()
+shoot()
+shoot()
+shoot()
 --- tests
-@cf.test("prints BEEP three times")
+@cf.test("prints PEW three times")
 def _():
-    cf.output("BEEP\nBEEP\nBEEP", cf.run())
+    cf.output("PEW\nPEW\nPEW", cf.run())
 
-@cf.test("defines beep()")
+@cf.test("defines shoot()")
 def _():
-    cf.require(cf.defines("beep"), "Define a function named beep with def beep():")
+    cf.require(cf.defines("shoot"), "Define a function named shoot with def shoot():")
     import ast
-    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "beep"]
-    cf.require(len(calls) == 3, "Call beep() three times.")
+    calls = [n for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "shoot"]
+    cf.require(len(calls) == 3, "Call shoot() three times.")
 
-@cf.test("beep() prints one line per call", hidden=True)
+@cf.test("shoot() prints one line per call", hidden=True)
 def _():
     m = cf.module()
     import io, sys
     out = io.StringIO(); old = sys.stdout; sys.stdout = out
     try:
-        m.beep()
+        m.shoot()
     finally:
         sys.stdout = old
-    cf.output("BEEP", out.getvalue(), "Output of one beep() call")
+    cf.output("PEW", out.getvalue(), "Output of one shoot() call")
 --- hints
-- Write `def beep():` followed by an indented `print("BEEP")`.
-- Calling a function needs brackets: `beep()`.
+- Write `def shoot():` followed by an indented `print("PEW")`.
+- Calling a function needs brackets: `shoot()`.
 - Put the three calls at the left edge, after the definition.
 --- why
-The definition teaches Python what `beep` means; each call runs the body once, so three calls print three lines.
+The definition teaches Python what `shoot` means; each call runs the body once, so three calls print three lines.
 --- mistakes
-- Writing `beep` without brackets — that refers to the function but doesn't call it.
+- Writing `shoot` without brackets — that refers to the function but doesn't call it.
 - Indenting the calls so they become part of the function body.
 
 === lesson py-11-02
@@ -173,47 +173,47 @@ total = area(3, 4) + area(2, 5)   # 12 + 10
 
 Most useful functions **return** rather than print — that makes them reusable and testable.
 --- task
-Write `celsius_to_fahrenheit(c)` that **returns** the Fahrenheit temperature using `F = C × 9/5 + 32`.
+Write `crit_damage(d)` that **returns** the damage of a critical hit: one and a half times the normal damage `d`, plus 10.
 
-Also write `is_freezing(c)` that **returns** `True` when the Celsius temperature is 0 or below, otherwise `False`.
+Also write `is_dead(hp)` that **returns** `True` when the health `hp` is 0 or below, otherwise `False`.
 
 Don't print anything inside the functions.
 --- starter
-def celsius_to_fahrenheit(c):
-    print(c * 9 / 5 + 32)
+def crit_damage(d):
+    print(d * 1.5 + 10)
 
 
-def is_freezing(c):
+def is_dead(hp):
     pass
 --- solution
-def celsius_to_fahrenheit(c):
-    return c * 9 / 5 + 32
+def crit_damage(d):
+    return d * 1.5 + 10
 
 
-def is_freezing(c):
-    return c <= 0
+def is_dead(hp):
+    return hp <= 0
 --- tests
-@cf.test("celsius_to_fahrenheit(100) returns 212")
+@cf.test("crit_damage(100) returns 160")
 def _():
-    cf.near(212.0, cf.call("celsius_to_fahrenheit", 100))
+    cf.near(160.0, cf.call("crit_damage", 100))
 
-@cf.test("other conversions")
+@cf.test("other crit hits")
 def _():
-    cf.near(32.0, cf.call("celsius_to_fahrenheit", 0), what="celsius_to_fahrenheit(0)")
-    cf.near(-40.0, cf.call("celsius_to_fahrenheit", -40), what="celsius_to_fahrenheit(-40)")
-    cf.near(98.6, cf.call("celsius_to_fahrenheit", 37), what="celsius_to_fahrenheit(37)")
+    cf.near(10.0, cf.call("crit_damage", 0), what="crit_damage(0)")
+    cf.near(46.0, cf.call("crit_damage", 24), what="crit_damage(24)")
+    cf.near(65.5, cf.call("crit_damage", 37), what="crit_damage(37)")
 
-@cf.test("is_freezing returns booleans")
+@cf.test("is_dead returns booleans")
 def _():
-    cf.equal(True, cf.call("is_freezing", -5), "is_freezing(-5)")
-    cf.equal(True, cf.call("is_freezing", 0), "is_freezing(0)")
-    cf.equal(False, cf.call("is_freezing", 0.5), "is_freezing(0.5)")
+    cf.equal(True, cf.call("is_dead", -5), "is_dead(-5)")
+    cf.equal(True, cf.call("is_dead", 0), "is_dead(0)")
+    cf.equal(False, cf.call("is_dead", 0.5), "is_dead(0.5)")
 --- hints
 - Replace `print(...)` with `return ...`.
-- A comparison already produces `True`/`False`, so `return c <= 0` is enough.
-- No `if` statement is needed in `is_freezing`.
+- A comparison already produces `True`/`False`, so `return hp <= 0` is enough.
+- No `if` statement is needed in `is_dead`.
 --- why
-Returning the number lets callers use it (the tests compare it). `c <= 0` evaluates to a boolean, which can be returned directly — writing `if c <= 0: return True else: return False` would be longer but equivalent.
+Returning the number lets callers use it (the tests compare it). `hp <= 0` evaluates to a boolean, which can be returned directly — writing `if hp <= 0: return True else: return False` would be longer but equivalent.
 --- mistakes
 - Printing instead of returning — the caller receives `None`.
 - Returning the string `"True"` instead of the boolean `True`.
@@ -230,54 +230,54 @@ Give parameters default values and call functions with keyword arguments.
 A parameter can have a **default value**, used when the caller leaves it out:
 
 ```python
-def power(base, exponent=2):
-    return base ** exponent
+def heal(hp, amount=25):
+    return hp + amount
 
-power(5)        # 25  (exponent defaults to 2)
-power(2, 10)    # 1024
+heal(50)        # 75  (amount defaults to 25)
+heal(50, 40)    # 90
 ```
 
 Callers can also name arguments — **keyword arguments** — which makes calls readable and lets you skip or reorder optional ones:
 
 ```python
-power(exponent=3, base=4)   # 64
+heal(amount=10, hp=80)   # 90
 ```
 
 Parameters with defaults must come **after** those without.
 --- task
-Write `format_reading(value, unit="V", decimals=2)` that returns a string like `"3.30 V"` — the value rounded/formatted to `decimals` places, a space, then the unit.
+Write `format_stat(value, unit="HP", decimals=2)` for a character sheet. It returns a string like `"3.30 HP"` — the value rounded/formatted to `decimals` places, a space, then the unit.
 
 ```python
-format_reading(3.3)                  # "3.30 V"
-format_reading(0.12345, "A", 3)      # "0.123 A"
-format_reading(12, decimals=0)       # "12 V"
+format_stat(3.3)                  # "3.30 HP"
+format_stat(0.12345, "MP", 3)     # "0.123 MP"
+format_stat(12, decimals=0)       # "12 HP"
 ```
 --- starter
-def format_reading(value):
+def format_stat(value):
     return str(value)
 --- solution
-def format_reading(value, unit="V", decimals=2):
+def format_stat(value, unit="HP", decimals=2):
     return f"{value:.{decimals}f} {unit}"
 --- tests
-@cf.test("defaults: format_reading(3.3)")
+@cf.test("defaults: format_stat(3.3)")
 def _():
-    cf.equal("3.30 V", cf.call("format_reading", 3.3))
+    cf.equal("3.30 HP", cf.call("format_stat", 3.3))
 
 @cf.test("all arguments")
 def _():
-    cf.equal("0.123 A", cf.call("format_reading", 0.12345, "A", 3))
+    cf.equal("0.123 MP", cf.call("format_stat", 0.12345, "MP", 3))
 
 @cf.test("keyword argument")
 def _():
-    f = cf.fn("format_reading")
-    cf.equal("12 V", cf.guard(f, 12, decimals=0), "format_reading(12, decimals=0)")
-    cf.equal("1.50 W", cf.guard(f, 1.5, unit="W"), "format_reading(1.5, unit='W')")
+    f = cf.fn("format_stat")
+    cf.equal("12 HP", cf.guard(f, 12, decimals=0), "format_stat(12, decimals=0)")
+    cf.equal("1.50 XP", cf.guard(f, 1.5, unit="XP"), "format_stat(1.5, unit='XP')")
 --- hints
-- Add the parameters with defaults: `def format_reading(value, unit="V", decimals=2):`.
+- Add the parameters with defaults: `def format_stat(value, unit="HP", decimals=2):`.
 - Format specifiers can be nested: `f"{value:.{decimals}f}"` uses the `decimals` variable.
 - Return the formatted number, a space, and the unit.
 --- why
-Defaults make the common case short (`format_reading(3.3)`) while still allowing full control. The nested `{decimals}` inside the format spec builds the specifier `.2f`, `.3f`, … at runtime.
+Defaults make the common case short (`format_stat(3.3)`) while still allowing full control. The nested `{decimals}` inside the format spec builds the specifier `.2f`, `.3f`, … at runtime.
 --- mistakes
 - Putting a defaulted parameter before a required one (`SyntaxError`).
 - Using `round(value, decimals)`, which drops trailing zeros (`3.3` instead of `3.30`).
@@ -302,7 +302,7 @@ low, high = min_max(4, 9, 1)   # low = 1, high = 9
 
 You'll learn more about tuples in their own chapter; for now, "comma-separated return + unpacking" is all you need.
 --- task
-Write `split_time(total_seconds)` that returns **three** values: hours, minutes and seconds.
+Your game shows total playtime. Write `split_time(total_seconds)` that returns **three** values: hours, minutes and seconds.
 
 ```python
 h, m, s = split_time(3725)   # 1, 2, 5
@@ -346,9 +346,9 @@ skills: functions
 A **docstring** is a string literal placed first inside a function. It documents what the function does, and tools (and `help()`) can display it:
 
 ```python
-def kinetic_energy(mass, velocity):
-    """Return kinetic energy in joules for mass in kg and velocity in m/s."""
-    return 0.5 * mass * velocity ** 2
+def damage_after_armor(damage, armor):
+    """Return the damage left after armor (each armor point blocks 1%)."""
+    return damage * (100 - armor) / 100
 ```
 
 Good functions:
@@ -394,7 +394,7 @@ Where must a docstring be placed?
 > Only a string that is the very first statement is treated as the docstring.
 
 === lesson py-11-07
-title: Robot movement simulator
+title: Grid hero movement
 type: challenge
 difficulty: 3
 minutes: 12
@@ -402,7 +402,7 @@ skills: functions, conditionals, loops
 --- objective
 Design several small functions that work together.
 --- explain
-Larger programs are built from small functions that each do one job. A robot that moves on a grid is a classic example used in robotics: you track its **position** (x, y) and **heading** (N, E, S, W), and process commands one at a time.
+Larger programs are built from small functions that each do one job. A hero who moves on a tile grid (as in a dungeon crawler or a board game) is a classic example: you track its **position** (x, y) and **heading** (N, E, S, W), and process commands one at a time.
 
 ```
         N (y+1)

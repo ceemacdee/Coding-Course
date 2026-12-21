@@ -1,7 +1,7 @@
 chapter: py-08
 title: Conditional statements
 level: beginner
-summary: Make programs choose what to do with if, elif and else, nest decisions, and write compact conditional expressions.
+summary: Make programs choose what to do with if, elif and else, nest decisions, and write compact conditional expressions — the decisions behind every enemy, door and health bar.
 
 === lesson py-08-01
 title: if statements
@@ -28,47 +28,47 @@ The rules:
 - The block underneath is **indented** (4 spaces is standard). Indentation is how Python knows which lines belong to the `if`.
 - The first line that is *not* indented is back outside the `if` and always runs.
 --- task
-Given `pressure` (set at the top), print `ALERT: pressure high` **only if** pressure is greater than 120. Then always print `Check done`.
+In a stealth game, `noise` (set at the top) is how loud the player is. Print `ALERT: guards heard you` **only if** noise is greater than 120. Then always print `Turn done`.
 
-For `pressure = 135` the output is:
+For `noise = 135` the output is:
 
 ```
-ALERT: pressure high
-Check done
+ALERT: guards heard you
+Turn done
 ```
 --- starter
-pressure = 135
+noise = 135
 --- solution
-pressure = 135
-if pressure > 120:
-    print("ALERT: pressure high")
-print("Check done")
+noise = 135
+if noise > 120:
+    print("ALERT: guards heard you")
+print("Turn done")
 --- tests
-@cf.test("high pressure triggers the alert")
+@cf.test("high noise triggers the alert")
 def _():
-    cf.output("ALERT: pressure high\nCheck done", cf.run())
+    cf.output("ALERT: guards heard you\nTurn done", cf.run())
 
-@cf.test("normal pressure: no alert")
+@cf.test("normal noise: no alert")
 def _():
-    cf.output("Check done", cf.run_with(pressure=100))
+    cf.output("Turn done", cf.run_with(noise=100))
 
 @cf.test("exactly 120 is not high", hidden=True)
 def _():
-    cf.output("Check done", cf.run_with(pressure=120))
+    cf.output("Turn done", cf.run_with(noise=120))
 
 @cf.test("uses an if statement")
 def _():
     import ast
     cf.require(cf.uses(ast.If), "Use an if statement.")
 --- hints
-- Start with `if pressure > 120:` — don't forget the colon.
+- Start with `if noise > 120:` — don't forget the colon.
 - Indent the alert `print` by 4 spaces so it belongs to the `if`.
-- `print("Check done")` is not indented, so it always runs.
+- `print("Turn done")` is not indented, so it always runs.
 --- why
-The indented `print` only runs when `pressure > 120` is True. The final `print` is outside the block, so it runs either way.
+The indented `print` only runs when `noise > 120` is True. The final `print` is outside the block, so it runs either way.
 --- mistakes
 - Forgetting the colon → `SyntaxError: expected ':'`.
-- Indenting `print("Check done")` too, so it only appears when the alert fires.
+- Indenting `print("Turn done")` too, so it only appears when the alert fires.
 
 === lesson py-08-02
 title: else — the other path
@@ -90,7 +90,7 @@ else:
 
 Exactly one of the two blocks runs — never both, never neither. `else` has no condition of its own and also ends with a colon.
 --- task
-A number-checking program has `n` set at the top. Print `even` if `n` is even, otherwise print `odd`.
+A board game decides whose turn it is from the turn number `n`, set at the top. Print `even` if `n` is even, otherwise print `odd`.
 
 (Hint from the arithmetic chapter: a number is even when `n % 2 == 0`.)
 --- starter
@@ -153,23 +153,23 @@ else:
 
 Because order matters, put the most specific (or highest) checks first. For `speed = 120`, only "too fast" prints — even though `speed > 60` is also true.
 --- task
-Classify a battery `charge` percentage (0–100):
+Choose the colour of the player's health bar from their `health` percentage (0–100):
 
-| charge | print |
+| health | print |
 |---|---|
 | 80 or more | `FULL` |
 | 40 to 79 | `GOOD` |
 | 15 to 39 | `LOW` |
 | below 15 | `CRITICAL` |
 --- starter
-charge = 55
+health = 55
 --- solution
-charge = 55
-if charge >= 80:
+health = 55
+if health >= 80:
     print("FULL")
-elif charge >= 40:
+elif health >= 40:
     print("GOOD")
-elif charge >= 15:
+elif health >= 15:
     print("LOW")
 else:
     print("CRITICAL")
@@ -181,21 +181,21 @@ def _():
 @cf.test("90 is FULL, 20 is LOW, 5 is CRITICAL")
 def _():
     for value, label in [(90, "FULL"), (20, "LOW"), (5, "CRITICAL")]:
-        cf.output(label, cf.run_with(charge=value), f"With charge={value}")
+        cf.output(label, cf.run_with(health=value), f"With health={value}")
 
 @cf.test("boundaries are correct", hidden=True)
 def _():
     for value, label in [(80, "FULL"), (79, "GOOD"), (40, "GOOD"), (39, "LOW"), (15, "LOW"), (14, "CRITICAL"), (0, "CRITICAL"), (100, "FULL")]:
-        cf.output(label, cf.run_with(charge=value), f"With charge={value}")
+        cf.output(label, cf.run_with(health=value), f"With health={value}")
 --- hints
-- Check the highest band first: `if charge >= 80:`.
-- Each `elif` only runs when the earlier checks failed, so `elif charge >= 40:` already means "40 to 79".
+- Check the highest band first: `if health >= 80:`.
+- Each `elif` only runs when the earlier checks failed, so `elif health >= 40:` already means "40 to 79".
 - The final `else:` catches everything below 15.
 --- why
 Ordering the checks from highest to lowest means each `elif` only needs a lower bound — the upper bound is implied by the previous checks failing. Exactly one label prints.
 --- mistakes
-- Using separate `if` statements instead of `elif` — a charge of 90 would print FULL, GOOD *and* LOW.
-- Checking `charge >= 15` first, which catches almost everything.
+- Using separate `if` statements instead of `elif` — a health of 90 would print FULL, GOOD *and* LOW.
+- Checking `health >= 15` first, which catches almost everything.
 
 === lesson py-08-04
 title: Nested decisions
@@ -209,60 +209,60 @@ Put `if` statements inside other `if` blocks, and know when `and` is cleaner.
 An `if` block can contain another `if` — a **nested** decision. Each level is indented further:
 
 ```python
-if logged_in:
-    if is_admin:
-        print("Admin panel")
+if has_sword:
+    if is_boss_room:
+        print("Boss fight!")
     else:
-        print("Dashboard")
+        print("Explore")
 else:
-    print("Please log in")
+    print("Find a weapon first")
 ```
 
 Nesting is natural when the inner question only makes sense once the outer one is answered. If you only need "both conditions true", `and` is often flatter and easier to read.
 --- task
-A door controller has `has_badge` (bool) and `clearance` (int 1–5). Print:
+A dungeon door checks `has_key` (bool) and `key_level` (int 1–5, how rare the key is). Print:
 
-- `ACCESS DENIED: no badge` if there's no badge
-- otherwise, `ACCESS GRANTED: lab` if clearance is 3 or more
-- otherwise `ACCESS GRANTED: lobby`
+- `LOCKED: no key` if there's no key
+- otherwise, `UNLOCKED: vault` if key_level is 3 or more
+- otherwise `UNLOCKED: hall`
 --- starter
-has_badge = True
-clearance = 4
+has_key = True
+key_level = 4
 --- solution
-has_badge = True
-clearance = 4
-if not has_badge:
-    print("ACCESS DENIED: no badge")
+has_key = True
+key_level = 4
+if not has_key:
+    print("LOCKED: no key")
 else:
-    if clearance >= 3:
-        print("ACCESS GRANTED: lab")
+    if key_level >= 3:
+        print("UNLOCKED: vault")
     else:
-        print("ACCESS GRANTED: lobby")
+        print("UNLOCKED: hall")
 --- tests
-@cf.test("badge + clearance 4 → lab")
+@cf.test("key + key_level 4 → vault")
 def _():
-    cf.output("ACCESS GRANTED: lab", cf.run())
+    cf.output("UNLOCKED: vault", cf.run())
 
-@cf.test("badge + clearance 1 → lobby")
+@cf.test("key + key_level 1 → hall")
 def _():
-    cf.output("ACCESS GRANTED: lobby", cf.run_with(has_badge=True, clearance=1))
+    cf.output("UNLOCKED: hall", cf.run_with(has_key=True, key_level=1))
 
-@cf.test("no badge is always denied")
+@cf.test("no key is always denied")
 def _():
     for c in (1, 5):
-        cf.output("ACCESS DENIED: no badge", cf.run_with(has_badge=False, clearance=c), f"With no badge and clearance={c}")
+        cf.output("LOCKED: no key", cf.run_with(has_key=False, key_level=c), f"With no key and key_level={c}")
 
-@cf.test("clearance 3 is enough", hidden=True)
+@cf.test("key_level 3 is enough", hidden=True)
 def _():
-    cf.output("ACCESS GRANTED: lab", cf.run_with(has_badge=True, clearance=3))
+    cf.output("UNLOCKED: vault", cf.run_with(has_key=True, key_level=3))
 --- hints
-- Check the badge first; only then does clearance matter.
-- Inside the `else` of the badge check, put a second `if`/`else` for clearance.
-- `if not has_badge:` reads naturally as "if there's no badge".
+- Check the key first; only then does key_level matter.
+- Inside the `else` of the key check, put a second `if`/`else` for key_level.
+- `if not has_key:` reads naturally as "if there's no key".
 --- why
-The outer decision filters out visitors without a badge. Only badge-holders reach the inner decision, which picks the area by clearance level.
+The outer decision filters out players without a key. Only key-holders reach the inner decision, which picks the area by key level.
 --- mistakes
-- Checking clearance first — someone with no badge but clearance 5 would be let in.
+- Checking key_level first — someone with no key but key_level 5 would be let in.
 - Inconsistent indentation inside the nested block (Python raises `IndentationError`).
 
 === lesson py-08-05
@@ -320,7 +320,7 @@ The conditional expression evaluates the condition and returns one of the two va
 - Forgetting the `else` part — it's required in an expression.
 
 === lesson py-08-06
-title: Fix the thermostat
+title: Fix the enemy AI
 type: debug
 difficulty: 2
 minutes: 7
@@ -332,59 +332,59 @@ A **logic error** doesn't crash the program — it just gives the wrong answer. 
 
 To debug, pick a few test values (especially **boundaries** like exactly 18 or 24) and trace which branch runs for each.
 --- task
-The thermostat should print:
+An enemy decides what to do from its `distance` to the player. It should print:
 
-- `HEAT` when `temp` is below 18
-- `COOL` when `temp` is above 24
-- `IDLE` otherwise (18 to 24 inclusive)
+- `ATTACK` when `distance` is below 18 (close enough to hit)
+- `PATROL` when `distance` is above 24 (too far to see the player)
+- `CHASE` otherwise (18 to 24 inclusive)
 
 The code has two bugs. Fix them.
 --- starter
-temp = 30
-if temp < 18:
-    print("HEAT")
-elif temp > 18:
-    print("IDLE")
-elif temp > 24:
-    print("COOL")
+distance = 30
+if distance < 18:
+    print("ATTACK")
+elif distance > 18:
+    print("CHASE")
+elif distance > 24:
+    print("PATROL")
 else:
-    print("IDLE")
+    print("CHASE")
 --- solution
-temp = 30
-if temp < 18:
-    print("HEAT")
-elif temp > 24:
-    print("COOL")
+distance = 30
+if distance < 18:
+    print("ATTACK")
+elif distance > 24:
+    print("PATROL")
 else:
-    print("IDLE")
+    print("CHASE")
 --- tests
-@cf.test("30 → COOL")
+@cf.test("30 → PATROL")
 def _():
-    cf.output("COOL", cf.run())
+    cf.output("PATROL", cf.run())
 
-@cf.test("10 → HEAT, 20 → IDLE")
+@cf.test("10 → ATTACK, 20 → CHASE")
 def _():
-    cf.output("HEAT", cf.run_with(temp=10), "With temp=10")
-    cf.output("IDLE", cf.run_with(temp=20), "With temp=20")
+    cf.output("ATTACK", cf.run_with(distance=10), "With distance=10")
+    cf.output("CHASE", cf.run_with(distance=20), "With distance=20")
 
-@cf.test("boundaries 18 and 24 → IDLE", hidden=True)
+@cf.test("boundaries 18 and 24 → CHASE", hidden=True)
 def _():
     for t in (18, 24):
-        cf.output("IDLE", cf.run_with(temp=t), f"With temp={t}")
-    cf.output("COOL", cf.run_with(temp=25), "With temp=25")
-    cf.output("HEAT", cf.run_with(temp=17), "With temp=17")
+        cf.output("CHASE", cf.run_with(distance=t), f"With distance={t}")
+    cf.output("PATROL", cf.run_with(distance=25), "With distance=25")
+    cf.output("ATTACK", cf.run_with(distance=17), "With distance=17")
 --- hints
-- Trace `temp = 30`: which condition is True first?
-- `elif temp > 18` catches every warm temperature before the COOL check is reached.
-- Remove the bad `elif` (or make the order and comparisons match the spec): HEAT, then COOL, then IDLE.
+- Trace `distance = 30`: which condition is True first?
+- `elif distance > 18` catches every far-away distance before the PATROL check is reached.
+- Remove the bad `elif` (or make the order and comparisons match the spec): ATTACK, then PATROL, then CHASE.
 --- why
-The original second branch (`temp > 18` → IDLE) was checked before the COOL branch, so 30 printed IDLE. With HEAT and COOL checked first, everything in between correctly falls through to `else`.
+The original second branch (`distance > 18` → CHASE) was checked before the PATROL branch, so 30 printed CHASE. With ATTACK and PATROL checked first, everything in between correctly falls through to `else`.
 --- mistakes
 - Fixing only the example value (30) without checking boundaries like 18 and 24.
 - Adding more `elif`s rather than simplifying.
 
 === lesson py-08-07
-title: Grade calculator
+title: Rhythm game rank
 type: challenge
 difficulty: 3
 minutes: 10
@@ -394,7 +394,7 @@ Combine conditions, validation and formatted output.
 --- explain
 Real programs must handle **invalid data**. Before deciding a grade, check the input is even sensible — this is called **validation**, and it usually comes first.
 --- task
-Given `score` (an int), print one line:
+At the end of a song in a rhythm game, the player gets a rank from their `score` (an int). Print one line:
 
 - `Invalid score` if the score is below 0 or above 100
 - otherwise `Score 87: B` style output, using these grades:

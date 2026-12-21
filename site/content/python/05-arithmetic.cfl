@@ -1,7 +1,7 @@
 chapter: py-05
 title: Arithmetic and operators
 level: beginner
-summary: Do maths in Python — the arithmetic operators, integer division and remainders, precedence, augmented assignment and the math module.
+summary: Do maths in Python — the arithmetic operators, integer division and remainders, precedence, augmented assignment and the math module — for damage, timers, health and movement.
 
 === lesson py-05-01
 title: The arithmetic operators
@@ -32,7 +32,7 @@ area = width * height
 print("Area:", area)
 ```
 --- task
-A rectangular solar panel is `2` metres long and `1.5` metres wide.
+A rectangular arena in your game is `2` tiles long and `1.5` tiles wide.
 
 Create variables `length = 2` and `width = 1.5`, calculate `area` (length × width) and `perimeter` (2 × (length + width)), then print:
 
@@ -88,12 +88,12 @@ They are perfect for converting units: 135 minutes is `135 // 60 = 2` hours and 
 `%` is also how you test for even numbers: `n % 2` is `0` for even numbers.
 --- example
 ```python
-eggs = 26
-print("Boxes:", eggs // 6)     # 4
-print("Left over:", eggs % 6)  # 2
+arrows = 26
+print("Quivers:", arrows // 6)     # 4 full quivers of 6
+print("Left over:", arrows % 6)    # 2
 ```
 --- task
-A mission lasts `10000` seconds. Store it in `total_seconds`, then calculate `hours`, `minutes` and `seconds` (what's left over), and print:
+A player's save file says they have played for `10000` seconds. Store it in `total_seconds`, then calculate `hours`, `minutes` and `seconds` (what's left over), and print:
 
 ```
 2 h 46 min 40 s
@@ -195,11 +195,11 @@ Updating a variable from its current value is so common that Python has a shortc
 
 These are called **augmented assignments**. They do exactly the same thing — they're just shorter and clearer.
 --- task
-A battery starts at `100` percent. Using **augmented assignment** each time:
+A player's battery-powered flashlight in a horror game starts at `100` percent. Using **augmented assignment** each time:
 
-1. subtract `35` (driving)
-2. add `20` (solar charging)
-3. halve it with `/=` (a power-hungry experiment)
+1. subtract `35` (exploring the basement)
+2. add `20` (found a battery)
+3. halve it with `/=` (the ghost drained it)
 
 Store the value in `battery` and print it at the end. The program should print:
 
@@ -261,7 +261,7 @@ print(math.pi)         # 3.141592653589793
 
 (You'll learn about modules properly later — for now, `import math` at the top of the file is all you need.)
 --- task
-A circular wheel has radius `0.35` metres. Write a program that stores `radius = 0.35`, calculates the circumference (`2 × π × r`) using `math.pi`, and prints it **rounded to 3 decimal places**:
+A kart's wheel in your racing game has radius `0.35` metres. Write a program that stores `radius = 0.35`, calculates the circumference (`2 × π × r`) using `math.pi`, and prints it **rounded to 3 decimal places**:
 
 ```
 Circumference: 2.199
@@ -295,68 +295,69 @@ def _():
 - Forgetting `import math`, which causes `NameError: name 'math' is not defined`.
 
 === lesson py-05-06
-title: Ohm's law calculator
+title: Damage per second calculator
 type: challenge
 difficulty: 2
 minutes: 8
 skills: arithmetic, variables
 --- objective
-Apply arithmetic to a real electrical engineering formula.
+Apply arithmetic to the formulas game designers use to balance combat.
 --- explain
-**Ohm's law** relates voltage (V), current (I) and resistance (R) in a circuit:
+Designers compare weapons with **damage per second** (DPS):
 
 ```
-V = I × R      I = V / R      R = V / I
+DPS = damage per hit × hits per second
+time to kill = enemy health / DPS
 ```
 
-Electrical power is **P = V × I** (watts).
-
-Engineers use these formulas constantly — for example, to choose a resistor so an LED doesn't burn out.
+A slow, heavy axe and a fast dagger can have the same DPS. These two formulas are how designers check that a boss fight lasts about as long as they intended.
 --- task
-An LED circuit runs from a `9` volt battery through a `450` ohm resistor.
+A sword deals `45` damage per hit and swings `1.6` times per second. The boss has `1800` health.
 
-Store `voltage = 9` and `resistance = 450`, then compute:
+Store `damage = 45`, `swings_per_second = 1.6` and `boss_health = 1800`, then compute:
 
-- `current` in amps (`I = V / R`)
-- `power` in watts (`P = V × I`)
+- `dps` (damage × swings per second)
+- `time_to_kill` in seconds (boss health ÷ DPS)
 
-Print them like this — current converted to **milliamps** (× 1000) and power rounded to 3 decimals:
+Print them like this, with DPS rounded to 1 decimal:
 
 ```
-Current: 20.0 mA
-Power: 0.18 W
+DPS: 72.0
+Time to kill: 25.0 s
 ```
 --- starter
-voltage = 9
-resistance = 450
+damage = 45
+swings_per_second = 1.6
+boss_health = 1800
 --- solution
-voltage = 9
-resistance = 450
-current = voltage / resistance
-power = voltage * current
-print("Current:", current * 1000, "mA")
-print("Power:", round(power, 3), "W")
+damage = 45
+swings_per_second = 1.6
+boss_health = 1800
+dps = damage * swings_per_second
+time_to_kill = boss_health / dps
+print("DPS:", round(dps, 1))
+print("Time to kill:", round(time_to_kill, 1), "s")
 --- tests
-@cf.test("prints current and power")
+@cf.test("prints DPS and time to kill")
 def _():
-    cf.output("Current: 20.0 mA\nPower: 0.18 W", cf.run())
+    cf.output("DPS: 72.0\nTime to kill: 25.0 s", cf.run())
 
-@cf.test("current is stored in amps")
+@cf.test("dps is damage times swings per second")
 def _():
-    cf.near(0.02, cf.var("current"), what="current (in amps)")
+    cf.near(72.0, cf.var("dps"), what="dps")
 
-@cf.test("power is computed from V × I")
+@cf.test("time_to_kill uses dps")
 def _():
-    cf.near(0.18, cf.var("power"), what="power")
+    cf.near(25.0, cf.var("time_to_kill"), what="time_to_kill")
 --- hints
-- `current = voltage / resistance` gives 0.02 amps.
-- Multiply by 1000 only when printing, to show milliamps.
-- `power = voltage * current`, printed with `round(power, 3)`.
+- `dps = damage * swings_per_second`.
+- `time_to_kill = boss_health / dps`.
+- Round only when printing: `round(dps, 1)`.
 --- why
-9 / 450 = 0.02 A, which is 20 mA. Power is 9 × 0.02 = 0.18 W. Keeping `current` in base units (amps) and converting only for display is good engineering practice.
+45 × 1.6 = 72 damage per second, and 1800 / 72 = 25 seconds. Keeping the exact values in the variables and rounding only for display stops small rounding errors from piling up in later calculations.
 --- mistakes
-- Storing `current` in milliamps and then using it in the power formula — mixing units gives a power 1000× too big.
-- Using `//`, which would round the current down to 0.
+- Using `//` for the time, which would drop the fraction for other values.
+- Dividing by `damage` instead of `dps`, which gives the number of hits (40), not the seconds.
 
 === lesson py-05-07
 title: Chapter exam — arithmetic

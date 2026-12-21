@@ -1,7 +1,7 @@
 chapter: py-03
 title: Printing and comments
 level: beginner
-summary: Control exactly what appears in the console — several values, separators, line endings, special characters and multi-line text.
+summary: Control exactly what appears in the console — several values, separators, line endings, special characters and multi-line text — for scoreboards, menus and status panels.
 
 === lesson py-03-01
 title: Printing several values
@@ -18,36 +18,36 @@ Print several values with one `print` call and understand the automatic spaces.
 print("Speed:", 120, "km/h")
 ```
 
-prints `Speed: 120 km/h`.
+prints `Speed: 120 km/h` (handy for a racing game's speedometer).
 
 Notice that `120` has no quotes. It is a **number**, not text. `print` can display numbers directly — it converts them to text for you. The commas separate *arguments* (the values you hand to a function); they are not printed.
 --- example
 ```python
-print("Battery", 87, "%")
-print("Sensors online:", 4)
+print("Health", 87, "%")
+print("Lives left:", 4)
 ```
 Output:
 ```
-Battery 87 %
-Sensors online: 4
+Health 87 %
+Lives left: 4
 ```
 --- task
-Use **one** `print` call with **three** values — the text `Voltage:`, the number `12` and the text `V` — so that the program prints:
+Use **one** `print` call with **three** values — the text `Score:`, the number `12` and the text `pts` — so that the program prints:
 
 ```
-Voltage: 12 V
+Score: 12 pts
 ```
 --- starter
-# Print the voltage reading with a single print() call.
-print("Voltage:")
+# Print the score with a single print() call.
+print("Score:")
 --- solution
-print("Voltage:", 12, "V")
+print("Score:", 12, "pts")
 --- tests
 import ast
 
-@cf.test("prints 'Voltage: 12 V'")
+@cf.test("prints 'Score: 12 pts'")
 def _():
-    cf.output("Voltage: 12 V", cf.run())
+    cf.output("Score: 12 pts", cf.run())
 
 @cf.test("uses one print() with three values")
 def _():
@@ -62,11 +62,11 @@ def _():
 --- hints
 - Separate the values inside the brackets with commas.
 - `print` adds the spaces for you — don't put extra spaces inside the strings.
-- `print("Voltage:", 12, "V")`
+- `print("Score:", 12, "pts")`
 --- why
 `print` receives three arguments and writes them in order, inserting one space between each. Because `12` is a number, Python converts it to the text `12` when printing.
 --- mistakes
-- Writing `"Voltage: "` with a trailing space: `print` already adds a space, so you'd get two.
+- Writing `"Score: "` with a trailing space: `print` already adds a space, so you'd get two.
 - Putting everything in one string. That works for display but the task asks you to practise passing several values.
 
 === lesson py-03-02
@@ -84,7 +84,7 @@ Control the separator between values with `sep` and the line ending with `end`.
 - `end` — what goes **after** the last value (default: a newline `"\n"`).
 
 ```python
-print("2026", "12", "18", sep="-")   # 2026-12-18
+print("2026", "12", "18", sep="-")   # 2026-12-18 (a save file's date)
 print("Loading", end="...")
 print("done")                       # Loading...done
 ```
@@ -102,16 +102,16 @@ ABC
 x y
 ```
 --- task
-Using `sep` and `end`, write a program that prints exactly:
+Using `sep` and `end`, write a program that prints a speedrun timer and the player's status exactly:
 
 ```
 12:45:30
-Status: OK
+Status: ALIVE
 ```
 
 Requirements:
 - The time must come from **one** `print` call with the three values `"12"`, `"45"` and `"30"` and `sep=":"`.
-- `Status: ` and `OK` must be printed by **two separate** `print` calls, using `end` so they appear on one line.
+- `Status: ` and `ALIVE` must be printed by **two separate** `print` calls, using `end` so they appear on one line.
 --- starter
 # Line 1: print "12", "45", "30" separated by colons
 
@@ -119,7 +119,7 @@ Requirements:
 --- solution
 print("12", "45", "30", sep=":")
 print("Status: ", end="")
-print("OK")
+print("ALIVE")
 --- tests
 import ast
 
@@ -128,7 +128,7 @@ def calls():
 
 @cf.test("prints the time and status")
 def _():
-    cf.output("12:45:30\nStatus: OK", cf.run())
+    cf.output("12:45:30\nStatus: ALIVE", cf.run())
 
 @cf.test("uses sep for the time")
 def _():
@@ -143,7 +143,7 @@ def _():
 - `print("Status: ", end="")` prints the text without moving to a new line.
 - The first line is `print("12", "45", "30", sep=":")`.
 --- why
-`sep=":"` replaces the default space between the three time values. `end=""` stops the first status `print` from adding a newline, so `OK` from the next call appears straight after it.
+`sep=":"` replaces the default space between the three time values. `end=""` stops the first status `print` from adding a newline, so `ALIVE` from the next call appears straight after it.
 --- mistakes
 - Writing `sep=":"` before the values — keyword arguments come after the positional values.
 - Forgetting the space after `Status:` — `end` controls only what comes *after* the value.
@@ -186,20 +186,20 @@ Path: C:\temp
 With **a single** `print` call, print these two lines (the second line contains real double quotes):
 
 ```
-Mission log
-Captain says "all clear"
+Quest log
+Captain says "beware the dragon"
 ```
 --- starter
-print("Mission log")
-print("Captain says all clear")
+print("Quest log")
+print("Captain says beware the dragon")
 --- solution
-print("Mission log\nCaptain says \"all clear\"")
+print("Quest log\nCaptain says \"beware the dragon\"")
 --- tests
 import ast
 
 @cf.test("prints both lines with the quotes")
 def _():
-    cf.output('Mission log\nCaptain says "all clear"', cf.run())
+    cf.output('Quest log\nCaptain says "beware the dragon"', cf.run())
 
 @cf.test("uses a single print()")
 def _():
@@ -208,7 +208,7 @@ def _():
 --- hints
 - `\n` inside a string starts a new line.
 - To put `"` inside a `"..."` string, write `\"`, or wrap the whole string in single quotes.
-- `print("Mission log\nCaptain says \"all clear\"")`
+- `print("Quest log\nCaptain says \"beware the dragon\"")`
 --- why
 `\n` becomes a line break when printed, splitting the text over two lines. `\"` puts a literal quote character into the string without ending it.
 --- mistakes
@@ -305,7 +305,7 @@ What is a comment for?
 > Comments (`# ...`) are skipped entirely by Python.
 
 === lesson py-03-06
-title: Status panel
+title: Character status panel
 type: challenge
 difficulty: 2
 minutes: 8
@@ -313,49 +313,49 @@ skills: print, strings
 --- objective
 Combine everything from this chapter to produce formatted console output.
 --- explain
-Real programs often print **reports** and **status panels**. Getting the exact characters right — spacing, separators, line breaks — is a core skill, because other programs (and automated tests!) read that output.
+Games often show **status panels** like a character sheet or HUD. Getting the exact characters right — spacing, separators, line breaks — is a core skill, because other programs (and automated tests!) read that output.
 
 One new trick: multiplying a string by a number repeats it. `"=" * 5` is `"====="` — handy for dividers.
 --- task
 Print this panel **exactly**. Use at least one `sep=` and at least one `\t`:
 
 ```
-=== ROVER STATUS ===
-Battery	87%
-Wheels	6/6
-Mode: auto|science|safe
+=== HERO STATUS ===
+Health	87%
+Arrows	6/6
+Class: knight|archer|mage
 ====================
 ```
 
-(The gaps after `Battery` and `Wheels` are **tab characters**, and the dividers have 20 characters.)
+(The gaps after `Health` and `Arrows` are **tab characters**, and the dividers have 20 characters.)
 --- starter
-print("=== ROVER STATUS ===")
+print("=== HERO STATUS ===")
 --- solution
-print("=== ROVER STATUS ===")
-print("Battery\t87%")
-print("Wheels\t6/6")
-print("Mode: auto", "science", "safe", sep="|")
+print("=== HERO STATUS ===")
+print("Health\t87%")
+print("Arrows\t6/6")
+print("Class: knight", "archer", "mage", sep="|")
 print("=" * 20)
 --- tests
 import ast
 
 @cf.test("prints the panel exactly")
 def _():
-    cf.output("=== ROVER STATUS ===\nBattery\t87%\nWheels\t6/6\nMode: auto|science|safe\n====================", cf.run())
+    cf.output("=== HERO STATUS ===\nHealth\t87%\nArrows\t6/6\nClass: knight|archer|mage\n====================", cf.run())
 
 @cf.test("uses sep= somewhere")
 def _():
-    cf.require(any(k.arg == "sep" for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) for k in n.keywords), "Use sep= at least once (for example for the modes).")
+    cf.require(any(k.arg == "sep" for n in ast.walk(cf.tree()) if isinstance(n, ast.Call) for k in n.keywords), "Use sep= at least once (for example for the classes).")
 
 @cf.test("uses a tab escape")
 def _():
     cf.require("\\t" in cf.source(), "Use \\t for the tab gaps.")
 --- hints
 - Write one `print` per line of the panel.
-- For the Mode line, pass the modes as separate values and let `sep="|"` put the bars between them.
-- `print("Mode: auto", "science", "safe", sep="|")` — the first value already contains `Mode: `.
+- For the Class line, pass the classes as separate values and let `sep="|"` put the bars between them.
+- `print("Class: knight", "archer", "mage", sep="|")` — the first value already contains `Class: `.
 --- why
-Each line is one `print`. The tabs come from `\t`; the mode line can be built by passing the three modes as separate values with `sep="|"`, so the bars appear only *between* them.
+Each line is one `print`. The tabs come from `\t`; the class line can be built by passing the three classes as separate values with `sep="|"`, so the bars appear only *between* them.
 --- mistakes
 - Typing spaces instead of a tab — they look similar but are different characters.
 - Counting the `=` characters wrong. `"=" * 20` avoids that.

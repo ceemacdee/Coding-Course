@@ -1,7 +1,7 @@
 chapter: py-10
 title: Loops
 level: beginner
-summary: Repeat work with while and for loops, count with range(), control loops with break and continue, and build classic patterns like accumulators and nested loops.
+summary: Repeat work with while and for loops, count with range(), control loops with break and continue, and build classic patterns like accumulators and nested loops — the same repetition that drives every game loop.
 
 === lesson py-10-01
 title: while loops
@@ -19,10 +19,10 @@ countdown = 3
 while countdown > 0:
     print(countdown)
     countdown -= 1
-print("Ignition!")
+print("GO!")
 ```
 
-Each pass through the block is an **iteration**. Before every iteration Python re-checks the condition; once it's false, the loop ends and the program continues after it.
+Each pass through the block is an **iteration**. A game itself is one big `while` loop: *while the game is running, read input, update the world, draw the screen*. You'll write exactly that loop with pygame. Before every iteration Python re-checks the condition; once it's false, the loop ends and the program continues after it.
 
 **Danger:** if nothing inside the loop ever makes the condition false, the loop runs forever — an **infinite loop**. In CodeForge, press **Stop** (or wait for the time limit) to end it.
 --- task
@@ -90,7 +90,7 @@ for i in range(5):
 
 Like slicing, the **end is excluded**. The loop variable (`i` here) takes each value in turn.
 --- task
-Print a 7-times table from `7 x 1 = 7` to `7 x 10 = 70`, one line each, using a `for` loop over `range`.
+In your RPG every level needs 7 more XP than the last. Print the XP table from `7 x 1 = 7` to `7 x 10 = 70`, one line each, using a `for` loop over `range`.
 --- starter
 # Print the 7 times table
 --- solution
@@ -136,17 +136,17 @@ prints `C`, `P`, `U` on separate lines. No indexes needed!
 
 Combine this with `if` to count or filter characters. Remember `in` also tests membership: `ch in "aeiou"` is True if `ch` is a vowel.
 --- task
-Count the vowels (a, e, i, o, u — upper or lower case) in `message` and print:
+Count the vowels (a, e, i, o, u — upper or lower case) in an NPC's line of dialogue, `message`, and print:
 
 ```
 Vowels: 8
 ```
 
-for `message = "Ground control to Major Tom"`.
+for `message = "The dragon awakes at dawn"`.
 --- starter
-message = "Ground control to Major Tom"
+message = "The dragon awakes at dawn"
 --- solution
-message = "Ground control to Major Tom"
+message = "The dragon awakes at dawn"
 vowels = 0
 for ch in message:
     if ch.lower() in "aeiou":
@@ -202,60 +202,60 @@ for n in range(1, 10):
 
 A common pattern is `while True:` with a `break` when some condition is met — useful when you don't know in advance how many iterations you'll need.
 --- task
-A sensor log is a string of readings separated by commas. Walk through the readings in order and:
+A combat log is a string of hits separated by commas: the damage of each hit, or `MISS`. Walk through the hits in order and:
 
-- **skip** any reading that is `"ERR"` (use `continue`)
-- **stop** as soon as you hit a reading above `100` (use `break`) and print `ALERT at <value>`
-- print every other reading as `ok <value>`
+- **skip** any entry that is `"MISS"` (use `continue`)
+- **stop** as soon as a hit does more than `100` damage (a knockout) (use `break`) and print `KO at <value>`
+- print every other hit as `hit <value>`
 
-For `log = "42,57,ERR,88,103,60"` the output is:
+For `log = "42,57,MISS,88,103,60"` the output is:
 
 ```
-ok 42
-ok 57
-ok 88
-ALERT at 103
+hit 42
+hit 57
+hit 88
+KO at 103
 ```
 --- starter
-log = "42,57,ERR,88,103,60"
+log = "42,57,MISS,88,103,60"
 for item in log.split(","):
     print(item)
 --- solution
-log = "42,57,ERR,88,103,60"
+log = "42,57,MISS,88,103,60"
 for item in log.split(","):
-    if item == "ERR":
+    if item == "MISS":
         continue
     value = int(item)
     if value > 100:
-        print(f"ALERT at {value}")
+        print(f"KO at {value}")
         break
-    print(f"ok {value}")
+    print(f"hit {value}")
 --- tests
 @cf.test("handles the example log")
 def _():
-    cf.output("ok 42\nok 57\nok 88\nALERT at 103", cf.run())
+    cf.output("hit 42\nhit 57\nhit 88\nKO at 103", cf.run())
 
-@cf.test("no alert when all readings are safe", hidden=True)
+@cf.test("no knockout when every hit is 100 or less", hidden=True)
 def _():
-    cf.output("ok 1\nok 100", cf.run_with(log="1,ERR,100"))
+    cf.output("hit 1\nhit 100", cf.run_with(log="1,MISS,100"))
 
 @cf.test("alert on the first reading", hidden=True)
 def _():
-    cf.output("ALERT at 500", cf.run_with(log="500,2,3"))
+    cf.output("KO at 500", cf.run_with(log="500,2,3"))
 
 @cf.test("uses break and continue")
 def _():
     import ast
     cf.require(cf.uses(ast.Break) and cf.uses(ast.Continue), "Use both break and continue.")
 --- hints
-- Check for `"ERR"` first and `continue` before converting with `int()`.
+- Check for `"MISS"` first and `continue` before converting with `int()`.
 - Convert the reading, then `if value > 100:` print the alert and `break`.
-- The `ok` print goes last in the loop body.
+- The `hit` print goes last in the loop body.
 --- why
-`continue` skips the conversion for error markers (which would crash `int()`), and `break` ends the loop the moment a dangerous reading appears — later readings are never examined.
+`continue` skips the conversion for misses (which would crash `int()`), and `break` ends the loop the moment a knockout happens — later hits are never examined.
 --- mistakes
-- Converting before checking for `"ERR"` → `ValueError`.
-- Printing `ok` before checking the alert, so `ok 103` appears too.
+- Converting before checking for `"MISS"` → `ValueError`.
+- Printing `hit` before checking for a knockout, so `hit 103` appears too.
 
 === lesson py-10-05
 title: Accumulators
@@ -277,7 +277,7 @@ print(total)              # 3. use after the loop → 10
 
 The same pattern finds a **maximum** (start with the first value or a very small number and replace it when you see something bigger) or **counts** matching items.
 --- task
-`readings` is a comma-separated string of temperatures. Compute and print the count, total, maximum and average (rounded to 1 decimal):
+`readings` is a comma-separated string of a racer's lap times in seconds. Compute and print the count, total, maximum and average (rounded to 1 decimal):
 
 ```
 count=5 total=107.5 max=26.0 avg=21.5
@@ -303,9 +303,9 @@ print(f"count={count} total={total} max={highest} avg={round(total / count, 1)}"
 def _():
     cf.output("count=5 total=107.5 max=26.0 avg=21.5", cf.run())
 
-@cf.test("works with negative temperatures", hidden=True)
+@cf.test("works with other lap times", hidden=True)
 def _():
-    cf.output("count=3 total=-6.0 max=-1.0 avg=-2.0", cf.run_with(readings="-1.0,-2.0,-3.0"))
+    cf.output("count=3 total=1.5 max=0.75 avg=0.5", cf.run_with(readings="0.5,0.25,0.75"))
 
 @cf.test("doesn't use sum() or max()")
 def _():
@@ -338,9 +338,9 @@ for row in range(3):
     print()       # new line after each row
 ```
 
-prints a 3 × 4 block of `#`. Nested loops are how programs walk grids — game boards, images, spreadsheets and sensor arrays.
+prints a 3 × 4 block of `#`. Nested loops are how programs walk grids — game boards, tile maps, images and spreadsheets.
 --- task
-Print a right-angled triangle of height `height` using `*`. For `height = 4`:
+Draw a staircase for a text-mode platformer: a right-angled triangle of height `height` using `*`. For `height = 4`:
 
 ```
 *
@@ -535,7 +535,7 @@ def _():
 - Initialising `attempts` inside the loop, so it's always 1.
 
 === lesson py-10-09
-title: Boss — signal analyser
+title: Boss — rhythm game beat analyser
 type: boss
 difficulty: 3
 minutes: 15
@@ -545,16 +545,16 @@ Combine loops, conditions, string processing and formatting in one program.
 --- explain
 **Boss challenge!** Bosses combine several chapters' worth of skills, with less guidance. Read the specification carefully, test with your own inputs using **Run**, then submit.
 --- task
-A radio receiver produces a line of comma-separated signal strengths (integers from 0 to 9). Write a program that reads that line with `input("Signal: ")` and prints:
+A rhythm game describes each song as a line of comma-separated beat strengths (integers from 0 to 9). Write a program that reads that line with `input("Beats: ")` and prints:
 
 1. A bar chart: one line per reading, `index: ` followed by that many `#` characters (index starts at 0).
 2. `Peak: <value> at <index>` — the strongest reading (the **first** one if there's a tie).
-3. `Bursts: <n>` — the number of **bursts**, where a burst is a run of one or more consecutive readings of **5 or more**.
+3. `Combos: <n>` — the number of **combos**, where a combo is a run of one or more consecutive readings of **5 or more**.
 
 Example — input `2,6,7,1,5,0,9`:
 
 ```
-Signal: 0: ##
+Beats: 0: ##
 1: ######
 2: #######
 3: #
@@ -562,17 +562,17 @@ Signal: 0: ##
 5:
 6: #########
 Peak: 9 at 6
-Bursts: 3
+Combos: 3
 ```
 --- starter
-line = input("Signal: ")
+line = input("Beats: ")
 --- solution
-line = input("Signal: ")
+line = input("Beats: ")
 values = line.split(",")
 peak = -1
 peak_index = -1
-bursts = 0
-in_burst = False
+combos = 0
+in_combo = False
 index = 0
 for part in values:
     v = int(part)
@@ -581,32 +581,32 @@ for part in values:
         peak = v
         peak_index = index
     if v >= 5:
-        if not in_burst:
-            bursts += 1
-        in_burst = True
+        if not in_combo:
+            combos += 1
+        in_combo = True
     else:
-        in_burst = False
+        in_combo = False
     index += 1
 print(f"Peak: {peak} at {peak_index}")
-print(f"Bursts: {bursts}")
+print(f"Combos: {combos}")
 --- tests
 def expected(vals):
     lines = []
-    peak, pi, bursts, inb = -1, -1, 0, False
+    peak, pi, combos, inb = -1, -1, 0, False
     for i, v in enumerate(vals):
         lines.append(f"{i}: " + "#" * v)
         if v > peak:
             peak, pi = v, i
         if v >= 5:
             if not inb:
-                bursts += 1
+                combos += 1
             inb = True
         else:
             inb = False
-    lines[0] = "Signal: " + lines[0]
-    return "\n".join(lines + [f"Peak: {peak} at {pi}", f"Bursts: {bursts}"])
+    lines[0] = "Beats: " + lines[0]
+    return "\n".join(lines + [f"Peak: {peak} at {pi}", f"Combos: {combos}"])
 
-@cf.test("example signal")
+@cf.test("example song")
 def _():
     cf.output(expected([2, 6, 7, 1, 5, 0, 9]), cf.run(stdin="2,6,7,1,5,0,9\n"))
 
@@ -614,11 +614,11 @@ def _():
 def _():
     cf.output(expected([3, 8, 8, 2]), cf.run(stdin="3,8,8,2\n"))
 
-@cf.test("no bursts", hidden=True)
+@cf.test("no combos", hidden=True)
 def _():
     cf.output(expected([0, 1, 4, 4]), cf.run(stdin="0,1,4,4\n"))
 
-@cf.test("one long burst", hidden=True)
+@cf.test("one long combo", hidden=True)
 def _():
     cf.output(expected([5, 9, 6, 5]), cf.run(stdin="5,9,6,5\n"))
 
@@ -628,10 +628,10 @@ def _():
 --- hints
 - Split the line on commas and loop over the parts, keeping your own `index` counter.
 - Track the peak with "replace when strictly greater" — that keeps the first of equal values.
-- For bursts, keep a boolean `in_burst`: count a new burst only when a strong reading arrives while `in_burst` is False.
+- For combos, keep a boolean `in_combo`: count a new combo only when a strong reading arrives while `in_combo` is False.
 --- why
-One pass over the readings does everything: print the bar, update the peak, and track burst state. The `in_burst` flag remembers whether the previous reading was strong, so a run of strong readings counts once.
+One pass over the readings does everything: print the bar, update the peak, and track combo state. The `in_combo` flag remembers whether the previous reading was strong, so a run of strong readings counts once.
 --- mistakes
 - Using `>=` for the peak, which reports the *last* of tied peaks.
-- Counting every strong reading as a burst instead of every run.
+- Counting every strong reading as a combo instead of every run.
 - Forgetting that a reading of 0 prints `5: ` with nothing after it (the tests ignore trailing spaces).

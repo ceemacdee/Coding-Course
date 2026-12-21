@@ -1,7 +1,7 @@
 chapter: py-04
 title: Variables and data types
 level: beginner
-summary: Store values in named variables, learn Python's core types — int, float, str, bool and None — and inspect them with type().
+summary: Store values in named variables, learn Python's core types — int, float, str, bool and None — and inspect them with type(). Every game is built on variables like score, lives and player_name.
 
 === lesson py-04-01
 title: Storing values in variables
@@ -15,8 +15,8 @@ Create variables with `=` and use them in later statements.
 A **variable** is a name that refers to a value. You create one with an **assignment**:
 
 ```python
-robot_name = "Atlas"
-battery = 92
+player_name = "Ada"
+lives = 3
 ```
 
 Read `=` as "**is set to**", not "equals". Python evaluates the right-hand side, then attaches the name on the left to that value.
@@ -24,25 +24,25 @@ Read `=` as "**is set to**", not "equals". Python evaluates the right-hand side,
 After that, you can use the name anywhere you would use the value:
 
 ```python
-print(robot_name, "battery:", battery)
+print(player_name, "lives:", lives)
 ```
 
 Variables let you write a value **once** and reuse it — and change it in one place.
 --- example
 ```python
-planet = "Mars"
-distance = 225
-print(planet, "is", distance, "million km away")
+boss = "Dragon"
+health = 225
+print(boss, "has", health, "health points")
 ```
 Output:
 ```
-Mars is 225 million km away
+Dragon has 225 health points
 ```
 --- task
-Create two variables:
+Create two variables for a space-station game:
 
-- `station` holding the text `Orbital-7`
-- `crew` holding the number `6`
+- `station` holding the name of your space-game's base, `Orbital-7`
+- `crew` holding the number of crew members, `6`
 
 Then print them using the variables (not the literal values), so the output is:
 
@@ -109,7 +109,7 @@ Variable names must follow these **rules**:
 
 And the **convention** (style everyone follows) is `snake_case`: lowercase words joined by underscores, like `max_speed`.
 --- task
-This program won't run because of three badly named variables. Rename them to valid snake_case names **`top_speed`**, **`second_gear`** and **`engine_class`** (and update where they're used) so it prints:
+This racing game's car settings won't run because of three badly named variables. Rename them to valid snake_case names **`top_speed`**, **`second_gear`** and **`engine_class`** (and update where they're used) so it prints:
 
 ```
 240 120 V8
@@ -168,9 +168,9 @@ score = 10
 score = score + 5   # take the current 10, add 5, store 15
 ```
 
-This is how programs keep track of things that change — scores, positions, counters.
+This is how games keep track of things that change — scores, positions, health, timers.
 --- task
-A drone starts at altitude `0`. Write a program that:
+In a flying game, the player's plane starts at altitude `0`. Write a program that:
 
 1. Creates `altitude = 0` and prints `Altitude: 0`
 2. Increases `altitude` by `50` **using its current value** and prints `Altitude: 50`
@@ -240,11 +240,11 @@ print(type("42"))    # <class 'str'>
 
 `42` and `"42"` look similar but are different types: one is a number you can do maths with, the other is text.
 --- task
-Create four variables with exactly these names and types:
+A buggy in your racing game needs four settings. Create four variables with exactly these names and types:
 
 - `wheels` — the int `4`
 - `weight_kg` — the float `1.5`
-- `model` — the str `"Rover"`
+- `model` — the str `"Dune Buggy"`
 - `is_active` — the bool `True`
 
 Then print the type of each, one per line, using `type()`. The output must be:
@@ -262,7 +262,7 @@ print(type(wheels))
 --- solution
 wheels = 4
 weight_kg = 1.5
-model = "Rover"
+model = "Dune Buggy"
 is_active = True
 
 print(type(wheels))
@@ -278,7 +278,7 @@ def _():
 def _():
     cf.equal(4, cf.var("wheels"), "wheels")
     cf.equal(1.5, cf.var("weight_kg"), "weight_kg")
-    cf.equal("Rover", cf.var("model"), "model")
+    cf.equal("Dune Buggy", cf.var("model"), "model")
     cf.equal(True, cf.var("is_active"), "is_active")
 --- hints
 - Floats need a decimal point; strings need quotes; booleans are `True` or `False` with a capital letter.
@@ -301,8 +301,8 @@ Python is **dynamically typed**: a variable doesn't have a fixed type — the *v
 There is also a special value **`None`**, meaning "no value yet" or "nothing here". Its type is `NoneType`. It's commonly used as a placeholder:
 
 ```python
-target = None      # not chosen yet
-target = "Mars"    # chosen later
+target = None      # no enemy targeted yet
+target = "Goblin"  # chosen later
 ```
 --- predict
 What does this print?
@@ -352,7 +352,7 @@ b = a
 
 The traditional fix is a **temporary variable** that holds one value while you move the other. Python also allows a shortcut, `a, b = b, a`, which you'll learn more about in the Tuples chapter.
 --- task
-Two sensors were wired the wrong way round. Swap the values of `left` and `right` so that the program prints:
+Two players picked their sides the wrong way round. Swap their scores in `left` and `right` so that the program prints:
 
 ```
 left: 48
