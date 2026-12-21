@@ -1,0 +1,267 @@
+chapter: cs-84
+title: Unity hands-on — prefabs, scenes and building your game
+level: unity
+summary: Turn GameObjects into reusable prefabs, spawn them from a script with a prefab slot in the Inspector, add scenes to your build, and build a game you can share as a desktop or web download.
+
+=== lesson cs-84-01
+title: Prefabs, tags and layers
+type: quiz
+minutes: 8
+skills: unity, prefabs
+--- explain
+**Prefabs** are Unity's reusable objects, like scenes you instance in Godot. Build an enemy once in the scene (model, collider, Rigidbody, scripts), then drag it from the **Hierarchy** into the **Project** window. It becomes a prefab asset, shown with a **blue cube** icon, and the object in the scene turns blue to show it's an instance of that prefab.
+
+- Drag the prefab into the scene as many times as you like. Every copy is an **instance**.
+- Double-click the prefab to open **Prefab Mode** and edit the original: every instance updates.
+- Change a value on one instance and it becomes an **override** (shown in bold). The **Overrides** drop-down at the top of the Inspector can **Apply** it to the prefab or **Revert** it.
+- A **Prefab Variant** (right-click a prefab → **Create → Prefab Variant**) is a prefab based on another one, such as a "Fast Slime" that inherits everything from "Slime" except its speed.
+
+Scripts usually spawn prefabs with `Instantiate`, which is why spawners have a prefab slot in the Inspector.
+
+**Tags and layers.** The **Tag** drop-down at the top of the Inspector labels objects (`Player`, `Enemy`) so scripts can check `other.CompareTag("Enemy")`. **Layers** group objects for the physics engine and cameras: **Edit → Project Settings → Physics → Layer Collision Matrix** decides which layers collide, so enemy bullets can pass through other enemies.
+--- question
+You changed an enemy prefab's speed in Prefab Mode. What happens to the 20 enemies already placed in your levels?
+[x] They all update, unless one has its own override for speed
+[ ] Nothing; only new copies get the new speed
+[ ] Unity asks you to update each one by hand
+> Instances follow the prefab except for the values they override.
+--- question
+How do you make a prefab from an object you built in the scene?
+[x] Drag it from the Hierarchy into the Project window
+[ ] Add a Prefab component to it
+[ ] Use File → Build Profiles
+> The blue cube icon in the Project window is the new prefab asset.
+--- question
+You want a "Fire Slime" that's exactly like "Slime" but red and faster, and still picks up later changes to Slime. What do you make?
+[x] A Prefab Variant of Slime
+[ ] A copy of the Slime prefab file
+[ ] A new scene
+> A variant inherits from its base prefab and only stores its own differences.
+--- question
+Enemy bullets keep hitting other enemies. What's the cleanest fix?
+[ ] Check the bullet's name in every collision
+[x] Put bullets and enemies on layers and untick that pair in the Layer Collision Matrix
+[ ] Make the bullets smaller
+> The physics engine then never even reports those collisions.
+
+=== lesson cs-84-02
+title: A spawner with a prefab slot
+type: code
+difficulty: 2
+minutes: 15
+skills: unity, prefabs, instantiate, serializefield
+--- objective
+Spawn a row of prefab instances from a script whose prefab is chosen in the Inspector, and warn clearly when the slot is empty.
+--- explain
+A spawner exposes a `GameObject` field for the prefab:
+
+```csharp
+[SerializeField] private GameObject enemyPrefab;
+```
+
+In the editor you drag the prefab from the **Project** window (not the Hierarchy!) into the **Enemy Prefab** slot. In code, `Instantiate(prefab, position, rotation)` makes a copy in the scene and returns it:
+
+```csharp
+GameObject enemy = Instantiate(enemyPrefab, position, Quaternion.identity);
+```
+
+`Quaternion.identity` means "no rotation". Every copy gets its own copies of the prefab's components, so changing one enemy's health doesn't affect the others.
+
+If the slot is empty, `Instantiate` throws an error, so check for `null` first. `transform.right` is the spawner's own right-hand direction, so rotating the spawner in the Scene view also rotates the row.
+--- task
+Complete `EnemySpawner.cs` so that in `Start()` it:
+
+- logs the warning `EnemySpawner: assign Enemy Prefab in the Inspector` and spawns nothing if `enemyPrefab` is `null`,
+- otherwise spawns `count` enemies in a row: enemy `i` (from 0) at `transform.position + transform.right * (i * spacing)`, with no rotation,
+- adds each spawned enemy to the `Spawned` list.
+--- starter: EnemySpawner.cs
+using System.Collections.Generic;
+using UnityEngine;
+
+public class EnemySpawner : MonoBehaviour
+{
+    [SerializeField] private GameObject enemyPrefab;
+    [SerializeField] private int count = 3;
+    [SerializeField] private float spacing = 2f;
+
+    public List<GameObject> Spawned { get; } = new List<GameObject>();
+
+    void Start()
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Spawned.Add(Instantiate(enemyPrefab));
+        }
+    }
+}
+--- solution: EnemySpawner.cs
+using System.Collections.Generic;
+using UnityEngine;
+
+public class EnemySpawner : MonoBehaviour
+{
+    [SerializeField] private GameObject enemyPrefab;
+    [SerializeField] private int count = 3;
+    [SerializeField] private float spacing = 2f;
+
+    public List<GameObject> Spawned { get; } = new List<GameObject>();
+
+    void Start()
+    {
+        if (enemyPrefab == null)
+        {
+            Debug.LogWarning("EnemySpawner: assign Enemy Prefab in the Inspector");
+            return;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 position = transform.position + transform.right * (i * spacing);
+            Spawned.Add(Instantiate(enemyPrefab, position, Quaternion.identity));
+        }
+    }
+}
+--- tests
+using System;
+using System.Linq;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static EnemySpawner Make(Vector3 at, GameObject? prefab)
+    {
+        UnitySim.Start();
+        var go = new GameObject("Spawner");
+        go.transform.position = at;
+        var s = go.AddComponent<EnemySpawner>();
+        if (prefab != null) CF.Set(s, "enemyPrefab", prefab);
+        return s;
+    }
+
+    [Test("spawns a row of enemies")]
+    public static void Row()
+    {
+        var prefab = UnitySim.Prefab("Slime", typeof(SphereCollider));
+        prefab.tag = "Enemy";
+        var s = Make(new Vector3(1, 0, 4), prefab);
+        UnitySim.Scene.Frame();
+        CF.Equal(3, UnitySim.Scene.Count("Enemy"), "Enemies in the scene");
+        CF.Equal(3, s.Spawned.Count, "Spawned.Count");
+        CF.Sequence(new[] { new Vector3(1, 0, 4), new Vector3(3, 0, 4), new Vector3(5, 0, 4) }, s.Spawned.Select(e => e.transform.position), "Enemy positions");
+    }
+
+    [Test("warns when the prefab slot is empty")]
+    public static void Empty()
+    {
+        var s = Make(Vector3.zero, null);
+        var output = CF.Capture(() => UnitySim.Scene.Frame());
+        CF.Output("Warning: EnemySpawner: assign Enemy Prefab in the Inspector", output, "Console output");
+        CF.Equal(0, s.Spawned.Count, "Spawned.Count");
+    }
+
+    [Test("uses the Inspector values", Hidden = true)]
+    public static void Values()
+    {
+        var prefab = UnitySim.Prefab("Bat");
+        prefab.tag = "Enemy";
+        var s = Make(Vector3.zero, prefab);
+        CF.Set(s, "count", 4);
+        CF.Set(s, "spacing", 1.5f);
+        UnitySim.Scene.Frame();
+        CF.Equal(4, UnitySim.Scene.Count("Enemy"), "Enemies with count 4");
+        CF.Near(4.5, s.Spawned[3].transform.position.x, 0.0001, "x of the fourth enemy with spacing 1.5");
+    }
+}
+--- hints
+- Start with `if (enemyPrefab == null) { Debug.LogWarning(...); return; }`.
+- `Vector3 position = transform.position + transform.right * (i * spacing);`
+- `Instantiate(enemyPrefab, position, Quaternion.identity)` returns the new GameObject to add to `Spawned`.
+--- why
+The prefab, count and spacing all come from the Inspector, so a designer can make a row of five bats in one level and two slimes in another with the same script. The early return keeps an empty slot from crashing the level.
+--- mistakes
+- Dragging the enemy from the **Hierarchy** into the slot instead of the prefab from the **Project** window: when that scene object is destroyed, the spawner has nothing left to copy.
+- Calling `Instantiate(enemyPrefab)` with no position, which puts every copy at the prefab's saved position.
+- Forgetting to multiply by `i`, so every enemy spawns in the same spot.
+
+=== lesson cs-84-03
+title: Scenes and building your game
+type: quiz
+minutes: 9
+skills: unity, scenes, build
+--- explain
+**Scenes.** Each level or menu is usually its own scene (**File → New Scene**, saved as a `.unity` file in the Project window). Scripts switch scenes with:
+
+```csharp
+using UnityEngine.SceneManagement;
+
+SceneManager.LoadScene("Level2");
+```
+
+That only works for scenes in the build's **scene list**. Open **File → Build Profiles** (called **Build Settings** before Unity 6) and drag your scenes into the **Scene List**. The scene at the top (index 0) is the one the game starts with.
+
+**Building.** In **Build Profiles**, choose a platform (Windows, macOS, Linux, Web, Android…; you may need to install its module in Unity Hub first) and click **Switch Platform** if it isn't active yet. **Player Settings** set the company name, game name, icon and default window size. Then click **Build** and pick an empty folder (or **Build And Run** to start it straight away).
+
+| Platform | What the build contains |
+|---|---|
+| **Windows** | `MyGame.exe`, a `MyGame_Data` folder and some `.dll` files: zip the **whole folder** to share it |
+| **macOS** | a `MyGame.app` bundle |
+| **Web** | an `index.html` with a `Build` folder; it must be served from a web server, so upload it to a site such as itch.io (which runs Unity web games in the page) |
+
+Unlike Godot's C# projects, Unity *can* build C# games for the web, because it compiles your C# to native code with **IL2CPP** and then to WebAssembly.
+
+**Development builds.** Ticking **Development Build** keeps `Debug.Log` output and lets you attach the Profiler and debugger to the built game. Turn it off for the version you release.
+--- question
+`SceneManager.LoadScene("Level2")` works in the editor but the built game says the scene couldn't be loaded. Why?
+[x] Level2 isn't in the Scene List in Build Profiles
+[ ] Scene names can't contain numbers
+[ ] Scenes can only be loaded by index
+> Only scenes in the build's scene list are included in the build.
+--- question
+Which scene does a built Unity game open first?
+[ ] The scene that was open in the editor
+[x] The scene at the top of the Scene List (index 0)
+[ ] The scene whose name comes first alphabetically
+> Drag scenes in the list to reorder them; index 0 is the entry point.
+--- question
+You built for Windows and sent a friend only `MyGame.exe`. It won't start. What was missing?
+[x] The MyGame_Data folder and the other files next to the .exe
+[ ] A Unity licence on their computer
+[ ] The .NET SDK
+> Share the whole build folder, zipped. Players don't need Unity or .NET installed.
+--- question
+Can a Unity game written in C# run in a web browser?
+[x] Yes: build for the Web platform and upload the output, for example to itch.io
+[ ] No, C# can't run in browsers
+[ ] Only if it's a 2D game
+> Unity turns your C# into WebAssembly for web builds.
+
+=== lesson cs-84-04
+title: Chapter exam — Unity hands-on
+type: exam
+minutes: 5
+skills: unity
+--- question
+A script needs to know where the exit door is. What's the best way to give it the door?
+[x] A [SerializeField] Transform field, with the door dragged into it in the Inspector
+[ ] GameObject.Find("Exit Door") every frame
+[ ] A public static variable set by hand
+> Inspector references survive renames and cost nothing at runtime.
+--- question
+Your script won't attach and Unity says the file name and class name don't match. The file is `enemyAI.cs`. Which class name fixes it?
+[ ] EnemyAi
+[x] enemyAI
+[ ] EnemyAI
+> They must match exactly, including upper and lower case. (Renaming the file to EnemyAI.cs would be even better.)
+--- question
+Where do you choose which scenes go into the built game?
+[ ] The Hierarchy
+[x] The Scene List in File → Build Profiles
+[ ] The Project window's Scenes folder
+> Only listed scenes are built, and index 0 starts the game.
+--- question
+You tweak the jump height while the game is running and it finally feels right. What should you do before pressing Stop?
+[x] Note the value (or Copy Component), because Play-mode changes are lost when you stop
+[ ] Nothing, Unity saves it
+[ ] Press Ctrl+S
+> After stopping, paste or type the value back in.

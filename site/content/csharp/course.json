@@ -3,7 +3,7 @@
  "lang": "csharp",
  "title": "C#",
  "tagline": "Make games and mods with C#: 2D games in Godot, 3D games in Unity, then ECS, AI, mod loaders and Harmony-style patching.",
- "description": "The main CodeForge track: learn C# by making games and game mods. Start from zero, then make your first simple 2D games in the Godot engine (nodes, signals, input, physics bodies, timers and a complete Coin dash game) alongside your first data mods. Go deep into OOP, generics, LINQ, events and async, then build more complex 3D games in Unity (GameObjects and components, Rigidbody physics, triggers, raycasts, coroutines, ScriptableObjects and a complete Arena survival game). Finish with game architecture (ECS, event buses, state machines), game AI, procedural generation, save systems and a real mod loader. Compiled by the real Roslyn compiler in your browser, with simulated Godot and Unity APIs so engine scripts run and are tested right here.",
+ "description": "The main CodeForge track: learn C# by making games and game mods, with game examples from the very first lesson. Start from zero with a short basics tier, then install Godot and make your first 2D games (the editor, scenes, nodes, signals, input, physics bodies, exporting, and a complete Coin dash game) alongside your first data mods. Level up your C# for bigger games (classes, collections, LINQ, events and lambdas), then install Unity and build 3D games (the editor, GameObjects and components, prefabs, Rigidbody physics, coroutines, ScriptableObjects, building your game, and a complete Arena survival game). Go deeper with async, memory and performance, pathfinding and design patterns, and finish with game architecture (ECS, event buses, state machines), game AI, procedural generation, save systems and a real mod loader. Compiled by the real Roslyn compiler in your browser, with simulated Godot and Unity APIs so engine scripts run and are tested right here.",
  "difficulty": "Beginner → Advanced",
  "icon": "csharp",
  "mainFile": "Program.cs",
@@ -19,15 +19,15 @@
   },
   {
    "id": "intermediate",
-   "title": "Intermediate"
-  },
-  {
-   "id": "advanced",
-   "title": "Advanced"
+   "title": "C# for bigger games"
   },
   {
    "id": "unity",
    "title": "Unity: 3D games"
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced C# for games"
   },
   {
    "id": "gamesadv",
@@ -240,6 +240,30 @@
    "n": 43
   },
   {
+   "file": "83-unity-editor.cfl",
+   "n": 83
+  },
+  {
+   "file": "77-unity-basics.cfl",
+   "n": 77
+  },
+  {
+   "file": "78-unity-physics.cfl",
+   "n": 78
+  },
+  {
+   "file": "79-unity-spawning.cfl",
+   "n": 79
+  },
+  {
+   "file": "84-unity-ship.cfl",
+   "n": 84
+  },
+  {
+   "file": "80-unity-arena.cfl",
+   "n": 80
+  },
+  {
    "file": "44-extension-methods.cfl",
    "n": 44
   },
@@ -284,20 +308,8 @@
    "n": 54
   },
   {
-   "file": "55-dependency-injection.cfl",
-   "n": 55
-  },
-  {
-   "file": "56-solid.cfl",
-   "n": 56
-  },
-  {
    "file": "57-design-patterns.cfl",
    "n": 57
-  },
-  {
-   "file": "58-architecture.cfl",
-   "n": 58
   },
   {
    "file": "59-reflection.cfl",
@@ -308,40 +320,8 @@
    "n": 60
   },
   {
-   "file": "61-databases.cfl",
-   "n": 61
-  },
-  {
-   "file": "62-api-development.cfl",
-   "n": 62
-  },
-  {
    "file": "63-game-development.cfl",
    "n": 63
-  },
-  {
-   "file": "64-engineering-simulation.cfl",
-   "n": 64
-  },
-  {
-   "file": "65-capstone.cfl",
-   "n": 65
-  },
-  {
-   "file": "77-unity-basics.cfl",
-   "n": 77
-  },
-  {
-   "file": "78-unity-physics.cfl",
-   "n": 78
-  },
-  {
-   "file": "79-unity-spawning.cfl",
-   "n": 79
-  },
-  {
-   "file": "80-unity-arena.cfl",
-   "n": 80
   },
   {
    "file": "68-game-architecture.cfl",
@@ -603,22 +583,52 @@
   {
    "n": 40,
    "title": "Advanced LINQ",
-   "level": "advanced"
+   "level": "intermediate"
   },
   {
    "n": 41,
    "title": "Delegates",
-   "level": "advanced"
+   "level": "intermediate"
   },
   {
    "n": 42,
    "title": "Events",
-   "level": "advanced"
+   "level": "intermediate"
   },
   {
    "n": 43,
    "title": "Lambda expressions",
-   "level": "advanced"
+   "level": "intermediate"
+  },
+  {
+   "n": 83,
+   "title": "Unity hands-on — install, the editor and your first scene",
+   "level": "unity"
+  },
+  {
+   "n": 77,
+   "title": "Unity basics — GameObjects, components and the frame loop",
+   "level": "unity"
+  },
+  {
+   "n": 78,
+   "title": "Unity — input, physics and collisions",
+   "level": "unity"
+  },
+  {
+   "n": 79,
+   "title": "Unity — spawning, coroutines and data",
+   "level": "unity"
+  },
+  {
+   "n": 84,
+   "title": "Unity hands-on — prefabs, scenes and building your game",
+   "level": "unity"
+  },
+  {
+   "n": 80,
+   "title": "Unity project — Arena survival",
+   "level": "unity"
   },
   {
    "n": 44,
@@ -676,23 +686,8 @@
    "level": "advanced"
   },
   {
-   "n": 55,
-   "title": "Dependency injection",
-   "level": "advanced"
-  },
-  {
-   "n": 56,
-   "title": "SOLID principles",
-   "level": "advanced"
-  },
-  {
    "n": 57,
    "title": "Design patterns",
-   "level": "advanced"
-  },
-  {
-   "n": 58,
-   "title": "Software architecture",
    "level": "advanced"
   },
   {
@@ -706,49 +701,9 @@
    "level": "advanced"
   },
   {
-   "n": 61,
-   "title": "Database fundamentals",
-   "level": "advanced"
-  },
-  {
-   "n": 62,
-   "title": "API development concepts",
-   "level": "advanced"
-  },
-  {
    "n": 63,
    "title": "Game development fundamentals",
    "level": "advanced"
-  },
-  {
-   "n": 64,
-   "title": "Engineering and hardware simulation",
-   "level": "advanced"
-  },
-  {
-   "n": 65,
-   "title": "Final capstone project",
-   "level": "advanced"
-  },
-  {
-   "n": 77,
-   "title": "Unity basics — GameObjects, components and the frame loop",
-   "level": "unity"
-  },
-  {
-   "n": 78,
-   "title": "Unity — input, physics and collisions",
-   "level": "unity"
-  },
-  {
-   "n": 79,
-   "title": "Unity — spawning, coroutines and data",
-   "level": "unity"
-  },
-  {
-   "n": 80,
-   "title": "Unity project — Arena survival",
-   "level": "unity"
   },
   {
    "n": 68,
@@ -876,97 +831,45 @@
   },
   {
    "id": "cs-route-planner",
-   "title": "Warehouse robot route planner",
+   "title": "Dungeon pathfinding",
    "kind": "guided",
    "tags": [
-    "robotics",
-    "algorithms",
-    "graphs"
+    "pathfinding",
+    "graphs",
+    "game-ai"
    ],
-   "description": "Breadth-first search on a warehouse grid, then Dijkstra's algorithm for weighted delivery routes.",
+   "description": "Find the shortest route for an enemy through a tile-map dungeon with breadth-first search, then plan caravan trips across a weighted world map with Dijkstra's algorithm.",
    "lessons": [
     "cs-53-03",
     "cs-53-04"
    ]
   },
   {
-   "id": "cs-di-container",
-   "title": "Build a DI container",
-   "kind": "independent",
-   "tags": [
-    "architecture",
-    "reflection"
-   ],
-   "description": "Registrations, lifetimes and automatic constructor injection, built with reflection.",
-   "lessons": [
-    "cs-55-02"
-   ]
-  },
-  {
    "id": "cs-robot-arm",
-   "title": "Robot arm teach pendant",
+   "title": "Undo for a tactics game",
    "kind": "independent",
    "tags": [
-    "robotics",
-    "design-patterns"
+    "design-patterns",
+    "undo",
+    "turn-based"
    ],
-   "description": "Command objects with full undo/redo history for a robot arm.",
+   "description": "Use the Command pattern to make every move in a turn-based tactics game undoable and redoable, with a full action log.",
    "lessons": [
     "cs-57-03"
    ]
   },
   {
-   "id": "cs-work-orders",
-   "title": "Maintenance work-order system",
-   "kind": "independent",
-   "tags": [
-    "architecture",
-    "engineering"
-   ],
-   "description": "Repository and service layers enforcing a work-order lifecycle.",
-   "lessons": [
-    "cs-58-02"
-   ]
-  },
-  {
    "id": "cs-rover-shell",
-   "title": "Rover command shell",
+   "title": "Developer console",
    "kind": "independent",
    "tags": [
-    "robotics",
-    "reflection"
+    "reflection",
+    "attributes",
+    "dev-tools"
    ],
-   "description": "Attribute-driven command dispatch with typed argument conversion.",
+   "description": "Build an in-game developer console that discovers commands from attributes with reflection and converts the typed arguments for you.",
    "lessons": [
     "cs-59-03"
-   ]
-  },
-  {
-   "id": "cs-mini-db",
-   "title": "In-memory database engine",
-   "kind": "guided",
-   "tags": [
-    "databases",
-    "data-structures"
-   ],
-   "description": "Hash and range indexes plus atomic transactions with rollback.",
-   "lessons": [
-    "cs-61-03",
-    "cs-61-04"
-   ]
-  },
-  {
-   "id": "cs-inventory-api",
-   "title": "Inventory REST API",
-   "kind": "guided",
-   "tags": [
-    "api",
-    "json"
-   ],
-   "description": "A middleware pipeline and a complete JSON REST API with validation.",
-   "lessons": [
-    "cs-62-02",
-    "cs-62-03"
    ]
   },
   {
@@ -994,74 +897,6 @@
    "description": "Deterministic logic for a snake-style grid game with rendering to text.",
    "lessons": [
     "cs-63-04"
-   ]
-  },
-  {
-   "id": "cs-circuits",
-   "title": "Circuit design calculator",
-   "kind": "independent",
-   "tags": [
-    "electronics",
-    "engineering"
-   ],
-   "description": "LED resistors and voltage dividers using real E12 component values.",
-   "lessons": [
-    "cs-64-01"
-   ]
-  },
-  {
-   "id": "cs-logic-sim",
-   "title": "Digital logic simulator",
-   "kind": "independent",
-   "tags": [
-    "electronics",
-    "logic"
-   ],
-   "description": "Gates, half and full adders, and an n-bit ripple-carry adder.",
-   "lessons": [
-    "cs-64-02"
-   ]
-  },
-  {
-   "id": "cs-cruise",
-   "title": "PID cruise control",
-   "kind": "independent",
-   "tags": [
-    "engineering",
-    "control"
-   ],
-   "description": "A PID controller with anti-windup holding a vehicle's speed on a hill.",
-   "lessons": [
-    "cs-64-03"
-   ]
-  },
-  {
-   "id": "cs-imu",
-   "title": "IMU tilt estimation",
-   "kind": "independent",
-   "tags": [
-    "robotics",
-    "sensors"
-   ],
-   "description": "Fuse gyroscope and accelerometer data with a complementary filter.",
-   "lessons": [
-    "cs-64-04"
-   ]
-  },
-  {
-   "id": "cs-smart-factory",
-   "title": "Smart factory monitor (capstone)",
-   "kind": "guided",
-   "tags": [
-    "engineering",
-    "async",
-    "capstone"
-   ],
-   "description": "Telemetry parsing, an event-driven rules engine and async polling with a shift report.",
-   "lessons": [
-    "cs-65-01",
-    "cs-65-02",
-    "cs-65-03"
    ]
   },
   {

@@ -1,7 +1,7 @@
 chapter: cs-53
 title: Algorithms
 level: advanced
-summary: Classic algorithms in C# — binary search, merge sort with comparers, breadth-first search for robot path planning, and Dijkstra's shortest paths.
+summary: Classic algorithms in C# — binary search, merge sort with comparers, breadth-first search for enemy pathfinding on a tile map, and Dijkstra's shortest paths for a world map.
 
 === lesson cs-53-01
 title: Binary search
@@ -25,13 +25,13 @@ while (lo <= hi)
 return -1;
 ```
 
-A million items need at most 20 comparisons. `Array.BinarySearch` returns the bitwise complement (`~index`) of the insertion point when the item is missing.
+A million items need at most 20 comparisons. Games use it to find which XP band a total falls in, which keyframe of an animation is playing, or where to insert a new high score. `Array.BinarySearch` returns the bitwise complement (`~index`) of the insertion point when the item is missing.
 --- task
 Write:
 
-- `static int IndexOf(int[] sorted, int target)` — index or -1, using your own binary search (no `Array.BinarySearch`)
+- `static int IndexOf(int[] sorted, int target)` — e.g. find a score in a sorted leaderboard: index or -1, using your own binary search (no `Array.BinarySearch`)
 - `static int LowerBound(int[] sorted, int target)` — the first index whose value is ≥ target (`sorted.Length` if none); works with duplicates
-- `static int CountInRange(int[] sorted, int low, int high)` — how many values are in `[low, high]`, using `LowerBound`
+- `static int CountInRange(int[] sorted, int low, int high)` — e.g. how many players scored between two values: how many values are in `[low, high]`, using `LowerBound`
 --- starter
 static int IndexOf(int[] sorted, int target) => Array.IndexOf(sorted, target);
 
@@ -126,7 +126,7 @@ Generic sorting takes a comparison so it works for any type and any ordering:
 
 ```csharp
 static void Sort<T>(T[] items, Comparison<T> compare);
-Sort(robots, (a, b) => a.Battery.CompareTo(b.Battery));
+Sort(enemies, (a, b) => a.Distance.CompareTo(b.Distance));
 ```
 
 `Comparison<T>` returns negative / zero / positive like `CompareTo`. `Comparer<T>.Default.Compare` uses `IComparable<T>`.
@@ -177,10 +177,10 @@ public static class LessonTests
     public static void Stable()
     {
         var m = CF.Function("MergeSort", 2).MakeGenericMethod(typeof((string, int)));
-        var robots = new List<(string, int)> { ("R1", 50), ("R2", 20), ("R3", 50), ("R4", 20), ("R5", 90) };
-        var sorted = (List<(string, int)>)m.Invoke(null, new object[] { robots, (Comparison<(string, int)>)((a, b) => a.Item2.CompareTo(b.Item2)) })!;
-        CF.Sequence(new[] { "R2", "R4", "R1", "R3", "R5" }, sorted.Select(r => r.Item1), "sorted by battery (equal batteries keep their order)");
-        CF.Equal("R1", robots[0].Item1, "the input list should not be modified");
+        var units = new List<(string, int)> { ("R1", 50), ("R2", 20), ("R3", 50), ("R4", 20), ("R5", 90) };
+        var sorted = (List<(string, int)>)m.Invoke(null, new object[] { units, (Comparison<(string, int)>)((a, b) => a.Item2.CompareTo(b.Item2)) })!;
+        CF.Sequence(new[] { "R2", "R4", "R1", "R3", "R5" }, sorted.Select(r => r.Item1), "sorted by initiative (equal initiative keeps turn order)");
+        CF.Equal("R1", units[0].Item1, "the input list should not be modified");
     }
 
     [Test("no built-in sort", Hidden = true)]
@@ -202,15 +202,15 @@ Each level of recursion does O(n) merging work and there are log n levels; prefe
 - Forgetting to copy the leftovers from whichever half isn't empty.
 
 === lesson cs-53-03
-title: Robot path planning with BFS
+title: Enemy pathfinding with BFS
 type: code
 difficulty: 4
 minutes: 13
-skills: algorithms, graphs, robotics
+skills: algorithms, graphs, game-ai
 --- objective
 Find the shortest path on a grid with breadth-first search.
 --- explain
-A warehouse robot moves on a grid (up, down, left, right) and must avoid shelves. **Breadth-first search** explores cells in order of distance from the start, so the first time it reaches the goal it has found a shortest path.
+An enemy in a top-down dungeon game moves on a tile grid (up, down, left, right) and must walk around walls to reach the player. **Breadth-first search** explores cells in order of distance from the start, so the first time it reaches the goal it has found a shortest path.
 
 ```
 queue ← [start]; cameFrom[start] = start
@@ -220,7 +220,7 @@ while queue not empty:
     for each free neighbour not yet seen: cameFrom[n] = cell; enqueue n
 ```
 --- task
-Write `static List<(int Row, int Col)>? ShortestPath(string[] grid)` where the grid uses `S` (start), `G` (goal), `#` (wall) and `.` (free). Return the path from S to G inclusive, or `null` if unreachable. When several shortest paths exist any is fine. Neighbours: up, down, left, right.
+Write `static List<(int Row, int Col)>? ShortestPath(string[] grid)` where the level map uses `S` (the enemy's start), `G` (goal: the player), `#` (wall) and `.` (free). Return the path from S to G inclusive, or `null` if unreachable. When several shortest paths exist any is fine. Neighbours: up, down, left, right.
 --- starter
 static List<(int Row, int Col)>? ShortestPath(string[] grid) => null;
 --- solution
@@ -317,7 +317,7 @@ skills: algorithms, graphs, data-structures
 --- objective
 Compute shortest routes in a weighted network with Dijkstra's algorithm and a priority queue.
 --- explain
-When edges have different costs (road lengths, travel times, cable losses), BFS isn't enough. **Dijkstra's algorithm** always expands the unvisited node with the smallest known distance:
+When edges have different costs (road lengths on a world map, travel times, swamp tiles that are slow to cross), BFS isn't enough. **Dijkstra's algorithm** always expands the unvisited node with the smallest known distance:
 
 ```
 dist[start] = 0; pq.Enqueue(start, 0)
@@ -328,9 +328,9 @@ while pq not empty:
         if d + w < dist[next]: dist[next] = d + w; prev[next] = node; pq.Enqueue(next, d + w)
 ```
 
-It requires non-negative weights and runs in O((V + E) log V) with a priority queue.
+It requires non-negative weights and runs in O((V + E) log V) with a priority queue. **A\*** — the pathfinding algorithm in most games, and in Godot's `AStar2D` — is Dijkstra plus a guess of the remaining distance.
 --- task
-Write `static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end)` treating roads as **two-way**. Return the minimum total cost and the route (start to end, inclusive), or `null` if unreachable. Start == end → `(0, [start])`.
+A caravan in a strategy game travels between towns. Write `static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end)` treating roads as **two-way**. Return the minimum total cost and the route (start to end, inclusive), or `null` if unreachable. Start == end → `(0, [start])`.
 --- starter
 static (int Cost, List<string> Route)? Cheapest(List<(string From, string To, int Cost)> roads, string start, string end) => null;
 --- solution
@@ -382,7 +382,7 @@ public static class LessonTests
 {
     static readonly List<(string, string, int)> Roads = new()
     {
-        ("depot", "A", 7), ("depot", "B", 9), ("depot", "F", 14), ("A", "B", 10), ("A", "C", 15),
+        ("castle", "A", 7), ("castle", "B", 9), ("castle", "F", 14), ("A", "B", 10), ("A", "C", 15),
         ("B", "C", 11), ("B", "F", 2), ("C", "D", 6), ("D", "E", 9), ("E", "F", 9)
     };
 
@@ -392,12 +392,12 @@ public static class LessonTests
     [Test("cheapest routes")]
     public static void Routes()
     {
-        var r = Run("depot", "E");
-        CF.True(r != null, "depot → E should be reachable");
-        CF.Equal(20, r!.Value.Item1, "cost depot → E");
-        CF.Sequence(new[] { "depot", "B", "F", "E" }, r.Value.Item2, "route depot → E");
-        CF.Equal(20, Run("E", "depot")!.Value.Item1, "roads are two-way");
-        CF.Equal(20, Run("depot", "C")!.Value.Item1, "cost depot → C");
+        var r = Run("castle", "E");
+        CF.True(r != null, "castle → E should be reachable");
+        CF.Equal(20, r!.Value.Item1, "cost castle → E");
+        CF.Sequence(new[] { "castle", "B", "F", "E" }, r.Value.Item2, "route castle → E");
+        CF.Equal(20, Run("E", "castle")!.Value.Item1, "roads are two-way");
+        CF.Equal(20, Run("castle", "C")!.Value.Item1, "cost castle → C");
     }
 
     [Test("edge cases")]

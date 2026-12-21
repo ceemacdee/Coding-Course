@@ -1,7 +1,7 @@
 chapter: cs-33
 title: Collections
 level: intermediate
-summary: Choose the right collection — HashSet for uniqueness, Queue for FIFO, Stack for LIFO, SortedDictionary and LinkedList — and know their performance trade-offs.
+summary: Choose the right collection — HashSet for uniqueness, Queue for FIFO, Stack for LIFO, SortedDictionary and LinkedList — and know their performance trade-offs, using crafting queues, undo stacks and "already seen" sets from real games.
 
 === lesson cs-33-01
 title: HashSet, Queue and Stack
@@ -18,34 +18,36 @@ Use `HashSet<T>`, `Queue<T>` and `Stack<T>` for the jobs they're designed for.
 | `Queue<T>` | first-in, first-out (FIFO) processing | `Enqueue`, `Dequeue`, `Peek`, `Count` |
 | `Stack<T>` | last-in, first-out (LIFO) — undo, backtracking | `Push`, `Pop`, `Peek` |
 
+In games: a `HashSet` of achievements already unlocked, a `Queue` of turns or spawn waves, a `Stack` of menu screens (Back pops the top one) or level-editor undo steps.
+
 `Contains` on a `HashSet` is O(1) on average; on a `List` it's O(n).
 --- task
-Write `static string ProcessJobs(List<string> commands)` simulating a print queue with undo. Commands:
+Write `static string ProcessCrafting(List<string> commands)` simulating a crafting bench with undo. Commands:
 
-- `submit X` — enqueue job X (ignore if X is already **waiting**)
-- `print` — dequeue the next job and remember it on an undo stack (do nothing if empty)
-- `undo` — take the most recently printed job and put it back at the **end** of the queue
+- `craft X` — queue item X (ignore if X is already **queued**)
+- `finish` — take the next item off the queue, craft it and remember it on an undo stack (do nothing if empty)
+- `undo` — take the most recently crafted item and put it back at the **end** of the queue
 
-Return a summary `"printed: a,b | waiting: c,d"` (jobs in order; `-` for empty lists).
+Return a summary `"crafted: a,b | queued: c,d"` (items in order; `-` for empty lists).
 --- starter
-static string ProcessJobs(List<string> commands)
+static string ProcessCrafting(List<string> commands)
 {
     return "";
 }
 --- solution
-static string ProcessJobs(List<string> commands)
+static string ProcessCrafting(List<string> commands)
 {
     var queue = new Queue<string>();
     var waiting = new HashSet<string>();
     var printed = new Stack<string>();
     foreach (var cmd in commands)
     {
-        if (cmd.StartsWith("submit "))
+        if (cmd.StartsWith("craft "))
         {
-            var job = cmd[7..];
+            var job = cmd[6..];
             if (waiting.Add(job)) queue.Enqueue(job);
         }
-        else if (cmd == "print" && queue.Count > 0)
+        else if (cmd == "finish" && queue.Count > 0)
         {
             var job = queue.Dequeue();
             waiting.Remove(job);
@@ -60,37 +62,37 @@ static string ProcessJobs(List<string> commands)
     var printedInOrder = printed.ToArray();
     Array.Reverse(printedInOrder);
     string Show(IEnumerable<string> items) => items.Any() ? string.Join(",", items) : "-";
-    return $"printed: {Show(printedInOrder)} | waiting: {Show(queue)}";
+    return $"crafted: {Show(printedInOrder)} | queued: {Show(queue)}";
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    static string Run(params string[] c) => CF.Call<string>("ProcessJobs", new List<string>(c));
+    static string Run(params string[] c) => CF.Call<string>("ProcessCrafting", new List<string>(c));
 
     [Test("queue order")]
-    public static void Order() => CF.Equal("printed: a,b | waiting: c", Run("submit a", "submit b", "submit c", "print", "print"));
+    public static void Order() => CF.Equal("crafted: a,b | queued: c", Run("craft a", "craft b", "craft c", "finish", "finish"));
 
     [Test("duplicates and undo")]
-    public static void Undo() => CF.Equal("printed: a | waiting: c,b", Run("submit a", "submit b", "submit a", "print", "print", "submit c", "undo"));
+    public static void Undo() => CF.Equal("crafted: a | queued: c,b", Run("craft a", "craft b", "craft a", "finish", "finish", "craft c", "undo"));
 
     [Test("empty cases", Hidden = true)]
     public static void Empty()
     {
-        CF.Equal("printed: - | waiting: -", Run("print", "undo"));
-        CF.Equal("printed: - | waiting: x", Run("submit x", "print", "undo"));
+        CF.Equal("crafted: - | queued: -", Run("finish", "undo"));
+        CF.Equal("crafted: - | queued: x", Run("craft x", "finish", "undo"));
     }
 }
 --- hints
-- Keep a `Queue<string>` for waiting jobs, a `HashSet<string>` to detect duplicates, and a `Stack<string>` of printed jobs.
-- `print`: `Dequeue`, remove from the set, `Push` onto the stack.
+- Keep a `Queue<string>` for queued items, a `HashSet<string>` to detect duplicates, and a `Stack<string>` of crafted items.
+- `finish`: `Dequeue`, remove from the set, `Push` onto the stack.
 - `undo`: `Pop` and enqueue it again. The stack lists newest first — reverse it for the summary.
 --- why
-Each structure matches one need: the queue preserves arrival order, the set gives O(1) duplicate checks, and the stack returns the most recent print first for undo.
+Each structure matches one need: the queue preserves arrival order, the set gives O(1) duplicate checks, and the stack returns the most recent craft first for undo.
 --- mistakes
 - Using a List and `RemoveAt(0)` for the queue (O(n) per removal).
-- Forgetting to update the HashSet when jobs leave or re-enter the queue.
+- Forgetting to update the HashSet when items leave or re-enter the queue.
 
 === lesson cs-33-02
 title: Choosing a collection
@@ -107,15 +109,15 @@ skills: collections, big-o
 | FIFO processing | `Queue<T>` | O(1) enqueue/dequeue |
 | LIFO / undo | `Stack<T>` | O(1) push/pop |
 | frequent inserts in the middle | `LinkedList<T>` | O(1) insert given a node |
-| priority-based processing | `PriorityQueue<T, P>` | O(log n) enqueue/dequeue by priority |
+| priority-based processing (A* pathfinding, AI threat lists) | `PriorityQueue<T, P>` | O(log n) enqueue/dequeue by priority |
 --- question
-You need to check whether 1,000,000 visitor IDs have been seen before. Which collection?
+Your server must check whether each of 1,000,000 player IDs has already claimed today's reward. Which collection?
 [ ] List<string>
 [x] HashSet<string>
 [ ] Stack<string>
 > HashSet lookups are constant time on average; List.Contains scans every item.
 --- question
-Which collection processes tasks in the order they arrived?
+Which collection runs players' turns in the order they joined the match?
 [x] Queue<T>
 [ ] Stack<T>
 [ ] HashSet<T>
@@ -132,7 +134,7 @@ Console.WriteLine($"{s.Pop()} {q.Dequeue()} {s.Peek()} {q.Count}");
 --- predict
 What does this print?
 ```csharp
-var sd = new SortedDictionary<string, int> { ["mars"] = 4, ["earth"] = 3, ["venus"] = 2 };
+var sd = new SortedDictionary<string, int> { ["wizard"] = 4, ["archer"] = 3, ["rogue"] = 2 };
 Console.WriteLine(string.Join(" ", sd.Keys));
 ```
 > SortedDictionary keeps keys in sorted order.

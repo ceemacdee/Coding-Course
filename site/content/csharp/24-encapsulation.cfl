@@ -1,7 +1,7 @@
 chapter: cs-24
 title: Encapsulation
 level: intermediate
-summary: Protect invariants by hiding state, exposing intent-revealing methods, returning read-only views of collections, and failing fast on invalid operations.
+summary: Protect your game's rules by hiding state: mana that can't go negative, a party list that scripts can read but not tamper with, and operations that fail fast instead of corrupting a save.
 
 === lesson cs-24-01
 title: Guarding invariants
@@ -12,51 +12,51 @@ skills: encapsulation, classes, exceptions
 --- objective
 Design a class whose state can only change through methods that keep it valid.
 --- explain
-An **invariant** is a rule that must always hold — "a fuel tank's level is between 0 and its capacity". Encapsulation protects invariants:
+An **invariant** is a rule that must always hold — "a mana pool's mana is between 0 and its maximum". Encapsulation protects invariants:
 
 - keep fields **private**,
-- expose **operations** (`Fill`, `Use`) instead of setters,
+- expose **operations** (`Restore`, `Spend`) instead of setters,
 - **validate before changing** anything, and throw if the operation is invalid (`InvalidOperationException` for "not allowed right now", `ArgumentException` for bad arguments).
 
-This way no caller — however buggy — can put the object into an impossible state.
+This way no caller, however buggy, can put the object into an impossible state. In a game, that's the difference between a bug report saying "spell failed" and one saying "my mana is -9000 and my save won't load".
 --- task
-Write `class FuelTank`:
+Write `class ManaPool` for a spellcaster:
 
-- constructor `FuelTank(double capacity)` (reject ≤ 0 with `ArgumentOutOfRangeException`)
+- constructor `ManaPool(double capacity)` (reject ≤ 0 with `ArgumentOutOfRangeException`)
 - read-only properties `Capacity` and `Level`
-- `double Fill(double litres)` — rejects non-positive amounts (`ArgumentOutOfRangeException`), fills as much as fits and **returns the overflow**
-- `void Use(double litres)` — throws `InvalidOperationException` if there isn't enough fuel; failed operations must leave `Level` unchanged
+- `double Restore(double amount)`: rejects non-positive amounts (`ArgumentOutOfRangeException`), restores as much as fits and **returns the overflow** (wasted mana from a potion)
+- `void Spend(double amount)`: casting a spell; throws `InvalidOperationException` if there isn't enough mana; failed operations must leave `Level` unchanged
 --- starter
-class FuelTank
+class ManaPool
 {
     public double Capacity;
     public double Level;
 }
 --- solution
-class FuelTank
+class ManaPool
 {
     public double Capacity { get; }
     public double Level { get; private set; }
 
-    public FuelTank(double capacity)
+    public ManaPool(double capacity)
     {
         if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         Capacity = capacity;
     }
 
-    public double Fill(double litres)
+    public double Restore(double amount)
     {
-        if (litres <= 0) throw new ArgumentOutOfRangeException(nameof(litres));
-        double added = Math.Min(Capacity - Level, litres);
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        double added = Math.Min(Capacity - Level, amount);
         Level += added;
-        return litres - added;
+        return amount - added;
     }
 
-    public void Use(double litres)
+    public void Spend(double amount)
     {
-        if (litres <= 0) throw new ArgumentOutOfRangeException(nameof(litres));
-        if (litres > Level) throw new InvalidOperationException("Not enough fuel.");
-        Level -= litres;
+        if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (amount > Level) throw new InvalidOperationException("Not enough mana.");
+        Level -= amount;
     }
 }
 --- tests
@@ -64,39 +64,39 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("fill and overflow")]
-    public static void Fill()
+    [Test("restore and overflow")]
+    public static void Restore()
     {
-        var t = CF.New("FuelTank", 50.0);
-        CF.Near(0, CF.Invoke(t, "Fill", 30.0), what: "Fill(30)");
-        CF.Near(10, CF.Invoke(t, "Fill", 30.0), what: "Fill(30) again");
+        var t = CF.New("ManaPool", 50.0);
+        CF.Near(0, CF.Invoke(t, "Restore", 30.0), what: "Restore(30)");
+        CF.Near(10, CF.Invoke(t, "Restore", 30.0), what: "Restore(30) again");
         CF.Near(50, CF.Get(t, "Level"), what: "Level");
     }
 
-    [Test("invalid operations leave the tank unchanged")]
+    [Test("invalid operations leave the mana unchanged")]
     public static void Invalid()
     {
-        var t = CF.New("FuelTank", 40.0);
-        CF.Invoke(t, "Fill", 25.0);
-        CF.Throws<InvalidOperationException>(() => CF.Invoke(t, "Use", 30.0), "Use(30) with 25 L");
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.Invoke(t, "Fill", 0.0), "Fill(0)");
+        var t = CF.New("ManaPool", 40.0);
+        CF.Invoke(t, "Restore", 25.0);
+        CF.Throws<InvalidOperationException>(() => CF.Invoke(t, "Spend", 30.0), "Spend(30) with 25 mana");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Invoke(t, "Restore", 0.0), "Restore(0)");
         CF.Near(25, CF.Get(t, "Level"), what: "Level after failed operations");
     }
 
     [Test("state is encapsulated", Hidden = true)]
     public static void Encapsulated()
     {
-        var p = CF.Type("FuelTank").GetProperty("Level");
+        var p = CF.Type("ManaPool").GetProperty("Level");
         CF.True(p != null && (p.SetMethod == null || !p.SetMethod.IsPublic), "Level must not be publicly settable.");
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("FuelTank", 0.0), "new FuelTank(0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.New("ManaPool", 0.0), "new ManaPool(0)");
     }
 }
 --- hints
 - Make `Level` a property with a `private set`, and `Capacity` get-only.
-- In `Fill`, compute how much fits (`Capacity - Level`) and return the rest.
+- In `Restore`, compute how much fits (`Capacity - Level`) and return the rest.
 - Check every condition **before** modifying `Level`.
 --- why
-Outside code can't assign `Level`, and every method validates first, so the tank can never be overfilled or go negative — even when a caller makes a mistake.
+Outside code can't assign `Level`, and every method validates first, so the mana can never overflow or go negative — even when a caller makes a mistake.
 --- mistakes
 - Exposing a public setter "for convenience".
 - Throwing after partially updating the state.
@@ -126,43 +126,43 @@ public void Add(string item) { /* validate */ _items.Add(item); }
 
 `IReadOnlyList<T>` has `Count` and indexing but no `Add`/`Remove`. (You'll study `List<T>` and interfaces in detail soon.)
 --- task
-Write `class Playlist` with:
+Write `class Party` for the heroes travelling together in an RPG:
 
-- `IReadOnlyList<string> Tracks` (read-only view of a private list)
-- `void Add(string track)` — rejects blank names (`ArgumentException`) and duplicates (ignore case; `InvalidOperationException`)
-- `bool Remove(string track)` — returns whether something was removed (ignore case)
+- `IReadOnlyList<string> Members` (read-only view of a private list)
+- `void Add(string member)` — rejects blank names (`ArgumentException`) and duplicates (ignore case; `InvalidOperationException`)
+- `bool Remove(string member)` — returns whether something was removed (ignore case)
 - an `int Count` property
 --- starter
-class Playlist
+class Party
 {
-    public List<string> Tracks = new List<string>();
+    public List<string> Members = new List<string>();
 }
 --- solution
-class Playlist
+class Party
 {
-    private readonly List<string> _tracks = new List<string>();
+    private readonly List<string> _members = new List<string>();
 
-    public IReadOnlyList<string> Tracks => _tracks;
+    public IReadOnlyList<string> Members => _members;
 
-    public int Count => _tracks.Count;
+    public int Count => _members.Count;
 
-    public void Add(string track)
+    public void Add(string member)
     {
-        if (string.IsNullOrWhiteSpace(track)) throw new ArgumentException("Track name required.", nameof(track));
-        foreach (var t in _tracks)
+        if (string.IsNullOrWhiteSpace(member)) throw new ArgumentException("Member name required.", nameof(member));
+        foreach (var t in _members)
         {
-            if (string.Equals(t, track, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Duplicate track.");
+            if (string.Equals(t, member, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Duplicate member.");
         }
-        _tracks.Add(track);
+        _members.Add(member);
     }
 
-    public bool Remove(string track)
+    public bool Remove(string member)
     {
-        for (int i = 0; i < _tracks.Count; i++)
+        for (int i = 0; i < _members.Count; i++)
         {
-            if (string.Equals(_tracks[i], track, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_members[i], member, StringComparison.OrdinalIgnoreCase))
             {
-                _tracks.RemoveAt(i);
+                _members.RemoveAt(i);
                 return true;
             }
         }
@@ -177,41 +177,41 @@ public static class LessonTests
     [Test("add and remove")]
     public static void AddRemove()
     {
-        var p = CF.New("Playlist");
-        CF.Invoke(p, "Add", "Intro");
-        CF.Invoke(p, "Add", "Launch");
-        CF.Equal(true, CF.Invoke(p, "Remove", "INTRO"), "Remove(\"INTRO\")");
+        var p = CF.New("Party");
+        CF.Invoke(p, "Add", "Knight");
+        CF.Invoke(p, "Add", "Archer");
+        CF.Equal(true, CF.Invoke(p, "Remove", "KNIGHT"), "Remove(\"KNIGHT\")");
         CF.Equal(false, CF.Invoke(p, "Remove", "missing"), "Remove(\"missing\")");
-        CF.Sequence(new[] { "Launch" }, (IEnumerable<string>)CF.Get(p, "Tracks")!, "Tracks");
+        CF.Sequence(new[] { "Archer" }, (IEnumerable<string>)CF.Get(p, "Members")!, "Members");
         CF.Equal(1, CF.Get(p, "Count"), "Count");
     }
 
     [Test("validation")]
     public static void Validation()
     {
-        var p = CF.New("Playlist");
-        CF.Invoke(p, "Add", "Orbit");
-        CF.Throws<InvalidOperationException>(() => CF.Invoke(p, "Add", "orbit"), "duplicate (different case)");
+        var p = CF.New("Party");
+        CF.Invoke(p, "Add", "Mage");
+        CF.Throws<InvalidOperationException>(() => CF.Invoke(p, "Add", "mage"), "duplicate (different case)");
         CF.Throws<ArgumentException>(() => CF.Invoke(p, "Add", "  "), "blank name");
     }
 
-    [Test("Tracks can't be modified from outside", Hidden = true)]
+    [Test("Members can't be modified from outside", Hidden = true)]
     public static void ReadOnlyView()
     {
-        var p = CF.New("Playlist");
+        var p = CF.New("Party");
         CF.Invoke(p, "Add", "A");
-        var tracks = CF.Get(p, "Tracks");
-        CF.True(tracks is IReadOnlyList<string>, "Tracks should be an IReadOnlyList<string>.");
-        var prop = CF.Type("Playlist").GetProperty("Tracks");
-        CF.True(prop != null && prop.PropertyType == typeof(IReadOnlyList<string>), "Declare Tracks with the type IReadOnlyList<string>.");
+        var members = CF.Get(p, "Members");
+        CF.True(members is IReadOnlyList<string>, "Members should be an IReadOnlyList<string>.");
+        var prop = CF.Type("Party").GetProperty("Members");
+        CF.True(prop != null && prop.PropertyType == typeof(IReadOnlyList<string>), "Declare Members with the type IReadOnlyList<string>.");
     }
 }
 --- hints
-- Store the data in `private readonly List<string> _tracks = new List<string>();`.
-- `public IReadOnlyList<string> Tracks => _tracks;` exposes a read-only view.
+- Store the data in `private readonly List<string> _members = new List<string>();`.
+- `public IReadOnlyList<string> Members => _members;` exposes a read-only view.
 - Use `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)` for case-insensitive checks.
 --- why
-Callers can enumerate and index `Tracks`, but adding or removing must go through `Add`/`Remove`, which enforce the no-blank and no-duplicate rules.
+Callers can enumerate and index `Members`, but adding or removing must go through `Add`/`Remove`, which enforce the no-blank and no-duplicate rules.
 --- mistakes
 - Exposing the `List<string>` itself (anyone can call `Clear`).
 - Comparing names case-sensitively.
@@ -232,7 +232,7 @@ Which exception best signals "this operation isn't valid in the object's current
 [ ] ArgumentNullException
 [x] InvalidOperationException
 [ ] FormatException
-> For example, withdrawing more than the balance or using a closed connection.
+> For example, casting a spell without enough mana, or moving a unit that has already been defeated.
 --- question
 What is an invariant?
 [x] A rule about an object's state that must always be true

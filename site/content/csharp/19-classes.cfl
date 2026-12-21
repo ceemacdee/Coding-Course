@@ -1,7 +1,7 @@
 chapter: cs-19
 title: Classes and objects
 level: intermediate
-summary: Define your own types with classes — fields, methods, creating objects with new, references, and objects that work together.
+summary: Model the things in your game as classes: health pools, characters, items. Fields, methods, creating objects with new, references, and objects that work together. Every Godot and Unity script is a class like these.
 
 === lesson cs-19-01
 title: Your first class
@@ -12,14 +12,14 @@ skills: classes, oop
 --- objective
 Declare a class with fields and methods, and create objects with `new`.
 --- explain
-A **class** is a blueprint for objects: it bundles **data** (fields) with **behaviour** (methods).
+A **class** is a blueprint for objects: it bundles **data** (fields) with **behaviour** (methods). A game is full of objects made from classes: one `Enemy` class, fifty enemy objects on screen, each with its own health and position. Every Godot and Unity script you write is a class too.
 
 ```csharp
-var lamp = new Lamp();
-lamp.Toggle();
-Console.WriteLine(lamp.IsOn);   // True
+var torch = new Torch();
+torch.Toggle();
+Console.WriteLine(torch.IsOn);   // True
 
-class Lamp
+class Torch
 {
     public bool IsOn;            // a field
 
@@ -30,49 +30,49 @@ class Lamp
 }
 ```
 
-- `new Lamp()` creates an **instance** (an object) of the class.
+- `new Torch()` creates an **instance** (an object) of the class.
 - Each object has its **own copy** of the fields.
 - `public` lets code outside the class use the member (more on access modifiers soon).
 - With top-level statements, put class declarations **after** the statements.
 --- task
-Write a class `Battery` with public fields `int CapacityWh` and `int ChargeWh`, and methods:
+Write a class `HealthPool` (the health of a player or enemy) with public fields `int MaxHp` and `int Hp`, and methods:
 
-- `void Charge(int wh)` — adds charge, never above capacity
-- `void Drain(int wh)` — removes charge, never below 0
-- `int Percent()` — returns the charge as a whole percentage (rounded down)
+- `void Heal(int amount)`: adds health, never above `MaxHp`
+- `void Damage(int amount)`: removes health, never below 0
+- `int Percent()`: returns the health as a whole percentage (rounded down), for the health bar
 
-In the top-level code, create a battery with capacity 500, charge it by 600, drain 420 and print `Percent()` → `16`.
+In the top-level code, create a pool with `MaxHp` 500, heal it by 600, damage it by 420 and print `Percent()` → `16`.
 --- starter
-// create and use a Battery here
+// create and use a HealthPool here
 
-class Battery
+class HealthPool
 {
 }
 --- solution
-var battery = new Battery();
-battery.CapacityWh = 500;
-battery.Charge(600);
-battery.Drain(420);
-Console.WriteLine(battery.Percent());
+var health = new HealthPool();
+health.MaxHp = 500;
+health.Heal(600);
+health.Damage(420);
+Console.WriteLine(health.Percent());
 
-class Battery
+class HealthPool
 {
-    public int CapacityWh;
-    public int ChargeWh;
+    public int MaxHp;
+    public int Hp;
 
-    public void Charge(int wh)
+    public void Heal(int amount)
     {
-        ChargeWh = Math.Min(CapacityWh, ChargeWh + wh);
+        Hp = Math.Min(MaxHp, Hp + amount);
     }
 
-    public void Drain(int wh)
+    public void Damage(int amount)
     {
-        ChargeWh = Math.Max(0, ChargeWh - wh);
+        Hp = Math.Max(0, Hp - amount);
     }
 
     public int Percent()
     {
-        return ChargeWh * 100 / CapacityWh;
+        return Hp * 100 / MaxHp;
     }
 }
 --- tests
@@ -82,20 +82,20 @@ public static class LessonTests
 {
     static object Make(int capacity)
     {
-        var b = CF.New("Battery");
-        CF.Set(b, "CapacityWh", capacity);
+        var b = CF.New("HealthPool");
+        CF.Set(b, "MaxHp", capacity);
         return b;
     }
 
     [Test("program prints 16")]
     public static void Output() => CF.Output("16", CF.Run());
 
-    [Test("charge is capped at capacity")]
+    [Test("health is capped at MaxHp")]
     public static void Cap()
     {
         var b = Make(200);
-        CF.Invoke(b, "Charge", 500);
-        CF.Equal(200, CF.Get(b, "ChargeWh"), "ChargeWh after over-charging");
+        CF.Invoke(b, "Heal", 500);
+        CF.Equal(200, CF.Get(b, "Hp"), "Hp after over-healing");
         CF.Equal(100, CF.Invoke(b, "Percent"), "Percent()");
     }
 
@@ -103,22 +103,22 @@ public static class LessonTests
     public static void Floor()
     {
         var a = Make(100); var c = Make(100);
-        CF.Invoke(a, "Charge", 30);
-        CF.Invoke(a, "Drain", 999);
-        CF.Equal(0, CF.Get(a, "ChargeWh"), "ChargeWh after over-draining");
-        CF.Invoke(c, "Charge", 50);
-        CF.Equal(50, CF.Invoke(c, "Percent"), "second battery unaffected");
+        CF.Invoke(a, "Heal", 30);
+        CF.Invoke(a, "Damage", 999);
+        CF.Equal(0, CF.Get(a, "Hp"), "Hp after a huge hit");
+        CF.Invoke(c, "Heal", 50);
+        CF.Equal(50, CF.Invoke(c, "Percent"), "second health pool unaffected");
     }
 }
 --- hints
-- Declare the fields inside the class: `public int CapacityWh;`.
-- Use `Math.Min` / `Math.Max` to keep the charge in range.
-- In the top-level code: `var battery = new Battery(); battery.CapacityWh = 500;` then call the methods.
+- Declare the fields inside the class: `public int MaxHp;`.
+- Use `Math.Min` / `Math.Max` to keep the health in range.
+- In the top-level code: `var health = new HealthPool(); health.MaxHp = 500;` then call the methods.
 --- why
-Each `Battery` object stores its own capacity and charge; the methods are the only code that changes the charge, and they keep it within bounds.
+Each `HealthPool` object stores its own maximum and current health, so every enemy can have its own. The methods are the only code that changes the health, and they keep it within bounds.
 --- mistakes
 - Declaring the class before the top-level statements (CS8803).
-- `ChargeWh / CapacityWh * 100` — integer division gives 0; multiply first.
+- `Hp / MaxHp * 100` — integer division gives 0; multiply first.
 
 === lesson cs-19-02
 title: Objects are references
@@ -129,7 +129,7 @@ skills: classes, reference-types
 Class instances live on the **heap**; a variable of a class type holds a **reference** (like an address) to the object:
 
 ```csharp
-var a = new Lamp();
+var a = new Torch();
 var b = a;         // copies the reference, not the object
 b.Toggle();
 Console.WriteLine(a.IsOn);   // True — same object!
@@ -179,75 +179,75 @@ skills: classes, oop
 --- objective
 Build an object that contains and delegates to another object.
 --- explain
-Objects often **contain** other objects — a "has-a" relationship called **composition**. A `Rover` *has a* `Battery`:
+Objects often **contain** other objects, a "has-a" relationship called **composition**. A `Runner` character *has a* `Stamina` bar:
 
 ```csharp
-class Rover
+class Runner
 {
     public string Name = "";
-    public Battery Battery = new Battery();
+    public Stamina Stamina = new Stamina();
 }
 ```
 
-The rover delegates energy bookkeeping to its battery instead of duplicating that logic.
+The runner delegates stamina bookkeeping to its stamina object instead of duplicating that logic. Game engines are built on this idea: in Godot a player node *has* a sprite and a collision shape as children, and in Unity a GameObject *has* components.
 --- task
-Using the provided `Battery`, write `Rover` with public fields `string Name`, `int X` and `Battery Battery`, a `List<string> Log`, and methods:
+Using the provided `Stamina`, write `Runner` with public fields `string Name`, `int X` and `Stamina Stamina`, a `List<string> Log`, and methods:
 
-- `bool Drive(int metres)` — costs 2 Wh per metre; if the battery can't cover it, log `"<Name>: insufficient charge"` and return `false`; otherwise drain, move and log `"<Name>: drove <metres> m"`.
+- `bool Sprint(int metres)`: costs 2 stamina per metre; if the stamina can't cover it, log `"<Name>: too tired"` and return `false`; otherwise spend it, move and log `"<Name>: sprinted <metres> m"`.
 - `string Status()` → `"<Name> at x=<X> (<percent>%)"`.
 
-Create the battery in a method `void Init(string name, int capacityWh)` that sets the name and a fully charged battery.
+Create the stamina in a method `void Init(string name, int maxStamina)` that sets the name and a full stamina bar.
 --- starter
-class Battery
+class Stamina
 {
-    public int CapacityWh;
-    public int ChargeWh;
+    public int Max;
+    public int Current;
 
-    public void Drain(int wh) => ChargeWh = Math.Max(0, ChargeWh - wh);
-    public int Percent() => ChargeWh * 100 / CapacityWh;
+    public void Spend(int amount) => Current = Math.Max(0, Current - amount);
+    public int Percent() => Current * 100 / Max;
 }
 
-class Rover
+class Runner
 {
 }
 --- solution
-class Battery
+class Stamina
 {
-    public int CapacityWh;
-    public int ChargeWh;
+    public int Max;
+    public int Current;
 
-    public void Drain(int wh) => ChargeWh = Math.Max(0, ChargeWh - wh);
-    public int Percent() => ChargeWh * 100 / CapacityWh;
+    public void Spend(int amount) => Current = Math.Max(0, Current - amount);
+    public int Percent() => Current * 100 / Max;
 }
 
-class Rover
+class Runner
 {
     public string Name = "";
     public int X;
-    public Battery Battery = new Battery();
+    public Stamina Stamina = new Stamina();
     public List<string> Log = new List<string>();
 
-    public void Init(string name, int capacityWh)
+    public void Init(string name, int maxStamina)
     {
         Name = name;
-        Battery = new Battery { CapacityWh = capacityWh, ChargeWh = capacityWh };
+        Stamina = new Stamina { Max = maxStamina, Current = maxStamina };
     }
 
-    public bool Drive(int metres)
+    public bool Sprint(int metres)
     {
         int cost = metres * 2;
-        if (cost > Battery.ChargeWh)
+        if (cost > Stamina.Current)
         {
-            Log.Add($"{Name}: insufficient charge");
+            Log.Add($"{Name}: too tired");
             return false;
         }
-        Battery.Drain(cost);
+        Stamina.Spend(cost);
         X += metres;
-        Log.Add($"{Name}: drove {metres} m");
+        Log.Add($"{Name}: sprinted {metres} m");
         return true;
     }
 
-    public string Status() => $"{Name} at x={X} ({Battery.Percent()}%)";
+    public string Status() => $"{Name} at x={X} ({Stamina.Percent()}%)";
 }
 --- tests
 using CodeForge.Testing;
@@ -256,35 +256,35 @@ public static class LessonTests
 {
     static object Make(string name, int cap)
     {
-        var r = CF.New("Rover");
+        var r = CF.New("Runner");
         CF.Invoke(r, "Init", name, cap);
         return r;
     }
 
-    [Test("drives and reports")]
-    public static void Drive()
+    [Test("sprints and reports")]
+    public static void Sprint()
     {
         var r = Make("Kestrel", 200);
-        CF.Equal(true, CF.Invoke(r, "Drive", 30), "Drive(30)");
+        CF.Equal(true, CF.Invoke(r, "Sprint", 30), "Sprint(30)");
         CF.Equal("Kestrel at x=30 (70%)", CF.Invoke(r, "Status"), "Status()");
     }
 
-    [Test("refuses when too low")]
+    [Test("refuses when too tired")]
     public static void Refuse()
     {
         var r = Make("Osprey", 100);
-        CF.Invoke(r, "Drive", 40);
-        CF.Equal(false, CF.Invoke(r, "Drive", 20), "Drive(20) with 20 Wh left");
-        CF.Sequence(new[] { "Osprey: drove 40 m", "Osprey: insufficient charge" }, (IEnumerable<string>)CF.Get(r, "Log")!, "Log");
+        CF.Invoke(r, "Sprint", 40);
+        CF.Equal(false, CF.Invoke(r, "Sprint", 20), "Sprint(20) with 20 stamina left");
+        CF.Sequence(new[] { "Osprey: sprinted 40 m", "Osprey: too tired" }, (IEnumerable<string>)CF.Get(r, "Log")!, "Log");
         CF.Equal("Osprey at x=40 (20%)", CF.Invoke(r, "Status"), "Status()");
     }
 }
 --- hints
 - Fields can have initial values: `public List<string> Log = new List<string>();`.
-- In `Init`, create a battery with an **object initializer**: `new Battery { CapacityWh = c, ChargeWh = c }`.
-- Check the cost against `Battery.ChargeWh` before moving.
+- In `Init`, create the stamina with an **object initializer**: `new Stamina { Max = m, Current = m }`.
+- Check the cost against `Stamina.Current` before moving.
 --- why
-The rover owns a battery object and asks it for its state; checking before draining means a failed drive changes nothing except the log.
+The runner owns a stamina object and asks it for its state; checking before spending means a failed sprint changes nothing except the log.
 --- mistakes
 - Forgetting to initialise `Log`, causing `NullReferenceException` on `Log.Add`.
-- Draining first, then checking.
+- Spending first, then checking.

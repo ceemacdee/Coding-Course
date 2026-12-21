@@ -1,7 +1,7 @@
 chapter: cs-40
 title: Advanced LINQ
-level: advanced
-summary: Group, join and flatten data with GroupBy, ToLookup, Join, SelectMany, Chunk, Zip and Aggregate — and write queries in query syntax.
+level: intermediate
+summary: Group, join and flatten data with GroupBy, ToLookup, Join, SelectMany, Chunk, Zip and Aggregate — and write queries in query syntax — for speedrun boards, loot tables and wave batches.
 
 === lesson cs-40-01
 title: Grouping
@@ -15,46 +15,46 @@ Summarise data per category with `GroupBy` and `ToDictionary`.
 `GroupBy` splits a sequence into groups that share a key. Each group is an `IGrouping<TKey, T>` — a sequence with a `.Key`:
 
 ```csharp
-var byZone = readings
-    .GroupBy(r => r.Zone)
-    .Select(g => new { Zone = g.Key, Count = g.Count(), Avg = g.Average(r => r.Temp) })
-    .OrderBy(x => x.Zone);
+var byLevel = attempts
+    .GroupBy(r => r.Level)
+    .Select(g => new { Level = g.Key, Count = g.Count(), Avg = g.Average(r => r.Time) })
+    .OrderBy(x => x.Level);
 
-var lookup = readings.ToDictionary(r => r.Id);               // one item per key (throws on duplicates)
-var avgs = readings.GroupBy(r => r.Zone)
-                   .ToDictionary(g => g.Key, g => g.Average(r => r.Temp));
+var lookup = players.ToDictionary(p => p.Id);                // one item per key (throws on duplicates)
+var avgs = attempts.GroupBy(r => r.Level)
+                   .ToDictionary(g => g.Key, g => g.Average(r => r.Time));
 ```
 
 `ToLookup` is like a dictionary of lists that returns an empty sequence for missing keys.
 --- task
-`Reading` records are provided. Write:
+Players submit speedrun attempts. `Attempt` records are provided. Write:
 
-- `static Dictionary<string, double> AverageByZone(List<Reading> readings)` — average temperature per zone, rounded to 1 decimal (`Math.Round(x, 1)`)
-- `static List<string> ZoneReport(List<Reading> readings)` — one line per zone, sorted by zone (ordinal): `"<zone>: n=<count> min=<min> max=<max>"`
+- `static Dictionary<string, double> AverageByLevel(List<Attempt> readings)` — average time per level, rounded to 1 decimal (`Math.Round(x, 1)`)
+- `static List<string> LevelReport(List<Attempt> readings)` — one line per level, sorted by level name (ordinal): `"<level>: n=<count> min=<best time> max=<worst time>"`
 --- starter
-static Dictionary<string, double> AverageByZone(List<Reading> readings)
+static Dictionary<string, double> AverageByLevel(List<Attempt> readings)
 {
     return new Dictionary<string, double>();
 }
 
-static List<string> ZoneReport(List<Reading> readings)
+static List<string> LevelReport(List<Attempt> readings)
 {
     return new List<string>();
 }
 
-record Reading(string Zone, double Temp);
+record Attempt(string Level, double Time);
 --- solution
-static Dictionary<string, double> AverageByZone(List<Reading> readings) =>
-    readings.GroupBy(r => r.Zone)
-            .ToDictionary(g => g.Key, g => Math.Round(g.Average(r => r.Temp), 1));
+static Dictionary<string, double> AverageByLevel(List<Attempt> readings) =>
+    readings.GroupBy(r => r.Level)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Average(r => r.Time), 1));
 
-static List<string> ZoneReport(List<Reading> readings) =>
-    readings.GroupBy(r => r.Zone)
+static List<string> LevelReport(List<Attempt> readings) =>
+    readings.GroupBy(r => r.Level)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => $"{g.Key}: n={g.Count()} min={g.Min(r => r.Temp)} max={g.Max(r => r.Temp)}")
+            .Select(g => $"{g.Key}: n={g.Count()} min={g.Min(r => r.Time)} max={g.Max(r => r.Time)}")
             .ToList();
 
-record Reading(string Zone, double Temp);
+record Attempt(string Level, double Time);
 --- tests
 using CodeForge.Testing;
 using System.Collections;
@@ -63,36 +63,36 @@ public static class LessonTests
 {
     static IList Data()
     {
-        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Reading")))!;
-        foreach (var (z, t) in new[] { ("lab", 21.0), ("roof", 5.5), ("lab", 22.5), ("lab", 20.0), ("roof", 8.0), ("cellar", 12.0) })
-            list.Add(CF.New("Reading", z, t));
+        var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type("Attempt")))!;
+        foreach (var (z, t) in new[] { ("forest", 21.0), ("volcano", 5.5), ("forest", 22.5), ("forest", 20.0), ("volcano", 8.0), ("cave", 12.0) })
+            list.Add(CF.New("Attempt", z, t));
         return list;
     }
 
-    [Test("averages per zone")]
+    [Test("averages per level")]
     public static void Averages()
     {
-        var d = CF.Call<Dictionary<string, double>>("AverageByZone", Data());
-        CF.Equal(3, d.Count, "number of zones");
-        CF.Near(21.2, d["lab"], 1e-9, "lab average");
-        CF.Near(6.8, d["roof"], 1e-9, "roof average");
-        CF.Near(12.0, d["cellar"], 1e-9, "cellar average");
+        var d = CF.Call<Dictionary<string, double>>("AverageByLevel", Data());
+        CF.Equal(3, d.Count, "number of levels");
+        CF.Near(21.2, d["forest"], 1e-9, "forest average");
+        CF.Near(6.8, d["volcano"], 1e-9, "volcano average");
+        CF.Near(12.0, d["cave"], 1e-9, "cave average");
     }
 
-    [Test("zone report")]
+    [Test("level report")]
     public static void Report() => CF.Sequence(
-        new[] { "cellar: n=1 min=12 max=12", "lab: n=3 min=20 max=22.5", "roof: n=2 min=5.5 max=8" },
-        CF.Call<List<string>>("ZoneReport", Data()));
+        new[] { "cave: n=1 min=12 max=12", "forest: n=3 min=20 max=22.5", "volcano: n=2 min=5.5 max=8" },
+        CF.Call<List<string>>("LevelReport", Data()));
 }
 --- hints
-- `readings.GroupBy(r => r.Zone)` gives one group per zone; `g.Key` is the zone.
+- `readings.GroupBy(r => r.Level)` gives one group per level; `g.Key` is the level name.
 - `ToDictionary(g => g.Key, g => ...)` builds the dictionary directly from the groups.
-- Inside each group use `g.Count()`, `g.Min(r => r.Temp)` and `g.Max(r => r.Temp)`.
+- Inside each group use `g.Count()`, `g.Min(r => r.Time)` and `g.Max(r => r.Time)`.
 --- why
-Grouping turns "for each zone, collect its readings, then summarise" into one declarative pipeline; each group is itself a sequence, so all the usual aggregates work on it.
+Grouping turns "for each level, collect its attempts, then summarise" into one declarative pipeline; each group is itself a sequence, so all the usual aggregates work on it.
 --- mistakes
-- Sorting the readings instead of the groups.
-- Using `ToDictionary(r => r.Zone)` directly on readings — it throws on duplicate keys.
+- Sorting the attempts instead of the groups.
+- Using `ToDictionary(r => r.Level)` directly on attempts — it throws on duplicate keys.
 
 === lesson cs-40-02
 title: Join and SelectMany
@@ -103,47 +103,47 @@ skills: linq
 --- objective
 Combine related collections with `Join`, and flatten nested ones with `SelectMany`.
 --- explain
-Data often lives in related collections, like database tables:
+Game data often lives in related collections, like tables in a spreadsheet of items and players:
 
 ```csharp
-var rows = orders.Join(customers,
-    o => o.CustomerId,          // key from the outer sequence
-    c => c.Id,                  // key from the inner sequence
-    (o, c) => new { c.Name, o.Id });   // combine a matching pair
+var rows = chests.Join(players,
+    ch => ch.PlayerId,          // key from the outer sequence
+    p => p.Id,                  // key from the inner sequence
+    (ch, p) => new { p.Name, ch.Id });   // combine a matching pair
 ```
 
 `SelectMany` flattens a "sequence of sequences" into one sequence:
 
 ```csharp
-var allParts = robots.SelectMany(r => r.Parts);      // every part of every robot
+var allItems = enemies.SelectMany(e => e.Drops);      // every drop of every enemy
 ```
 
 `Distinct()` removes duplicates.
 --- task
-Records `Customer(int Id, string Name)`, `Order(int Id, int CustomerId, List<string> Products)` are provided. Write `static List<string> CustomerProducts(List<Customer> customers, List<Order> orders)` returning one line per customer **who has orders**, sorted by name: `"<name>: <products>"` where products are all distinct products across their orders, sorted (ordinal) and joined with `", "`.
+Records `Player(int Id, string Name)` and `Chest(int Id, int PlayerId, List<string> Items)` (a chest a player opened) are provided. Write `static List<string> PlayerLoot(List<Player> players, List<Chest> chests)` returning one line per player **who opened chests**, sorted by name: `"<name>: <items>"` where items are all distinct items across their chests, sorted (ordinal) and joined with `", "`.
 --- starter
-static List<string> CustomerProducts(List<Customer> customers, List<Order> orders)
+static List<string> PlayerLoot(List<Player> players, List<Chest> chests)
 {
     var result = new List<string>();
-    foreach (var c in customers)
-        result.Add(c.Name);
+    foreach (var p in players)
+        result.Add(p.Name);
     return result;
 }
 
-record Customer(int Id, string Name);
-record Order(int Id, int CustomerId, List<string> Products);
+record Player(int Id, string Name);
+record Chest(int Id, int PlayerId, List<string> Items);
 --- solution
-static List<string> CustomerProducts(List<Customer> customers, List<Order> orders) =>
-    customers
-        .Join(orders, c => c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Products })
+static List<string> PlayerLoot(List<Player> players, List<Chest> chests) =>
+    players
+        .Join(chests, p => p.Id, ch => ch.PlayerId, (p, ch) => new { p.Name, ch.Items })
         .GroupBy(x => x.Name)
         .OrderBy(g => g.Key, StringComparer.Ordinal)
         .Select(g => $"{g.Key}: " + string.Join(", ",
-            g.SelectMany(x => x.Products).Distinct().OrderBy(p => p, StringComparer.Ordinal)))
+            g.SelectMany(x => x.Items).Distinct().OrderBy(i => i, StringComparer.Ordinal)))
         .ToList();
 
-record Customer(int Id, string Name);
-record Order(int Id, int CustomerId, List<string> Products);
+record Player(int Id, string Name);
+record Chest(int Id, int PlayerId, List<string> Items);
 --- tests
 using CodeForge.Testing;
 using System.Collections;
@@ -152,37 +152,37 @@ public static class LessonTests
 {
     static IList ListOf(string type) => (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(CF.Type(type)))!;
 
-    [Test("products per customer")]
+    [Test("loot per player")]
     public static void Products()
     {
-        var customers = ListOf("Customer");
-        customers.Add(CF.New("Customer", 1, "Grace"));
-        customers.Add(CF.New("Customer", 2, "Ada"));
-        customers.Add(CF.New("Customer", 3, "Linus"));
-        var orders = ListOf("Order");
-        orders.Add(CF.New("Order", 10, 1, new List<string> { "servo", "LED" }));
-        orders.Add(CF.New("Order", 11, 2, new List<string> { "motor" }));
-        orders.Add(CF.New("Order", 12, 1, new List<string> { "LED", "battery" }));
-        CF.Sequence(new[] { "Ada: motor", "Grace: LED, battery, servo" }, CF.Call<List<string>>("CustomerProducts", customers, orders));
+        var players = ListOf("Player");
+        players.Add(CF.New("Player", 1, "Grace"));
+        players.Add(CF.New("Player", 2, "Ada"));
+        players.Add(CF.New("Player", 3, "Linus"));
+        var chests = ListOf("Chest");
+        chests.Add(CF.New("Chest", 10, 1, new List<string> { "gem", "Key" }));
+        chests.Add(CF.New("Chest", 11, 2, new List<string> { "rope" }));
+        chests.Add(CF.New("Chest", 12, 1, new List<string> { "Key", "arrow" }));
+        CF.Sequence(new[] { "Ada: rope", "Grace: Key, arrow, gem" }, CF.Call<List<string>>("PlayerLoot", players, chests));
     }
 
-    [Test("no orders", Hidden = true)]
+    [Test("no chests", Hidden = true)]
     public static void Empty()
     {
-        var customers = ListOf("Customer");
-        customers.Add(CF.New("Customer", 1, "Grace"));
-        CF.Equal(0, CF.Call<List<string>>("CustomerProducts", customers, ListOf("Order")).Count, "lines for customers without orders");
+        var players = ListOf("Player");
+        players.Add(CF.New("Player", 1, "Grace"));
+        CF.Equal(0, CF.Call<List<string>>("PlayerLoot", players, ListOf("Chest")).Count, "lines for players without chests");
     }
 }
 --- hints
-- `customers.Join(orders, c => c.Id, o => o.CustomerId, (c, o) => new { c.Name, o.Products })` pairs each order with its customer.
-- Group the joined rows by name, then `SelectMany(x => x.Products)` to flatten each customer's product lists.
-- `Distinct()` then `OrderBy(p => p, StringComparer.Ordinal)` before `string.Join`.
+- `players.Join(chests, p => p.Id, ch => ch.PlayerId, (p, ch) => new { p.Name, ch.Items })` pairs each chest with its player.
+- Group the joined rows by name, then `SelectMany(x => x.Items)` to flatten each player's item lists.
+- `Distinct()` then `OrderBy(i => i, StringComparer.Ordinal)` before `string.Join`.
 --- why
-`Join` matches rows by key like a database, `GroupBy` collects each customer's orders, and `SelectMany` flattens their product lists so `Distinct` can remove repeats.
+`Join` matches rows by key like a database, `GroupBy` collects each player's chests, and `SelectMany` flattens their item lists so `Distinct` can remove repeats.
 --- mistakes
 - Using `Select` instead of `SelectMany`, which produces a list of lists.
-- Including customers with no orders (an inner join naturally excludes them).
+- Including players with no chests (an inner join naturally excludes them).
 
 === lesson cs-40-03
 title: Chunk, Zip, Aggregate and query syntax
@@ -196,7 +196,7 @@ Use `Chunk`, `Zip`, `Aggregate` and query-syntax LINQ.
 More LINQ tools:
 
 ```csharp
-int[][] batches = items.Chunk(3).ToArray();            // split into arrays of up to 3
+int[][] waves = enemies.Chunk(3).ToArray();           // split into arrays of up to 3
 var pairs = names.Zip(scores, (n, s) => $"{n}={s}");   // combine two sequences element-wise
 int product = nums.Aggregate(1, (acc, n) => acc * n);  // fold into one value
 ```
@@ -204,19 +204,19 @@ int product = nums.Aggregate(1, (acc, n) => acc * n);  // fold into one value
 **Query syntax** reads like SQL and compiles to the same method calls:
 
 ```csharp
-var q = from r in readings
-        where r.Temp > 20
-        let f = r.Temp * 9 / 5 + 32
-        orderby f descending
-        select $"{r.Zone}: {f}°F";
+var q = from a in attempts
+        where a.Time < 60
+        let ms = a.Time * 1000
+        orderby ms
+        select $"{a.Level}: {ms} ms";
 ```
 --- task
 Write:
 
-- `static List<int> BatchTotals(int[] items, int size)` — sum of each batch of `size` items (last batch may be smaller)
-- `static List<double> Differences(double[] values)` — the change between each consecutive pair (`values[i+1] - values[i]`), using `Zip`
-- `static string Path(string[] segments)` — join segments into `"/a/b/c"` using `Aggregate` (empty array → `"/"`)
-- `static List<string> Alerts(int[] levels)` — using **query syntax**, `"L<index>=<level>"` for levels ≥ 80, highest first (ties by index). Hint: `levels.Select((v, i) => (v, i))` gives index pairs.
+- `static List<int> BatchTotals(int[] items, int size)` — split enemy XP rewards into waves of `size` and sum each wave (last wave may be smaller)
+- `static List<double> Differences(double[] values)` — how much a player's rating changed between each consecutive match (`values[i+1] - values[i]`), using `Zip`
+- `static string Path(string[] segments)` — join folder names into a resource path like `"/a/b/c"` using `Aggregate` (empty array → `"/"`)
+- `static List<string> Alerts(int[] levels)` — threat levels per lane in a tower-defence game; using **query syntax**, `"L<index>=<level>"` for levels ≥ 80, highest first (ties by index). Hint: `levels.Select((v, i) => (v, i))` gives index pairs.
 --- starter
 static List<int> BatchTotals(int[] items, int size) => new();
 
@@ -258,7 +258,7 @@ public static class LessonTests
     [Test("path")]
     public static void PathTest()
     {
-        CF.Equal("/home/robot/logs", CF.Call("Path", (object)new[] { "home", "robot", "logs" }));
+        CF.Equal("/scenes/levels/forest", CF.Call("Path", (object)new[] { "scenes", "levels", "forest" }));
         CF.Equal("/", CF.Call("Path", (object)new string[0]), "empty path");
     }
 

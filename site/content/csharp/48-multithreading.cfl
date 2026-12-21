@@ -1,7 +1,7 @@
 chapter: cs-48
 title: Multithreading concepts
 level: advanced
-summary: Threads, the thread pool and Parallel; race conditions, locks, Interlocked and concurrent collections; and deadlocks — with an honest note on how this runs in the browser.
+summary: Threads, the thread pool and Parallel; race conditions, locks, Interlocked and concurrent collections; and deadlocks — the problems every game server and engine worker thread has to solve, with an honest note on how this runs in the browser.
 
 === lesson cs-48-01
 title: Threads, the thread pool and Parallel
@@ -16,6 +16,8 @@ A **thread** is an independent path of execution. On a multi-core machine, threa
 - `Parallel.For` / `Parallel.ForEach` / PLINQ (`.AsParallel()`) split CPU-bound loops across cores.
 - `async`/`await` is about **not blocking** while waiting for I/O — it doesn't need extra threads at all.
 
+Engines use worker threads for physics, audio, pathfinding and loading, but the scene tree / GameObjects may only be touched from the **main thread**. In Godot use `CallDeferred`, in Unity queue work back to the main thread, when a background task needs to change something on screen.
+
 | Work | Use |
 |---|---|
 | waiting on network/disk | `async`/`await` |
@@ -24,9 +26,9 @@ A **thread** is an independent path of execution. On a multi-core machine, threa
 
 **In CodeForge:** your C# runs on .NET WebAssembly in a single browser worker thread. `Task.Run` and `Parallel.For` still work, but their work runs one piece at a time, and creating a raw `Thread` is not supported. The code you write in this chapter is correct, thread-safe .NET that would run in parallel on a desktop or server.
 --- question
-You need to resize 10,000 images (CPU-heavy) on an 8-core server. What fits best?
-[x] Parallel.ForEach over the images
-[ ] await Task.Delay between images
+You need to generate 10,000 terrain chunks (CPU-heavy, each independent) on an 8-core PC. What fits best?
+[x] Parallel.ForEach over the chunks
+[ ] await Task.Delay between chunks
 [ ] A single new Thread for everything
 > Independent CPU work spreads well across cores.
 --- question
@@ -36,7 +38,7 @@ What does `Task.Run(() => Work())` do on a normal .NET runtime?
 [ ] Creates a new process
 > The thread pool reuses worker threads.
 --- question
-A web API handler waits 200 ms for a database. Which approach frees the thread while it waits?
+A game server waits 200 ms for the leaderboard database. Which approach frees the thread while it waits?
 [x] await the database call asynchronously
 [ ] Thread.Sleep(200)
 [ ] Parallel.For with one iteration
@@ -54,7 +56,7 @@ Make shared state thread-safe with `lock` and `Interlocked`.
 When several threads update shared data, **read-modify-write** sequences can interleave and lose updates:
 
 ```
-Thread A reads balance 100      Thread B reads balance 100
+Thread A reads guild gold 100   Thread B reads guild gold 100
 Thread A writes 100 + 50        Thread B writes 100 - 30     → 70: the deposit vanished
 ```
 
@@ -72,9 +74,9 @@ For a single number, `Interlocked.Increment(ref _count)` / `Interlocked.Add` do 
 
 Watch for **check-then-act** races: "if balance ≥ amount, then subtract" must be inside one lock, or two threads can both pass the check.
 --- task
-Write a thread-safe `class Account` with:
+On an MMO server, many players use the same guild bank at the same moment, each on a different thread. Write a thread-safe `class Account` for the guild bank with:
 
-- `decimal Balance` (read under the lock)
+- `decimal Balance` — the guild's gold (read under the lock)
 - `void Deposit(decimal amount)` — throws `ArgumentOutOfRangeException` for amount ≤ 0
 - `bool TryWithdraw(decimal amount)` — atomically withdraws if funds allow, returning whether it did
 - `int TransactionCount` — successful deposits and withdrawals, updated with `Interlocked.Increment`
@@ -175,7 +177,7 @@ public static class LessonTests
 - Put the check and the subtraction in `TryWithdraw` inside the **same** lock.
 - `Interlocked.Increment(ref _transactions)` needs a field, not an auto-property.
 --- why
-The lock makes check-and-subtract a single indivisible step, so concurrent withdrawals can never overdraw; the counter uses an atomic increment because it's a single integer.
+The lock makes check-and-subtract a single indivisible step, so concurrent withdrawals can never overdraw (no gold duplication exploit!); the counter uses an atomic increment because it's a single integer.
 --- mistakes
 - Locking the check and the update separately (two threads can both pass the check).
 - Locking on `this` or a public object that outside code could also lock.
@@ -199,7 +201,7 @@ Use `ConcurrentDictionary` for safe shared counting.
 
 Even with a concurrent dictionary, `if (!d.ContainsKey(k)) d[k] = 1; else d[k]++;` is a race — use the atomic methods.
 --- task
-Write `static Dictionary<string, int> CountWords(IEnumerable<string> lines)` that processes lines with `Parallel.ForEach`, splitting each on spaces (remove empty entries, lower-case words), and counts occurrences in a `ConcurrentDictionary` using `AddOrUpdate`. Return a normal `Dictionary` copy.
+Your server scans millions of chat lines for a "most used words" stat. Write `static Dictionary<string, int> CountWords(IEnumerable<string> lines)` that processes lines with `Parallel.ForEach`, splitting each on spaces (remove empty entries, lower-case words), and counts occurrences in a `ConcurrentDictionary` using `AddOrUpdate`. Return a normal `Dictionary` copy.
 --- starter
 using System.Collections.Concurrent;
 
@@ -234,11 +236,11 @@ public static class LessonTests
     [Test("counts words")]
     public static void Counts()
     {
-        var d = CF.Call<Dictionary<string, int>>("CountWords", (IEnumerable<string>)new[] { "Motor  OK", "motor fault", "sensor ok" });
+        var d = CF.Call<Dictionary<string, int>>("CountWords", (IEnumerable<string>)new[] { "GG  wp", "gg ez", "nice wp" });
         CF.Equal(4, d.Count, "distinct words");
-        CF.Equal(2, d["motor"], "motor");
-        CF.Equal(2, d["ok"], "ok");
-        CF.Equal(1, d["fault"], "fault");
+        CF.Equal(2, d["gg"], "gg");
+        CF.Equal(2, d["wp"], "wp");
+        CF.Equal(1, d["ez"], "ez");
     }
 
     [Test("correct with many lines")]
@@ -277,8 +279,8 @@ Prevention:
 - Use `Monitor.TryEnter` with a timeout where appropriate.
 - Don't block on async code (`.Result`) — a common deadlock in UI and older ASP.NET apps.
 --- question
-Two methods each lock `inventory` and `orders`. How do you prevent deadlock?
-[x] Both always lock inventory first, then orders
+A trade between two players locks both players' `inventory` objects. Two trades run at once in opposite directions. How do you prevent deadlock?
+[x] Always lock the player with the lower id first, then the other
 [ ] Each locks whichever it needs first
 [ ] Remove all locks
 > A consistent order rules out a circular wait.

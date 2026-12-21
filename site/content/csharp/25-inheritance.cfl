@@ -1,7 +1,7 @@
 chapter: cs-25
 title: Inheritance
 level: intermediate
-summary: Derive classes from base classes, call base constructors, override virtual members, use protected members, and seal classes.
+summary: Build families of game objects with inheritance: vehicles, towers and turrets, enemies and bosses. Call base constructors, override virtual members, and see why every Godot script inherits from a node type and every Unity script from MonoBehaviour.
 
 === lesson cs-25-01
 title: Deriving a class
@@ -15,25 +15,27 @@ Create a subclass that reuses and extends a base class.
 A class can **inherit** from one base class with `:`:
 
 ```csharp
-class Device
+class Enemy
 {
     public string Name { get; }
-    public Device(string name) { Name = name; }
+    public Enemy(string name) { Name = name; }
     public string Label() => $"[{Name}]";
 }
 
-class Thermometer : Device
+class Boss : Enemy
 {
-    public Thermometer(string name) : base(name) { }    // call the base constructor
-    public double ToF(double c) => c * 9 / 5 + 32;
+    public Boss(string name) : base(name) { }    // call the base constructor
+    public int Phases => 3;
 }
 ```
 
 - The subclass gets all accessible members of the base (`Name`, `Label()`).
 - `: base(...)` passes arguments to the base class constructor — required when the base has no parameterless constructor.
-- Inheritance means **"is-a"**: a thermometer *is a* device.
+- Inheritance means **"is-a"**: a boss *is an* enemy.
+
+You've already used inheritance: `public partial class Player : CharacterBody2D` in Godot means your player *is a* `CharacterBody2D`, so it gets `Velocity` and `MoveAndSlide()` for free. Godot's own classes form a chain: `CharacterBody2D` → `PhysicsBody2D` → `CollisionObject2D` → `Node2D` → `CanvasItem` → `Node`. In Unity, every script inherits from `MonoBehaviour`.
 --- task
-Given `Vehicle`, write `ElectricCar : Vehicle` with a constructor `ElectricCar(string name, double batteryKwh)` that calls `base(name, 4)`, a property `BatteryKwh`, and a method `double RangeKm(double kwhPer100Km)` returning `BatteryKwh / kwhPer100Km * 100` rounded to 1 decimal. The inherited `Describe()` must still work.
+In a racing game, given `Vehicle`, write `ElectricCar : Vehicle` with a constructor `ElectricCar(string name, double batteryKwh)` that calls `base(name, 4)`, a property `BatteryKwh`, and a method `double RangeKm(double kwhPer100Km)` returning `BatteryKwh / kwhPer100Km * 100` rounded to 1 decimal. The inherited `Describe()` must still work.
 --- starter
 class Vehicle
 {
@@ -114,13 +116,13 @@ Customise inherited behaviour with `virtual`/`override` and extend it via `base.
 A base class marks a method **`virtual`** to allow subclasses to replace it; a subclass uses **`override`**:
 
 ```csharp
-class Motor
+class Tower
 {
-    public virtual string Status() => "motor idle";
+    public virtual string Status() => "tower idle";
 }
-class ServoMotor : Motor
+class Turret : Tower
 {
-    public override string Status() => base.Status() + " (servo)";
+    public override string Status() => base.Status() + " (turret)";
 }
 ```
 
@@ -129,42 +131,42 @@ class ServoMotor : Motor
 - `protected` members are visible to subclasses but not to outside code.
 - `sealed` prevents further inheritance or overriding.
 --- task
-Given `Motor`, write `ServoMotor : Motor` with:
+In a tower-defence game, given `Tower`, write `Turret : Tower` (a tower that aims) with:
 
 - constructor `(string name, int maxAngle)` calling `base(name)`
-- `int Angle` property (private setter) and `void Rotate(int angle)` clamping to `0..maxAngle`
+- `int Angle` property (private setter) and `void Rotate(int angle)` clamping to `0..maxAngle` (the turret can't turn all the way round)
 - an override of `Status()` returning the base status plus `" angle=<Angle>/<max>"`
 --- starter
-class Motor
+class Tower
 {
     protected bool Running;
     public string Name { get; }
 
-    public Motor(string name) => Name = name;
+    public Tower(string name) => Name = name;
 
     public void Start() => Running = true;
 
     public virtual string Status() => $"{Name}: {(Running ? "running" : "stopped")}";
 }
 --- solution
-class Motor
+class Tower
 {
     protected bool Running;
     public string Name { get; }
 
-    public Motor(string name) => Name = name;
+    public Tower(string name) => Name = name;
 
     public void Start() => Running = true;
 
     public virtual string Status() => $"{Name}: {(Running ? "running" : "stopped")}";
 }
 
-class ServoMotor : Motor
+class Turret : Tower
 {
     private readonly int _maxAngle;
     public int Angle { get; private set; }
 
-    public ServoMotor(string name, int maxAngle) : base(name)
+    public Turret(string name, int maxAngle) : base(name)
     {
         _maxAngle = maxAngle;
     }
@@ -181,7 +183,7 @@ public static class LessonTests
     [Test("status extends the base")]
     public static void Status()
     {
-        var s = CF.New("ServoMotor", "S1", 180);
+        var s = CF.New("Turret", "S1", 180);
         CF.Equal("S1: stopped angle=0/180", CF.Invoke(s, "Status"), "Status()");
         CF.Invoke(s, "Start");
         CF.Invoke(s, "Rotate", 90);
@@ -191,19 +193,19 @@ public static class LessonTests
     [Test("rotation clamps")]
     public static void Clamp()
     {
-        var s = CF.New("ServoMotor", "S2", 120);
+        var s = CF.New("Turret", "S2", 120);
         CF.Invoke(s, "Rotate", 500);
         CF.Equal(120, CF.Get(s, "Angle"), "Angle after Rotate(500)");
         CF.Invoke(s, "Rotate", -10);
         CF.Equal(0, CF.Get(s, "Angle"), "Angle after Rotate(-10)");
     }
 
-    [Test("overrides via a Motor reference", Hidden = true)]
+    [Test("overrides via a Tower reference", Hidden = true)]
     public static void Polymorphic()
     {
-        var s = CF.New("ServoMotor", "S3", 90);
-        var baseMethod = CF.Type("Motor").GetMethod("Status")!;
-        CF.Equal("S3: stopped angle=0/90", baseMethod.Invoke(s, null), "calling Status() through a Motor reference");
+        var s = CF.New("Turret", "S3", 90);
+        var baseMethod = CF.Type("Tower").GetMethod("Status")!;
+        CF.Equal("S3: stopped angle=0/90", baseMethod.Invoke(s, null), "calling Status() through a Tower reference");
         CF.SourceContains("base.Status()", "Reuse the base implementation with base.Status().");
     }
 }
@@ -212,9 +214,9 @@ public static class LessonTests
 - Store `maxAngle` in a private readonly field.
 - `Math.Clamp(angle, 0, _maxAngle)` keeps the angle in range.
 --- why
-Because `Status` is virtual, even code holding a `Motor` reference calls the servo's override — that's what the hidden test checks. `base.Status()` reuses the parent's formatting.
+Because `Status` is virtual, even code holding a `Tower` reference calls the turret's override — that's what the hidden test checks. `base.Status()` reuses the parent's formatting.
 --- mistakes
-- Using `new` instead of `override` (it hides the method, so `Motor` references call the old version).
+- Using `new` instead of `override` (it hides the method, so `Tower` references call the old version).
 - Copying the base status text instead of calling `base.Status()`.
 
 === lesson cs-25-03
@@ -225,13 +227,13 @@ skills: inheritance
 --- predict
 What does this print?
 ```csharp
-Animal a = new Dog();
-Console.WriteLine(a.Speak());
+Enemy e = new Slime();
+Console.WriteLine(e.Speak());
 
-class Animal { public virtual string Speak() => "..."; }
-class Dog : Animal { public override string Speak() => "Woof"; }
+class Enemy { public virtual string Speak() => "..."; }
+class Slime : Enemy { public override string Speak() => "Blorp"; }
 ```
-> The override runs even through an Animal reference.
+> The override runs even through an Enemy reference.
 --- question
 How many base classes can a C# class inherit from?
 [x] One

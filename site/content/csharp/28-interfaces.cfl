@@ -1,7 +1,7 @@
 chapter: cs-28
 title: Interfaces
 level: intermediate
-summary: Define contracts with interfaces, implement several of them, program against abstractions, and use built-in interfaces like IComparable.
+summary: Define contracts with interfaces like IDamageable and IPickup, so unrelated things (players, barrels, doors) can be hit the same way; implement several of them, and sort mod versions with IComparable.
 
 === lesson cs-28-01
 title: Defining and implementing interfaces
@@ -15,49 +15,49 @@ Declare an interface and implement it in unrelated classes.
 An **interface** is a contract: a list of members a type promises to provide, with no state:
 
 ```csharp
-interface IChargeable
+interface IDamageable
 {
-    int ChargePercent { get; }
-    void Charge(int amount);
+    int Health { get; }
+    void TakeDamage(int amount);
 }
 
-class Phone : IChargeable { ... }
-class Drone : IChargeable { ... }
+class Player : IDamageable { ... }
+class Barrel : IDamageable { ... }
 ```
 
 - A class can implement **many** interfaces (but inherit only one class).
-- Unrelated types can share an interface — a phone and a drone aren't related by inheritance, but both are chargeable.
-- Code that accepts `IChargeable` works with any implementer. Interface names start with `I` by convention.
+- Unrelated types can share an interface: a player and an explosive barrel aren't related by inheritance, but both can be damaged.
+- Code that accepts `IDamageable` works with any implementer, so a sword or a bullet can hit *anything* damageable. Interface names start with `I` by convention.
 --- task
-Declare `interface IMeasurable { string Unit { get; } double Measure(); }`. Implement it in `Thermometer(double celsius)` (unit `"C"`) and `Scale(double kg)` (unit `"kg"`). Write `static string Summary(IEnumerable<IMeasurable> items)` returning lines `"<value:F1> <unit>"` joined with `", "`.
+Different pickups lie around a level. Declare `interface IPickup { string Unit { get; } double Amount(); }`. Implement it in `HealthPack(double hp)` (unit `"HP"`) and `AmmoBox(double rounds)` (unit `"ammo"`). Write `static string Summary(IEnumerable<IPickup> items)` returning lines `"<amount:F1> <unit>"` joined with `", "`, for the loot screen.
 --- starter
-interface IMeasurable
+interface IPickup
 {
 }
 --- solution
-static string Summary(IEnumerable<IMeasurable> items)
+static string Summary(IEnumerable<IPickup> items)
 {
     var parts = new List<string>();
-    foreach (var item in items) parts.Add($"{item.Measure():F1} {item.Unit}");
+    foreach (var item in items) parts.Add($"{item.Amount():F1} {item.Unit}");
     return string.Join(", ", parts);
 }
 
-interface IMeasurable
+interface IPickup
 {
     string Unit { get; }
-    double Measure();
+    double Amount();
 }
 
-class Thermometer(double celsius) : IMeasurable
+class HealthPack(double hp) : IPickup
 {
-    public string Unit => "C";
-    public double Measure() => celsius;
+    public string Unit => "HP";
+    public double Amount() => hp;
 }
 
-class Scale(double kg) : IMeasurable
+class AmmoBox(double rounds) : IPickup
 {
-    public string Unit => "kg";
-    public double Measure() => kg;
+    public string Unit => "ammo";
+    public double Amount() => rounds;
 }
 --- tests
 using CodeForge.Testing;
@@ -65,30 +65,30 @@ using System.Collections;
 
 public static class LessonTests
 {
-    [Test("summary of mixed measurables")]
+    [Test("summary of mixed pickups")]
     public static void Summary()
     {
-        var listType = typeof(List<>).MakeGenericType(CF.Type("IMeasurable"));
+        var listType = typeof(List<>).MakeGenericType(CF.Type("IPickup"));
         var list = (IList)Activator.CreateInstance(listType)!;
-        list.Add(CF.New("Thermometer", 21.46));
-        list.Add(CF.New("Scale", 3.0));
-        CF.Equal("21.5 C, 3.0 kg", CF.Call("Summary", list), "Summary(...)");
+        list.Add(CF.New("HealthPack", 21.46));
+        list.Add(CF.New("AmmoBox", 3.0));
+        CF.Equal("21.5 HP, 3.0 ammo", CF.Call("Summary", list), "Summary(...)");
     }
 
     [Test("classes implement the interface")]
     public static void Implements()
     {
-        var i = CF.Type("IMeasurable");
-        CF.True(i.IsInterface, "IMeasurable should be an interface.");
-        CF.True(i.IsAssignableFrom(CF.Type("Thermometer")) && i.IsAssignableFrom(CF.Type("Scale")), "Thermometer and Scale should implement IMeasurable.");
+        var i = CF.Type("IPickup");
+        CF.True(i.IsInterface, "IPickup should be an interface.");
+        CF.True(i.IsAssignableFrom(CF.Type("HealthPack")) && i.IsAssignableFrom(CF.Type("AmmoBox")), "HealthPack and AmmoBox should implement IPickup.");
     }
 }
 --- hints
-- Interface members have no bodies and no access modifiers: `double Measure();`.
-- Implement with `class Thermometer(double celsius) : IMeasurable`.
+- Interface members have no bodies and no access modifiers: `double Amount();`.
+- Implement with `class HealthPack(double hp) : IPickup`.
 - Implementations must be `public`.
 --- why
-`Summary` depends only on the `IMeasurable` contract, so any present or future measurable type works with it.
+`Summary` depends only on the `IPickup` contract, so any present or future pickup type (shields, keys, gold) works with it.
 --- mistakes
 - Forgetting `public` on the implementing members (CS0737).
 - Adding fields to the interface (interfaces can't hold instance state).
@@ -118,7 +118,7 @@ class Version : IComparable<Version>
 
 `CompareTo` returns a negative number if `this` comes first, 0 if equal, positive if `this` comes after.
 --- task
-Write `class Version : IComparable<Version>` with `Major`, `Minor`, `Patch` (constructor `Version(int major, int minor, int patch)`), a static `Parse("1.4.2")`, `CompareTo` (by major, then minor, then patch; `null` sorts first) and `ToString()` returning `"1.4.2"`. Sorting `1.10.0, 1.2.5, 0.9.9` must give `0.9.9, 1.2.5, 1.10.0`.
+Mod loaders check versions: a mod might need "game 1.10.0 or later". Write `class Version : IComparable<Version>` with `Major`, `Minor`, `Patch` (constructor `Version(int major, int minor, int patch)`), a static `Parse("1.4.2")`, `CompareTo` (by major, then minor, then patch; `null` sorts first) and `ToString()` returning `"1.4.2"`. Sorting `1.10.0, 1.2.5, 0.9.9` must give `0.9.9, 1.2.5, 1.10.0`.
 --- starter
 class Version
 {
@@ -205,13 +205,13 @@ What's a key difference between an interface and an abstract class?
 --- predict
 What does this print?
 ```csharp
-IGreeter[] gs = { new En(), new Fr() };
-foreach (var g in gs) Console.Write(g.Hello() + " ");
+IInteractable[] things = { new Door(), new Chest() };
+foreach (var t in things) Console.Write(t.Interact() + " ");
 Console.WriteLine();
 
-interface IGreeter { string Hello(); }
-class En : IGreeter { public string Hello() => "Hello"; }
-class Fr : IGreeter { public string Hello() => "Bonjour"; }
+interface IInteractable { string Interact(); }
+class Door : IInteractable { public string Interact() => "Creak"; }
+class Chest : IInteractable { public string Interact() => "Loot!"; }
 ```
 > Code typed against the interface calls each implementation.
 --- question

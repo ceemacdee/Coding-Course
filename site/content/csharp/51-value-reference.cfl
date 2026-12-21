@@ -1,7 +1,7 @@
 chapter: cs-51
 title: Value types and reference types
 level: advanced
-summary: Copy semantics versus reference semantics, designing immutable value types with readonly structs and operators, equality, and passing large structs efficiently with in and ref.
+summary: Copy semantics versus reference semantics, designing immutable value types with readonly structs and operators, equality, and passing large structs efficiently with in and ref — including building the Vector2 type every 2D game uses.
 
 === lesson cs-51-01
 title: Copies versus references
@@ -25,6 +25,8 @@ var c2 = c1;  c2.X = 99;      // c1.X is now 99
 The same applies to method parameters: a struct argument is copied; a class argument shares the object (but reassigning the parameter doesn't affect the caller unless it's `ref`).
 
 `string` is a reference type but **immutable**, so it behaves like a value.
+
+This matters in engines: Godot's `Vector2` and Unity's `Vector3` are structs, so `Position.X = 5;` doesn't compile in Godot C# (you'd change a copy). You write `Position = new Vector2(5, Position.Y);` instead.
 --- predict
 What does this print?
 ```csharp
@@ -52,7 +54,7 @@ struct P { public int X; }
 ```
 > The list indexer returns a copy of the struct; changing the copy doesn't change the list. (Mutable structs are a common source of such bugs.)
 --- question
-Which type is the better choice for a small, immutable 2D coordinate used in millions of calculations?
+Which type is the better choice for a small, immutable 2D position used in millions of physics calculations per second?
 [x] readonly struct
 [ ] class with public setters
 [ ] object[]
@@ -67,7 +69,7 @@ skills: structs, operators, equality
 --- objective
 Create an immutable `readonly struct` with operators, equality and formatting.
 --- explain
-Good value types are small, immutable and behave like numbers:
+Good value types are small, immutable and behave like numbers. The vector is the most important value type in game programming: positions, velocities, directions and forces are all vectors.
 
 ```csharp
 public readonly struct Vector2 : IEquatable<Vector2>
@@ -89,7 +91,7 @@ public readonly struct Vector2 : IEquatable<Vector2>
 
 `readonly struct` guarantees no member can modify the fields, which also lets the compiler avoid defensive copies. (A `readonly record struct` generates the equality members for you.)
 --- task
-Write `readonly struct Vector2 : IEquatable<Vector2>` with `X`, `Y`, a constructor, `Length` (magnitude), `Normalized()` (unit vector; `(0, 0)` stays `(0, 0)`), `Dot(Vector2 other)`, operators `+`, `-` (binary), `*` (vector × double and double × vector), `==`, `!=`, proper `Equals`/`GetHashCode`, and `ToString()` → `"(X, Y)"` with up to 2 decimals (`{X:0.##}`).
+Build your own version of the engine's vector type. Write `readonly struct Vector2 : IEquatable<Vector2>` with `X`, `Y`, a constructor, `Length` (magnitude), `Normalized()` (unit vector, used for "direction to the player"; `(0, 0)` stays `(0, 0)`), `Dot(Vector2 other)` (used for "is the enemy facing me?"), operators `+`, `-` (binary), `*` (vector × double and double × vector), `==`, `!=`, proper `Equals`/`GetHashCode`, and `ToString()` → `"(X, Y)"` with up to 2 decimals (`{X:0.##}`).
 --- starter
 struct Vector2
 {
@@ -208,13 +210,13 @@ Parameter modifiers for structs:
 - `ref` — pass by reference, the method can modify the caller's variable
 - `out` — the method must assign it
 --- task
-Write `readonly record struct Money(long Cents, string Currency)` with:
+Your game's store sells items in several real-world currencies, and raid rewards are split between party members. Write `readonly record struct Money(long Cents, string Currency)` with:
 
 - `operator +` that throws `InvalidOperationException` if currencies differ
-- `Money Allocate(int parts, int index)` — split into `parts` shares that differ by at most one cent, larger shares first (1000 cents in 3 parts → 334, 333, 333); `index` selects which share
+- `Money Allocate(int parts, int index)` — split a reward between `parts` players, into shares that differ by at most one cent, larger shares first (1000 cents in 3 parts → 334, 333, 333); `index` selects which share
 - `ToString()` → `"12.50 EUR"` (cents formatted with exactly 2 decimals, invariant culture)
 
-Write `static void AddInPlace(ref Money total, in Money amount)` that adds `amount` to the caller's `total`.
+Write `static void AddInPlace(ref Money total, in Money amount)` that adds `amount` to the caller's `total` (like adding a purchase to a cart total).
 --- starter
 static void AddInPlace(Money total, Money amount) { }
 
@@ -287,7 +289,7 @@ public static class LessonTests
 - `(Cents / 100m).ToString("0.00", CultureInfo.InvariantCulture)` formats the amount.
 - `AddInPlace(ref Money total, in Money amount) => total = total + amount;`
 --- why
-Working in whole cents keeps money exact, distributing the remainder guarantees the shares always add up to the original total, and `ref` lets a method update the caller's struct without returning it.
+Working in whole cents keeps money exact, distributing the remainder guarantees the shares always add up to the original total (no coins created or lost when a party splits loot), and `ref` lets a method update the caller's struct without returning it.
 --- mistakes
 - Using `double` for money (rounding errors).
 - Rounding each share independently, so the parts no longer sum to the total.

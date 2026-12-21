@@ -1,7 +1,7 @@
 chapter: cs-45
 title: Pattern matching
 level: advanced
-summary: Modern C# patterns — type, property, relational, logical, tuple and list patterns — in switch expressions and is-expressions.
+summary: Modern C# patterns — type, property, relational, logical, tuple and list patterns — in switch expressions and is-expressions — ideal for hitboxes, console commands and character state machines.
 
 === lesson cs-45-01
 title: Type and property patterns
@@ -29,7 +29,7 @@ string Describe(object o) => o switch
 
 The compiler warns if a switch expression may not cover every case, and errors if a case can never be reached.
 --- task
-Records `Circle(double R)`, `Rect(double W, double H)` and `Triangle(double A, double B, double C)` are provided. Write `static string Describe(object shape)` using a switch expression:
+Your physics debug overlay labels each collision shape. Records `Circle(double R)`, `Rect(double W, double H)` and `Triangle(double A, double B, double C)` are provided. Write `static string Describe(object shape)` using a switch expression:
 
 - `null` → `"no shape"`
 - a circle with R ≤ 0, a rect with W or H ≤ 0 → `"invalid"`
@@ -116,11 +116,11 @@ Match ranges with relational/logical patterns and parse commands with list patte
 **Relational** (`<`, `>=`, …) and **logical** (`and`, `or`, `not`) patterns describe ranges cleanly:
 
 ```csharp
-string Band(int hz) => hz switch
+string HealthColour(int hp) => hp switch
 {
-    < 20 => "infrasound",
-    >= 20 and <= 20_000 => "audible",
-    _ => "ultrasound"
+    <= 0 => "grey",
+    > 0 and <= 25 => "red",
+    _ => "green"
 };
 if (input is not null and not "") { ... }
 ```
@@ -141,8 +141,8 @@ string Parse(string[] words) => words switch
 --- task
 Write:
 
-- `static string Battery(int percent)` → `"invalid"` (< 0 or > 100), `"critical"` (0–9), `"low"` (10–29), `"ok"` (30–89), `"full"` (90–100) — using relational/logical patterns
-- `static string Command(string line)` — split on spaces (remove empty entries) and match:
+- `static string Battery(int percent)` — the flashlight battery in a horror game → `"invalid"` (< 0 or > 100), `"critical"` (0–9), `"low"` (10–29), `"ok"` (30–89), `"full"` (90–100) — using relational/logical patterns
+- `static string Command(string line)` — your game's developer console: split on spaces (remove empty entries) and match:
   - `[]` → `"empty"`
   - `["stop"]` → `"STOP"`
   - `["move", "forward" or "back", var n]` with `n` a positive int → `"MOVE <dir> <n>"`
@@ -221,7 +221,7 @@ skills: pattern-matching, enums
 --- objective
 Implement a state machine as a switch on a `(state, event)` tuple.
 --- explain
-Switching on a **tuple** matches several values at once — perfect for state machines:
+Switching on a **tuple** matches several values at once — perfect for state machines, which drive enemy AI, player animation and menus in nearly every game:
 
 ```csharp
 Light Next(Light s, Signal e) => (s, e) switch
@@ -229,63 +229,63 @@ Light Next(Light s, Signal e) => (s, e) switch
     (Light.Red, Signal.Timer) => Light.Green,
     (Light.Green, Signal.Timer) => Light.Yellow,
     (Light.Yellow, Signal.Timer) => Light.Red,
-    (_, Signal.Fault) => Light.FlashingRed,
+    (_, Signal.Stunned) => Light.FlashingRed,
     (var state, _) => state                  // ignore anything else
 };
 ```
 --- task
-Enums `ArmState { Idle, Moving, Gripping, Holding, Fault }` and `ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }` are provided. Write `static ArmState Next(ArmState state, ArmEvent e)`:
+An archer hero's animations follow a state machine. Enums `HeroState { Idle, Walking, Drawing, Aiming, Stunned }` and `HeroEvent { Walk, Stop, Draw, Drawn, Shoot, Hit, Recover }` are provided. Write `static HeroState Next(HeroState state, HeroEvent e)`:
 
-- Idle + Move → Moving; Moving + Arrived → Idle
-- Idle + Grip → Gripping; Gripping + Gripped → Holding; Holding + Release → Idle
-- Holding + Move → Moving is **not** allowed — any other combination keeps the current state
-- Error from any state → Fault; Fault + Reset → Idle; in Fault every other event is ignored
+- Idle + Walk → Walking; Walking + Stop → Idle
+- Idle + Draw → Drawing; Drawing + Drawn → Aiming; Aiming + Shoot → Idle
+- Aiming + Walk → Walking is **not** allowed (no walking while aiming) — any other combination keeps the current state
+- Hit from any state → Stunned; Stunned + Recover → Idle; while Stunned every other event is ignored
 
-Also write `static ArmState Run(params ArmEvent[] events)` starting from Idle.
+Also write `static HeroState Run(params HeroEvent[] events)` starting from Idle.
 --- starter
-static ArmState Next(ArmState state, ArmEvent e)
+static HeroState Next(HeroState state, HeroEvent e)
 {
-    if (e == ArmEvent.Move) return ArmState.Moving;
+    if (e == HeroEvent.Walk) return HeroState.Walking;
     return state;
 }
 
-static ArmState Run(params ArmEvent[] events) => ArmState.Idle;
+static HeroState Run(params HeroEvent[] events) => HeroState.Idle;
 
-enum ArmState { Idle, Moving, Gripping, Holding, Fault }
-enum ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }
+enum HeroState { Idle, Walking, Drawing, Aiming, Stunned }
+enum HeroEvent { Walk, Stop, Draw, Drawn, Shoot, Hit, Recover }
 --- solution
-static ArmState Next(ArmState state, ArmEvent e) => (state, e) switch
+static HeroState Next(HeroState state, HeroEvent e) => (state, e) switch
 {
-    (_, ArmEvent.Error) => ArmState.Fault,
-    (ArmState.Fault, ArmEvent.Reset) => ArmState.Idle,
-    (ArmState.Idle, ArmEvent.Move) => ArmState.Moving,
-    (ArmState.Moving, ArmEvent.Arrived) => ArmState.Idle,
-    (ArmState.Idle, ArmEvent.Grip) => ArmState.Gripping,
-    (ArmState.Gripping, ArmEvent.Gripped) => ArmState.Holding,
-    (ArmState.Holding, ArmEvent.Release) => ArmState.Idle,
+    (_, HeroEvent.Hit) => HeroState.Stunned,
+    (HeroState.Stunned, HeroEvent.Recover) => HeroState.Idle,
+    (HeroState.Idle, HeroEvent.Walk) => HeroState.Walking,
+    (HeroState.Walking, HeroEvent.Stop) => HeroState.Idle,
+    (HeroState.Idle, HeroEvent.Draw) => HeroState.Drawing,
+    (HeroState.Drawing, HeroEvent.Drawn) => HeroState.Aiming,
+    (HeroState.Aiming, HeroEvent.Shoot) => HeroState.Idle,
     _ => state
 };
 
-static ArmState Run(params ArmEvent[] events)
+static HeroState Run(params HeroEvent[] events)
 {
-    var state = ArmState.Idle;
+    var state = HeroState.Idle;
     foreach (var e in events) state = Next(state, e);
     return state;
 }
 
-enum ArmState { Idle, Moving, Gripping, Holding, Fault }
-enum ArmEvent { Move, Arrived, Grip, Gripped, Release, Error, Reset }
+enum HeroState { Idle, Walking, Drawing, Aiming, Stunned }
+enum HeroEvent { Walk, Stop, Draw, Drawn, Shoot, Hit, Recover }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    static object S(string n) => Enum.Parse(CF.Type("ArmState"), n);
-    static object E(string n) => Enum.Parse(CF.Type("ArmEvent"), n);
+    static object S(string n) => Enum.Parse(CF.Type("HeroState"), n);
+    static object E(string n) => Enum.Parse(CF.Type("HeroEvent"), n);
     static string Next(string s, string e) => CF.Call("Next", S(s), E(e))!.ToString()!;
     static string Run(params string[] events)
     {
-        var arr = Array.CreateInstance(CF.Type("ArmEvent"), events.Length);
+        var arr = Array.CreateInstance(CF.Type("HeroEvent"), events.Length);
         for (int i = 0; i < events.Length; i++) arr.SetValue(E(events[i]), i);
         return CF.Call("Run", arr)!.ToString()!;
     }
@@ -293,29 +293,29 @@ public static class LessonTests
     [Test("transitions")]
     public static void Transitions()
     {
-        CF.Equal("Moving", Next("Idle", "Move"));
-        CF.Equal("Holding", Next("Gripping", "Gripped"));
-        CF.Equal("Holding", Next("Holding", "Move"), "Holding + Move is ignored");
-        CF.Equal("Fault", Next("Holding", "Error"));
-        CF.Equal("Fault", Next("Fault", "Move"), "Fault ignores Move");
-        CF.Equal("Idle", Next("Fault", "Reset"));
+        CF.Equal("Walking", Next("Idle", "Walk"));
+        CF.Equal("Aiming", Next("Drawing", "Drawn"));
+        CF.Equal("Aiming", Next("Aiming", "Walk"), "Aiming + Walk is ignored");
+        CF.Equal("Stunned", Next("Aiming", "Hit"));
+        CF.Equal("Stunned", Next("Stunned", "Walk"), "Stunned ignores Walk");
+        CF.Equal("Idle", Next("Stunned", "Recover"));
     }
 
     [Test("event sequences")]
     public static void Sequences()
     {
-        CF.Equal("Idle", Run("Grip", "Gripped", "Release", "Move", "Arrived"));
-        CF.Equal("Holding", Run("Grip", "Gripped", "Move", "Arrived"));
-        CF.Equal("Moving", Run("Move", "Error", "Grip", "Reset", "Move"));
+        CF.Equal("Idle", Run("Draw", "Drawn", "Shoot", "Walk", "Stop"));
+        CF.Equal("Aiming", Run("Draw", "Drawn", "Walk", "Stop"));
+        CF.Equal("Walking", Run("Walk", "Hit", "Draw", "Recover", "Walk"));
         CF.Equal("Idle", Run(), "no events");
     }
 }
 --- hints
 - Switch on the tuple: `(state, e) switch { ... }`.
-- Put `(_, ArmEvent.Error)` first so it applies in every state.
+- Put `(_, HeroEvent.Hit)` first so it applies in every state.
 - End with `_ => state` to keep the state for every other combination.
 --- why
-The whole behaviour lives in one table of `(state, event) => next` rules that's easy to compare against a specification diagram; the discard arm makes "everything else is ignored" explicit.
+The whole behaviour lives in one table of `(state, event) => next` rules that's easy to compare against the state diagram in your design doc (or an AnimationTree in Godot / Animator in Unity); the discard arm makes "everything else is ignored" explicit.
 --- mistakes
 - Placing the general `_ => state` arm before specific ones (they become unreachable — a compile error).
-- Letting `Reset` work outside the Fault state.
+- Letting `Recover` work outside the Stunned state.

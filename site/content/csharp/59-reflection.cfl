@@ -1,7 +1,7 @@
 chapter: cs-59
 title: Reflection
 level: advanced
-summary: Inspect and use types at runtime — Type objects, properties and methods, custom attributes, and attribute-driven validation and command dispatch.
+summary: Inspect and use types at runtime — Type objects, properties and methods, custom attributes, and attribute-driven validation and command dispatch — how engine inspectors, mod loaders and developer consoles work.
 
 === lesson cs-59-01
 title: Inspecting types
@@ -15,18 +15,18 @@ Read a type's properties and methods at runtime with `System.Reflection`.
 Every object knows its type: `obj.GetType()` (or `typeof(MyClass)`) returns a `Type` describing it:
 
 ```csharp
-Type t = typeof(Robot);
-t.Name;                                   // "Robot"
+Type t = typeof(Enemy);
+t.Name;                                   // "Enemy"
 foreach (var p in t.GetProperties())      // public instance properties
-    Console.WriteLine($"{p.Name}: {p.PropertyType.Name} = {p.GetValue(robot)}");
+    Console.WriteLine($"{p.Name}: {p.PropertyType.Name} = {p.GetValue(enemy)}");
 t.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
 ```
 
-Serializers (System.Text.Json), test frameworks, DI containers and ORMs are all built on reflection. It's slower than direct code and bypasses compile-time checks, so use it for infrastructure, not everyday logic.
+Serializers (System.Text.Json), test frameworks and mod loaders are all built on reflection. So is the editor: when you add `[Export]` in Godot or `[SerializeField]` in Unity, the engine uses reflection (or code generated from the same metadata) to find the field and show it in the Inspector. It's slower than direct code and bypasses compile-time checks, so use it for infrastructure, not everyday logic.
 --- task
 Write:
 
-- `static List<string> DescribeProperties(object obj)` — one line per public instance property, sorted by name: `"<Name> (<TypeName>) = <value>"` (`null` values print as `null`)
+- `static List<string> DescribeProperties(object obj)` — a tiny debug Inspector: one line per public instance property, sorted by name: `"<Name> (<TypeName>) = <value>"` (`null` values print as `null`)
 - `static List<string> PublicMethods(Type type)` — names of public instance methods **declared by that type** (not inherited, excluding property getters/setters — `IsSpecialName`), sorted and distinct
 - `static Dictionary<string, object?> ToDictionary(object obj)` — property name → value
 --- starter
@@ -58,15 +58,15 @@ static Dictionary<string, object?> ToDictionary(object obj) =>
 --- tests
 using CodeForge.Testing;
 
-public class Drone
+public class Goblin
 {
-    public string Name { get; set; } = "Hawk";
-    public int Battery { get; set; } = 87;
-    public string? Mission { get; set; }
+    public string Name { get; set; } = "Grub";
+    public int Hp { get; set; } = 87;
+    public string? Loot { get; set; }
     private int Secret { get; set; } = 1;
-    public void TakeOff() { }
-    public void Land() { }
-    public void Land(int pad) { }
+    public void Attack() { }
+    public void Flee() { }
+    public void Flee(int speed) { }
     private void Hidden() { }
 }
 
@@ -74,19 +74,19 @@ public static class LessonTests
 {
     [Test("describe properties")]
     public static void Describe() => CF.Sequence(
-        new[] { "Battery (Int32) = 87", "Mission (String) = null", "Name (String) = Hawk" },
-        CF.Call<List<string>>("DescribeProperties", new Drone()));
+        new[] { "Hp (Int32) = 87", "Loot (String) = null", "Name (String) = Grub" },
+        CF.Call<List<string>>("DescribeProperties", new Goblin()));
 
     [Test("public declared methods")]
-    public static void Methods() => CF.Sequence(new[] { "Land", "TakeOff" }, CF.Call<List<string>>("PublicMethods", typeof(Drone)));
+    public static void Methods() => CF.Sequence(new[] { "Attack", "Flee" }, CF.Call<List<string>>("PublicMethods", typeof(Goblin)));
 
     [Test("to dictionary")]
     public static void Dict()
     {
-        var d = CF.Call<Dictionary<string, object?>>("ToDictionary", new Drone { Mission = "survey" });
+        var d = CF.Call<Dictionary<string, object?>>("ToDictionary", new Goblin { Loot = "dagger" });
         CF.Equal(3, d.Count, "public properties only");
-        CF.Equal("survey", d["Mission"], "Mission");
-        CF.Equal(87, d["Battery"], "Battery");
+        CF.Equal("dagger", d["Loot"], "Loot");
+        CF.Equal(87, d["Hp"], "Hp");
     }
 }
 --- hints
@@ -114,7 +114,7 @@ Declare custom attributes and write a reflection-based validator.
 [AttributeUsage(AttributeTargets.Property)]
 class NotEmptyAttribute : Attribute { }
 
-class Probe
+class PlayerProfile
 {
     [NotEmpty] public string? Name { get; set; }
 }
@@ -122,9 +122,9 @@ class Probe
 var attr = property.GetCustomAttribute<NotEmptyAttribute>();   // null if absent
 ```
 
-This is how `System.ComponentModel.DataAnnotations` (`[Required]`, `[Range]`) and ASP.NET Core model validation work.
+This is how `System.ComponentModel.DataAnnotations` (`[Required]`, `[Range]`) works, and it's the same idea as Godot's `[Export(PropertyHint.Range, "0,100")]` or Unity's `[Range(0, 100)]`, which limit what you can type in the Inspector.
 --- task
-Write attributes (property targets only):
+Validate the settings in a player's profile (or a mod's config file) before the game uses them. Write attributes (property targets only):
 
 - `NotEmptyAttribute` — string must not be null/whitespace → error `"<Prop> must not be empty"`
 - `BetweenAttribute(double min, double max)` — numeric property (int or double) must be in range → `"<Prop> must be between <min> and <max>"`
@@ -183,19 +183,19 @@ public static class LessonTests
     [Test("valid object has no errors")]
     public static void Valid()
     {
-        var p = new ProbeConfig { Name = "Voyager", Battery = 80, Gain = 1.5, Callsign = "VGR" };
+        var p = new ProfileSettings { Name = "Ada", Volume = 80, Sensitivity = 1.5, ClanTag = "ACE" };
         CF.Equal(0, CF.Call<List<string>>("Validate", p).Count, "errors for a valid object");
     }
 
     [Test("reports every violation")]
     public static void Invalid()
     {
-        var p = new ProbeConfig { Name = " ", Battery = 120, Gain = -1, Callsign = "TOO-LONG-NAME" };
+        var p = new ProfileSettings { Name = " ", Volume = 120, Sensitivity = -1, ClanTag = "TOO-LONG-NAME" };
         CF.Sequence(new[] {
             "Name must not be empty",
-            "Battery must be between 0 and 100",
-            "Gain must be between 0 and 10",
-            "Callsign must be at most 5 characters" }, CF.Call<List<string>>("Validate", p));
+            "Volume must be between 0 and 100",
+            "Sensitivity must be between 0 and 10",
+            "ClanTag must be at most 5 characters" }, CF.Call<List<string>>("Validate", p));
     }
 
     [Test("attribute usage", Hidden = true)]
@@ -206,12 +206,12 @@ public static class LessonTests
     }
 }
 
-public class ProbeConfig
+public class ProfileSettings
 {
     [NotEmpty] public string? Name { get; set; }
-    [Between(0, 100)] public int Battery { get; set; }
-    [Between(0, 10)] public double Gain { get; set; }
-    [MaxLength(5)] public string? Callsign { get; set; }
+    [Between(0, 100)] public int Volume { get; set; }
+    [Between(0, 10)] public double Sensitivity { get; set; }
+    [MaxLength(5)] public string? ClanTag { get; set; }
 }
 --- hints
 - An attribute is a class deriving from `Attribute`; constructor parameters become attribute arguments: `[Between(0, 100)]`.
@@ -232,22 +232,22 @@ skills: reflection, attributes, parsing
 --- objective
 Map text commands to methods via attributes and invoke them dynamically with converted arguments.
 --- explain
-Command-line frameworks, game consoles and robot shells often discover commands by reflection:
+Developer consoles in games (the `~` key in many PC games) and mod frameworks often discover commands by reflection, so adding a command is just adding a method:
 
 ```csharp
-class RobotCommands
+class ConsoleCommands
 {
     [Command("move")] public string Move(int distance) => ...;
 }
 
-var method = typeof(RobotCommands).GetMethods()
+var method = typeof(ConsoleCommands).GetMethods()
     .First(m => m.GetCustomAttribute<CommandAttribute>()?.Name == "move");
 object? result = method.Invoke(target, new object[] { 5 });
 ```
 
 Arguments arrive as strings; `Convert.ChangeType(text, parameter.ParameterType, CultureInfo.InvariantCulture)` converts them to the parameter types (enums need `Enum.Parse`).
 --- task
-Write `class CommandAttribute(string name) : Attribute` (methods only) with a `Name` property, and `class Dispatcher(object target)` with `string Execute(string line)`:
+Build your game's developer console. Write `class CommandAttribute(string name) : Attribute` (methods only) with a `Name` property, and `class Dispatcher(object target)` with `string Execute(string line)`:
 
 - split the line on spaces (remove empty entries); the first word is the command name (case-insensitive)
 - find the public method on `target` with a matching `[Command]` attribute — unknown → `"unknown command: <name>"`
@@ -311,7 +311,7 @@ using CodeForge.Testing;
 
 public enum Direction { North, East, South, West }
 
-public class RoverCommands
+public class ConsoleCommands
 {
     public List<string> Log { get; } = new();
     [Command("move")] public string Move(int distance) => $"moved {distance}";
@@ -326,7 +326,7 @@ public static class LessonTests
     [Test("dispatches commands")]
     public static void Dispatch()
     {
-        var target = new RoverCommands();
+        var target = new ConsoleCommands();
         var d = new Dispatcher(target);
         CF.Equal("moved 12", d.Execute("move 12"), "move 12");
         CF.Equal("facing West", d.Execute("TURN west"), "TURN west");
@@ -338,7 +338,7 @@ public static class LessonTests
     [Test("errors")]
     public static void Errors()
     {
-        var d = new Dispatcher(new RoverCommands());
+        var d = new Dispatcher(new ConsoleCommands());
         CF.Equal("unknown command: fly", d.Execute("fly 3"), "fly 3");
         CF.Equal("unknown command: NotACommand", d.Execute("NotACommand"), "a method without [Command]");
         CF.Equal("usage: speed metersPerSecond boost", d.Execute("speed 2"), "speed 2");

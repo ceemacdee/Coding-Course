@@ -1,7 +1,7 @@
 chapter: cs-54
 title: Big O notation
 level: advanced
-summary: Analyse how code scales — common complexity classes, the costs of .NET collection operations, and rewriting quadratic algorithms into linear ones.
+summary: Analyse how code scales — common complexity classes, the costs of .NET collection operations, and rewriting quadratic algorithms into linear ones — the difference between 500 enemies at 60 FPS and a slideshow.
 
 === lesson cs-54-01
 title: Complexity classes
@@ -20,6 +20,8 @@ skills: big-o
 | O(n²) | nested loops over the data | 10¹² — hours |
 | O(2ⁿ) | trying every subset | impossible |
 
+In a game the budget is **per frame**: at 60 FPS everything (input, AI, physics, drawing) must fit in 16.7 ms. Checking every bullet against every enemy is O(n²): fine for 20 objects, a disaster for 2,000. That's why engines use spatial grids and physics broad-phases.
+
 Costs of common .NET operations:
 
 | Operation | Cost |
@@ -30,7 +32,7 @@ Costs of common .NET operations:
 | `SortedDictionary` operations | O(log n) |
 | LINQ `OrderBy` | O(n log n) |
 --- question
-A method loops over a list and, inside, calls `otherList.Contains(x)`. Both lists have n items. What's the complexity?
+Every frame, a method loops over all bullets and, inside, calls `hitEnemies.Contains(x)` on a List. Both lists have n items. What's the complexity per frame?
 [ ] O(n)
 [x] O(n²)
 [ ] O(log n)
@@ -63,7 +65,7 @@ skills: big-o, hashset, performance
 --- objective
 Replace nested scans with hash-based lookups.
 --- explain
-Many slow programs hide an O(n²) loop: comparing every item with every other item, or calling `List.Contains` inside a loop. The fix is usually a `HashSet` or `Dictionary` that remembers what you've seen:
+Many slow games hide an O(n²) loop: comparing every object with every other object, or calling `List.Contains` inside a loop. The fix is usually a `HashSet` or `Dictionary` that remembers what you've seen:
 
 ```csharp
 var seen = new HashSet<int>();
@@ -76,8 +78,8 @@ The tests for this lesson **count** how many times your code reads the input lis
 --- task
 Write:
 
-- `static List<int> Duplicates(IReadOnlyList<int> ids)` — each value that appears more than once, listed once, in order of its **second** appearance
-- `static bool HasPairWithSum(IReadOnlyList<int> values, int target)` — whether two different positions hold values adding up to `target`
+- `static List<int> Duplicates(IReadOnlyList<int> ids)` — find item ids that were duplicated by an exploit in a player's inventory: each value that appears more than once, listed once, in order of its **second** appearance
+- `static bool HasPairWithSum(IReadOnlyList<int> values, int target)` — can two different cards in the player's hand add up exactly to `target` (a card-game combo)?
 
 Both must be O(n): read each element only a few times.
 --- starter
@@ -184,7 +186,7 @@ skills: big-o, arrays, algorithms
 --- objective
 Compute rolling statistics in O(n) by updating a window instead of recomputing it.
 --- explain
-A **moving average** or **rolling maximum** over the last *k* readings is common in sensor processing. Recomputing each window from scratch costs O(n·k). A **sliding window** updates the previous result:
+A **moving average** or **rolling maximum** over the last *k* values is common in games: smoothed FPS counters, average ping, "damage taken in the last 5 seconds". Recomputing each window from scratch costs O(n·k). A **sliding window** updates the previous result:
 
 ```csharp
 double sum = 0;
@@ -198,8 +200,8 @@ for (int i = 0; i < values.Length; i++)
 --- task
 Write:
 
-- `static List<double> MovingAverage(IReadOnlyList<int> values, int window)` — one average per full window
-- `static int LongestRunAbove(IReadOnlyList<int> values, int threshold)` — length of the longest run of consecutive values strictly above `threshold`
+- `static List<double> MovingAverage(IReadOnlyList<int> values, int window)` — one average per full window (e.g. frame times for a smoothed FPS graph)
+- `static int LongestRunAbove(IReadOnlyList<int> values, int threshold)` — e.g. the longest streak of rounds scoring above `threshold`: length of the longest run of consecutive values strictly above `threshold`
 
 Both O(n) — the tests count reads (a few per element allowed). Throw `ArgumentOutOfRangeException` if `window < 1`.
 --- starter

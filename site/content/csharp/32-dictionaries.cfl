@@ -1,7 +1,7 @@
 chapter: cs-32
 title: Dictionaries
 level: intermediate
-summary: Map keys to values with Dictionary<TKey, TValue> — lookups with TryGetValue, adding and updating, iterating, counting and grouping.
+summary: Map keys to values with Dictionary<TKey, TValue> — inventories, loot tables, chat stats and team rosters, with TryGetValue, updates, counting and grouping.
 
 === lesson cs-32-01
 title: Lookups and updates
@@ -10,38 +10,40 @@ difficulty: 2
 minutes: 8
 skills: dictionaries, collections
 --- objective
-Store and retrieve values by key safely.
+Store and retrieve values by key safely — the heart of every game inventory.
 --- explain
 `Dictionary<TKey, TValue>` maps unique keys to values with fast lookups:
 
 ```csharp
-var stock = new Dictionary<string, int>
+var bag = new Dictionary<string, int>
 {
-    ["bolt"] = 40,
-    ["gear"] = 3,
+    ["arrow"] = 40,
+    ["potion"] = 3,
 };
-stock["nut"] = 15;               // add or overwrite
-stock["bolt"] -= 5;              // update
-bool ok = stock.TryGetValue("fuse", out int qty);   // safe lookup: false, qty = 0
-stock.Remove("gear");
-bool exists = stock.ContainsKey("nut");
+bag["coin"] = 15;                // add or overwrite
+bag["arrow"] -= 5;               // update
+bool ok = bag.TryGetValue("key", out int qty);   // safe lookup: false, qty = 0
+bag.Remove("potion");
+bool exists = bag.ContainsKey("coin");
 ```
 
-Reading a missing key with `stock["fuse"]` throws `KeyNotFoundException` — use `TryGetValue` or `GetValueOrDefault` for keys that might be absent. `Add(key, value)` throws if the key already exists.
+Reading a missing key with `bag["key"]` throws `KeyNotFoundException` — use `TryGetValue` or `GetValueOrDefault` for keys that might be absent. `Add(key, value)` throws if the key already exists.
+
+Games use dictionaries everywhere: item id → count in an inventory, enemy name → stats in a loot table, action name → key in a settings menu.
 --- task
-Write `static void ApplyDelivery(Dictionary<string, int> stock, List<(string Part, int Amount)> deliveries)` that adds each amount (negative = parts used), creating new parts as needed and **removing** parts whose quantity becomes 0 or less.
+Write `static void ApplyPickups(Dictionary<string, int> bag, List<(string Item, int Amount)> pickups)` that adds each picked-up amount to the player's bag (negative = items used or dropped), creating new items as needed and **removing** items whose quantity becomes 0 or less, so the inventory UI never shows empty slots.
 --- starter
-static void ApplyDelivery(Dictionary<string, int> stock, List<(string Part, int Amount)> deliveries)
+static void ApplyPickups(Dictionary<string, int> bag, List<(string Item, int Amount)> pickups)
 {
 }
 --- solution
-static void ApplyDelivery(Dictionary<string, int> stock, List<(string Part, int Amount)> deliveries)
+static void ApplyPickups(Dictionary<string, int> bag, List<(string Item, int Amount)> pickups)
 {
-    foreach (var (part, amount) in deliveries)
+    foreach (var (item, amount) in pickups)
     {
-        int updated = stock.GetValueOrDefault(part) + amount;
-        if (updated <= 0) stock.Remove(part);
-        else stock[part] = updated;
+        int updated = bag.GetValueOrDefault(item) + amount;
+        if (updated <= 0) bag.Remove(item);
+        else bag[item] = updated;
     }
 }
 --- tests
@@ -49,45 +51,45 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    static Dictionary<string, int> Run(Dictionary<string, int> stock, params (string, int)[] d)
+    static Dictionary<string, int> Run(Dictionary<string, int> bag, params (string, int)[] d)
     {
-        CF.Call("ApplyDelivery", stock, new List<(string Part, int Amount)>(d));
-        return stock;
+        CF.Call("ApplyPickups", bag, new List<(string Item, int Amount)>(d));
+        return bag;
     }
 
-    [Test("adds and creates parts")]
+    [Test("adds and creates items")]
     public static void Adds()
     {
-        var s = Run(new Dictionary<string, int> { ["bolt"] = 40 }, ("bolt", 10), ("gear", 3));
-        CF.Equal(50, s["bolt"], "bolt");
-        CF.Equal(3, s["gear"], "gear");
+        var s = Run(new Dictionary<string, int> { ["arrow"] = 40 }, ("arrow", 10), ("potion", 3));
+        CF.Equal(50, s["arrow"], "arrow");
+        CF.Equal(3, s["potion"], "potion");
     }
 
-    [Test("used-up parts are removed")]
+    [Test("used-up items are removed")]
     public static void Removes()
     {
-        var s = Run(new Dictionary<string, int> { ["bolt"] = 5, ["nut"] = 2 }, ("bolt", -5));
-        CF.False(s.ContainsKey("bolt"), "bolt should be removed when it reaches 0");
-        CF.Equal(1, s.Count, "parts left");
+        var s = Run(new Dictionary<string, int> { ["arrow"] = 5, ["coin"] = 2 }, ("arrow", -5));
+        CF.False(s.ContainsKey("arrow"), "arrow should be removed when it reaches 0");
+        CF.Equal(1, s.Count, "items left");
     }
 
     [Test("mixed sequence", Hidden = true)]
     public static void Mixed()
     {
         var s = Run(new Dictionary<string, int>(), ("a", 2), ("b", 1), ("b", -3), ("a", -1));
-        CF.Equal(1, s.Count, "parts left");
+        CF.Equal(1, s.Count, "items left");
         CF.Equal(1, s["a"], "a");
     }
 }
 --- hints
-- Loop with `foreach (var (part, amount) in deliveries)`.
-- `stock.GetValueOrDefault(part)` returns 0 for parts that don't exist yet.
+- Loop with `foreach (var (item, amount) in pickups)`.
+- `bag.GetValueOrDefault(item)` returns 0 for items the player doesn't have yet.
 - Remove when the new quantity is `<= 0`, otherwise store it.
 --- why
-`GetValueOrDefault` merges the "new part" and "existing part" cases; checking the updated quantity decides whether to store or remove it.
+`GetValueOrDefault` merges the "new item" and "existing item" cases; checking the updated quantity decides whether to store or remove it.
 --- mistakes
-- `stock[part] += amount` for a new part → `KeyNotFoundException`.
-- Using `Add` for existing parts → `ArgumentException`.
+- `bag[item] += amount` for a new item → `KeyNotFoundException`.
+- Using `Add` for existing items → `ArgumentException`.
 
 === lesson cs-32-02
 title: Counting and grouping
@@ -96,23 +98,23 @@ difficulty: 3
 minutes: 9
 skills: dictionaries, strings
 --- objective
-Use dictionaries to count occurrences and group items.
+Use dictionaries to count occurrences and group players.
 --- explain
 Two classic dictionary patterns:
 
 ```csharp
-// counting
-var counts = new Dictionary<string, int>();
-foreach (var w in words)
-    counts[w] = counts.GetValueOrDefault(w) + 1;
+// counting: how many of each enemy did the player defeat?
+var kills = new Dictionary<string, int>();
+foreach (var enemy in defeated)
+    kills[enemy] = kills.GetValueOrDefault(enemy) + 1;
 
-// grouping
+// grouping: enemies by first letter for a bestiary index
 var byLetter = new Dictionary<char, List<string>>();
-foreach (var w in words)
+foreach (var enemy in defeated)
 {
-    if (!byLetter.TryGetValue(w[0], out var list))
-        byLetter[w[0]] = list = new List<string>();
-    list.Add(w);
+    if (!byLetter.TryGetValue(enemy[0], out var list))
+        byLetter[enemy[0]] = list = new List<string>();
+    list.Add(enemy);
 }
 ```
 
@@ -120,15 +122,15 @@ Iterate with `foreach (var (key, value) in dict)` (or `KeyValuePair` with `.Key`
 --- task
 Write:
 
-- `static Dictionary<string, int> WordFrequencies(string text)` — lowercase words split on whitespace, with `.,!?;:` trimmed from the ends; empty results skipped.
-- `static Dictionary<string, List<string>> GroupByDomain(List<string> emails)` — groups addresses by the part after `@` (lowercased), keeping input order within each group.
+- `static Dictionary<string, int> WordFrequencies(string text)` — counts words in a chat message for a spam filter: lowercase words split on whitespace, with `.,!?;:` trimmed from the ends; empty results skipped.
+- `static Dictionary<string, List<string>> GroupByTeam(List<string> tags)` — player tags look like `name@team`; group them by the part after `@` (lowercased), keeping input order within each team.
 --- starter
 static Dictionary<string, int> WordFrequencies(string text)
 {
     return new Dictionary<string, int>();
 }
 
-static Dictionary<string, List<string>> GroupByDomain(List<string> emails)
+static Dictionary<string, List<string>> GroupByTeam(List<string> tags)
 {
     return new Dictionary<string, List<string>>();
 }
@@ -145,18 +147,18 @@ static Dictionary<string, int> WordFrequencies(string text)
     return counts;
 }
 
-static Dictionary<string, List<string>> GroupByDomain(List<string> emails)
+static Dictionary<string, List<string>> GroupByTeam(List<string> tags)
 {
     var groups = new Dictionary<string, List<string>>();
-    foreach (var email in emails)
+    foreach (var tag in tags)
     {
-        string domain = email[(email.IndexOf('@') + 1)..].ToLowerInvariant();
-        if (!groups.TryGetValue(domain, out var list))
+        string team = tag[(tag.IndexOf('@') + 1)..].ToLowerInvariant();
+        if (!groups.TryGetValue(team, out var list))
         {
             list = new List<string>();
-            groups[domain] = list;
+            groups[team] = list;
         }
-        list.Add(email);
+        list.Add(tag);
     }
     return groups;
 }
@@ -168,25 +170,25 @@ public static class LessonTests
     [Test("word frequencies")]
     public static void Words()
     {
-        var f = CF.Call<Dictionary<string, int>>("WordFrequencies", "Go, go, GO! Stop.");
+        var f = CF.Call<Dictionary<string, int>>("WordFrequencies", "GG, gg, GG! Rematch.");
         CF.Equal(2, f.Count, "distinct words");
-        CF.Equal(3, f["go"], "go");
-        CF.Equal(1, f["stop"], "stop");
+        CF.Equal(3, f["gg"], "gg");
+        CF.Equal(1, f["rematch"], "rematch");
     }
 
-    [Test("group by domain")]
-    public static void Domains()
+    [Test("group by team")]
+    public static void Teams()
     {
-        var g = CF.Call<Dictionary<string, List<string>>>("GroupByDomain", new List<string> { "ada@Lab.org", "alan@x.uk", "grace@lab.org" });
-        CF.Sequence(new[] { "ada@Lab.org", "grace@lab.org" }, g["lab.org"], "lab.org group");
-        CF.Sequence(new[] { "alan@x.uk" }, g["x.uk"], "x.uk group");
+        var g = CF.Call<Dictionary<string, List<string>>>("GroupByTeam", new List<string> { "Ada@Red", "Alan@blue", "Grace@red" });
+        CF.Sequence(new[] { "Ada@Red", "Grace@red" }, g["red"], "red team");
+        CF.Sequence(new[] { "Alan@blue" }, g["blue"], "blue team");
     }
 
     [Test("edge cases", Hidden = true)]
     public static void Edge()
     {
         CF.Equal(0, CF.Call<Dictionary<string, int>>("WordFrequencies", "  ... !! ").Count, "only punctuation");
-        CF.Equal(0, CF.Call<Dictionary<string, List<string>>>("GroupByDomain", new List<string>()).Count, "no emails");
+        CF.Equal(0, CF.Call<Dictionary<string, List<string>>>("GroupByTeam", new List<string>()).Count, "no players");
     }
 }
 --- hints
@@ -194,7 +196,7 @@ public static class LessonTests
 - `Trim('.', ',', ...)` removes those characters from both ends.
 - For grouping, `TryGetValue` either finds the existing list or you create and store a new one.
 --- why
-Counting with `GetValueOrDefault(...) + 1` handles first occurrences automatically; grouping reuses one list per key, so each domain's addresses stay in input order.
+Counting with `GetValueOrDefault(...) + 1` handles first occurrences automatically; grouping reuses one list per key, so each team's players stay in join order.
 --- mistakes
 - Splitting on `' '` only, which leaves empty strings for repeated spaces.
-- Creating a new list for every email, overwriting earlier ones.
+- Creating a new list for every player, overwriting earlier ones.

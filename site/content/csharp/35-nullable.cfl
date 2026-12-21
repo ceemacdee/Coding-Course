@@ -1,7 +1,7 @@
 chapter: cs-35
 title: Nullable types
 level: intermediate
-summary: Represent missing values with nullable value types and nullable reference types, and handle null safely with ?., ??, ??= and pattern checks.
+summary: Represent missing values with nullable value types and nullable reference types, and handle null safely with ?., ??, ??= and pattern checks — the fix for the most common crash in game scripts.
 
 === lesson cs-35-01
 title: Nullable value types
@@ -15,15 +15,15 @@ Use `int?`, `double?` and friends for values that might be missing.
 Value types like `int` always hold a value. To represent "no value", use a **nullable value type** `T?`:
 
 ```csharp
-double? reading = null;          // sensor hasn't reported yet
-if (reading.HasValue) Console.WriteLine(reading.Value);
-double shown = reading ?? 0;     // null-coalescing fallback
-reading ??= 21.5;                // assign only if null
+double? bestLap = null;          // no lap finished yet
+if (bestLap.HasValue) Console.WriteLine(bestLap.Value);
+double shown = bestLap ?? 0;     // null-coalescing fallback
+bestLap ??= 21.5;                // assign only if null
 ```
 
-Arithmetic with `null` produces `null` (`reading + 1` is `null` if reading is null). Comparisons with `null` are `false`.
+Arithmetic with `null` produces `null` (`bestLap + 1` is `null` if bestLap is null). Comparisons with `null` are `false`.
 --- task
-Write `static double? Average(List<double?> readings)` that ignores missing (`null`) readings and returns the average, or `null` if there are no actual readings. Also write `static string Display(double? value)` returning `"n/a"` for null or the value with 1 decimal.
+A racing game records each lap time in seconds, or `null` when the racer crashed out of that lap. Write `static double? Average(List<double?> readings)` that ignores the missing (`null`) laps and returns the average, or `null` if no lap was finished. Also write `static string Display(double? value)` for the results screen, returning `"DNF"` (did not finish) for null or the value with 1 decimal.
 --- starter
 static double Average(List<double> readings) => 0;
 --- solution
@@ -42,7 +42,7 @@ static double? Average(List<double?> readings)
     return count == 0 ? null : total / count;
 }
 
-static string Display(double? value) => value is null ? "n/a" : $"{value:F1}";
+static string Display(double? value) => value is null ? "DNF" : $"{value:F1}";
 --- tests
 using CodeForge.Testing;
 
@@ -58,18 +58,18 @@ public static class LessonTests
     [Test("display")]
     public static void Show()
     {
-        CF.Equal("n/a", CF.Call("Display", (object?)null), "Display(null)");
+        CF.Equal("DNF", CF.Call("Display", (object?)null), "Display(null)");
         CF.Equal("21.5", CF.Call("Display", (double?)21.46), "Display(21.46)");
     }
 }
 --- hints
 - Use `List<double?>` and check `r.HasValue` (or `r is double v`).
 - Return `null` when no values were found.
-- `value is null ? "n/a" : $"{value:F1}"`.
+- `value is null ? "DNF" : $"{value:F1}"`.
 --- why
-`double?` lets the method distinguish "average is 0" from "there was nothing to average" — a distinction plain `double` can't express.
+`double?` lets the method distinguish "average is 0" from "there was nothing to average" — a distinction plain `double` can't express. A racer with no finished laps shouldn't top the leaderboard with 0.0 seconds!
 --- mistakes
-- Treating null readings as 0, which drags the average down.
+- Treating crashed laps as 0, which makes the average impossibly fast.
 - Accessing `.Value` without checking `HasValue` (`InvalidOperationException`).
 
 === lesson cs-35-02
@@ -86,7 +86,7 @@ In modern C#, **nullable reference types** let the compiler track which referenc
 ```csharp
 #nullable enable
 string name = "Ada";       // never null
-string? nickname = null;   // may be null
+string? nickname = null;   // may be null (the player never set one)
 int len = nickname.Length;          // warning: possible null dereference
 int len2 = nickname?.Length ?? 0;   // safe
 ```
@@ -99,58 +99,60 @@ Operators:
 - `x is not null` — the idiomatic null check
 
 CodeForge lets you opt into the warnings with `#nullable enable` at the top of a file (new .NET projects enable it everywhere).
+
+In Godot and Unity, a node or component you forgot to assign in the Inspector is `null`, and touching it crashes the script with a `NullReferenceException`. `?.` and `??` are how you guard against it.
 --- task
-Given the classes provided, write `static string ContactLine(Person? p)`:
+Given the classes provided, write `static string Nameplate(Player? p)` for the text floating above each player:
 
-- null person → `"unknown"`
-- otherwise `"<Name> (<City>)"`, where City comes from `p.Address?.City` and falls back to `"no address"`; and if `p.Email` is not null, append `" <email lowercased>"`.
+- null player → `"unknown"`
+- otherwise `"<Name> (<guild name>)"`, where the guild name comes from `p.Guild?.Name` and falls back to `"no guild"`; and if `p.Title` is not null, append `" <title lowercased>"`.
 
-Use `?.` and `??` — no `if (p.Address != null)` chains.
+Use `?.` and `??` — no `if (p.Guild != null)` chains.
 --- starter
 #nullable enable
 
-static string ContactLine(Person? p) => p.Name;
+static string Nameplate(Player? p) => p.Name;
 
-class Address(string city) { public string City { get; } = city; }
+class Guild(string name) { public string Name { get; } = name; }
 
-class Person(string name, Address? address, string? email)
+class Player(string name, Guild? guild, string? title)
 {
     public string Name { get; } = name;
-    public Address? Address { get; } = address;
-    public string? Email { get; } = email;
+    public Guild? Guild { get; } = guild;
+    public string? Title { get; } = title;
 }
 --- solution
 #nullable enable
 
-static string ContactLine(Person? p)
+static string Nameplate(Player? p)
 {
     if (p is null) return "unknown";
-    string city = p.Address?.City ?? "no address";
-    string email = p.Email is not null ? " " + p.Email.ToLowerInvariant() : "";
-    return $"{p.Name} ({city}){email}";
+    string guild = p.Guild?.Name ?? "no guild";
+    string title = p.Title is not null ? " " + p.Title.ToLowerInvariant() : "";
+    return $"{p.Name} ({guild}){title}";
 }
 
-class Address(string city) { public string City { get; } = city; }
+class Guild(string name) { public string Name { get; } = name; }
 
-class Person(string name, Address? address, string? email)
+class Player(string name, Guild? guild, string? title)
 {
     public string Name { get; } = name;
-    public Address? Address { get; } = address;
-    public string? Email { get; } = email;
+    public Guild? Guild { get; } = guild;
+    public string? Title { get; } = title;
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("full contact")]
-    public static void Full() => CF.Equal("Ada (London) ada@lab.org", CF.Call("ContactLine", CF.New("Person", "Ada", CF.New("Address", "London"), "ADA@Lab.org")));
+    [Test("full nameplate")]
+    public static void Full() => CF.Equal("Ada (Night Owls) the brave", CF.Call("Nameplate", CF.New("Player", "Ada", CF.New("Guild", "Night Owls"), "THE Brave")));
 
     [Test("missing parts")]
     public static void Missing()
     {
-        CF.Equal("Alan (no address)", CF.Call("ContactLine", CF.New("Person", "Alan", null, null)), "no address, no email");
-        CF.Equal("unknown", CF.Call("ContactLine", new object?[] { null }), "null person");
+        CF.Equal("Alan (no guild)", CF.Call("Nameplate", CF.New("Player", "Alan", null, null)), "no guild, no title");
+        CF.Equal("unknown", CF.Call("Nameplate", new object?[] { null }), "null player");
     }
 
     [Test("uses ?. and ??", Hidden = true)]
@@ -162,13 +164,13 @@ public static class LessonTests
 }
 --- hints
 - Return `"unknown"` early with `if (p is null)`.
-- `p.Address?.City ?? "no address"` handles a missing address in one expression.
-- Build the email suffix only when `p.Email is not null`.
+- `p.Guild?.Name ?? "no guild"` handles a missing guild in one expression.
+- Build the title suffix only when `p.Title is not null`.
 --- why
-`?.` short-circuits to null when the address is missing, and `??` supplies the fallback — no nested null checks, and no `NullReferenceException`.
+`?.` short-circuits to null when the guild is missing, and `??` supplies the fallback — no nested null checks, and no `NullReferenceException`.
 --- mistakes
-- `p.Address.City` without `?.` — crashes for people without an address.
-- Calling `ToLowerInvariant()` on a null email.
+- `p.Guild.Name` without `?.` — crashes for players without a guild.
+- Calling `ToLowerInvariant()` on a null title.
 
 === lesson cs-35-03
 title: Chapter exam — nullable types
@@ -188,12 +190,12 @@ What does this print?
 ```csharp
 string? s = null;
 Console.WriteLine(s?.Length ?? 0);
-s ??= "hello";
+s ??= "hero";
 Console.WriteLine(s.Length);
 ```
 > ?. avoids the exception; ??= assigns because s was null.
 --- question
-What does `x?.Name` evaluate to when `x` is null?
+What does `target?.Name` evaluate to when `target` (the enemy the turret is aiming at) is null?
 [x] null
 [ ] An empty string
 [ ] It throws NullReferenceException

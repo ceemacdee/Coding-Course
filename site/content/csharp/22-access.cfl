@@ -1,7 +1,7 @@
 chapter: cs-22
 title: Access modifiers
 level: intermediate
-summary: Control visibility with public, private, protected and internal, and design small public surfaces that hide implementation details.
+summary: Control who can touch your game's data with public, private, protected and internal, so a stray script (or a cheating mod) can't set the player's gold to a billion. Also: why Unity shows public fields in the Inspector.
 
 === lesson cs-22-01
 title: public and private
@@ -25,8 +25,10 @@ Access modifiers decide **who can use** a member:
 Using an inaccessible member gives `CS0122: 'X' is inaccessible due to its protection level`.
 
 Good design: make members **private by default**, and expose only what callers genuinely need. A small public surface is easier to use correctly and easier to change later.
+
+Game engines care about this too: Unity shows `public` fields in the Inspector, and `[SerializeField] private` shows a private field there without letting other scripts change it. Godot uses `[Export]` for the same job.
 --- task
-The program doesn't compile. `Vault`'s balance must stay private, but code outside needs to **deposit** and **read** the balance. Fix the class (don't make `_balance` public): make the necessary members public, and keep `Audit` private. It should print:
+The program doesn't compile. A guild's `Vault` stores gold; its balance must stay private, but code outside needs to **deposit** and **read** the balance. Fix the class (don't make `_balance` public): make the necessary members public, and keep `Audit` private. It should print:
 
 ```
 Balance: 150
@@ -111,17 +113,17 @@ skills: access-modifiers, inheritance
 `protected` members are visible to **subclasses** (inheritance is covered in a few chapters):
 
 ```csharp
-class Device
+class Enemy
 {
-    protected string SerialNumber = "SN-001";
+    protected int Health = 30;
 }
-class Drone : Device
+class Goblin : Enemy
 {
-    public string Label() => $"Drone {SerialNumber}";   // allowed: Drone is a subclass
+    public string Label() => $"Goblin ({Health} HP)";   // allowed: Goblin is a subclass
 }
 ```
 
-`internal` members are visible to all code in the same **assembly** (one compiled project, like a `.dll`) but not to other assemblies that reference it — useful for helpers shared inside a library but not part of its public API.
+`internal` members are visible to all code in the same **assembly** (one compiled project, like a `.dll`) but not to other assemblies that reference it — useful for helpers shared inside a game's code but hidden from mods that load your game's assembly.
 --- question
 Which modifier allows access only from the class itself and its subclasses?
 [ ] internal

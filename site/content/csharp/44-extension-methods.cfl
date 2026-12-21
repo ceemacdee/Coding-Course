@@ -1,7 +1,7 @@
 chapter: cs-44
 title: Extension methods
 level: advanced
-summary: Add methods to existing types without modifying them — extension method rules, extending interfaces and generics, and writing your own LINQ-style operators.
+summary: Add methods to existing types without modifying them — extension method rules, extending interfaces and generics, and writing your own LINQ-style operators — the trick engines use to add handy helpers like `vector.Normalized()`.
 
 === lesson cs-44-01
 title: Writing extension methods
@@ -23,23 +23,23 @@ static class StringExtensions
 "   ".IsBlank();     // true — the compiler rewrites this to StringExtensions.IsBlank("   ")
 ```
 
-Rules: it must be in a **static, non-generic, top-level** class; the first parameter has `this` before its type; the namespace containing the class must be in scope. Extension methods can't access private members — they only use the public API. LINQ itself is a set of extension methods on `IEnumerable<T>`.
+Rules: it must be in a **static, non-generic, top-level** class; the first parameter has `this` before its type; the namespace containing the class must be in scope. Extension methods can't access private members — they only use the public API. LINQ itself is a set of extension methods on `IEnumerable<T>`, and game projects are full of them: `node.FindEnemies()`, `angle.ToRadians()`, `list.RandomItem()`.
 --- task
-In a `static class UnitExtensions`, write extension methods:
+In a `static class GameExtensions`, write extension methods for your game's helper library:
 
-- `double ToFahrenheit(this double celsius)`
-- `double ToRadians(this double degrees)`
-- `string ToHumanBytes(this long bytes)` — `"512 B"`, `"1.5 KB"`, `"3.2 MB"`, `"1.1 GB"` (powers of 1024, one decimal place except for bytes)
-- `bool Between(this int value, int low, int high)` — inclusive
+- `double PixelsToMeters(this double pixels)` — 100 pixels per meter, for physics
+- `double ToRadians(this double degrees)` — engines rotate in radians, designers think in degrees
+- `string ToHumanBytes(this long bytes)` — the download size shown for a mod or patch: `"512 B"`, `"1.5 KB"`, `"3.2 MB"`, `"1.1 GB"` (powers of 1024, one decimal place except for bytes)
+- `bool Between(this int value, int low, int high)` — inclusive, e.g. `level.Between(1, 10)`
 --- starter
-static class UnitExtensions
+static class GameExtensions
 {
-    public static double ToFahrenheit(double celsius) => celsius;
+    public static double PixelsToMeters(double pixels) => pixels;
 }
 --- solution
-static class UnitExtensions
+static class GameExtensions
 {
-    public static double ToFahrenheit(this double celsius) => celsius * 9 / 5 + 32;
+    public static double PixelsToMeters(this double pixels) => pixels / 100;
 
     public static double ToRadians(this double degrees) => degrees * Math.PI / 180;
 
@@ -67,7 +67,7 @@ public static class LessonTests
 {
     static object? X(string name, params object[] args)
     {
-        var m = CF.Method("UnitExtensions", name, args.Length);
+        var m = CF.Method("GameExtensions", name, args.Length);
         CF.True(m.IsDefined(typeof(ExtensionAttribute), false), $"{name} should be an extension method — put `this` before its first parameter.");
         return CF.Invoke(null, m, args);
     }
@@ -75,7 +75,7 @@ public static class LessonTests
     [Test("unit conversions")]
     public static void Units()
     {
-        CF.Near(212.0, X("ToFahrenheit", 100.0), 1e-9, "100.0.ToFahrenheit()");
+        CF.Near(2.5, X("PixelsToMeters", 250.0), 1e-9, "250.0.PixelsToMeters()");
         CF.Near(Math.PI, X("ToRadians", 180.0), 1e-9, "180.0.ToRadians()");
     }
 
@@ -96,11 +96,11 @@ public static class LessonTests
     }
 }
 --- hints
-- Add `this` before the first parameter's type: `ToFahrenheit(this double celsius)`.
+- Add `this` before the first parameter's type: `PixelsToMeters(this double pixels)`.
 - For bytes, divide by 1024 in a loop while the value is at least 1024, tracking the unit index.
 - Format with `{value:F1}`.
 --- why
-The `this` modifier lets callers write `reading.ToFahrenheit()` — discoverable and readable — while the implementation stays a plain static method that doesn't touch the original type.
+The `this` modifier lets callers write `rotation.ToRadians()` — discoverable and readable — while the implementation stays a plain static method that doesn't touch the original type.
 --- mistakes
 - Putting extension methods in a non-static or nested class (compile error CS1106/CS1109).
 - Forgetting `this`, which makes it an ordinary static method.
@@ -128,11 +128,11 @@ public static IEnumerable<T> WhereNot<T>(this IEnumerable<T> source, Func<T, boo
 --- task
 In `static class SequenceExtensions`, write:
 
-- `IEnumerable<T> EveryNth<T>(this IEnumerable<T> source, int n)` — items at positions 0, n, 2n, … (throw `ArgumentOutOfRangeException` if `n < 1`, immediately when called is not required)
-- `IEnumerable<(T Previous, T Current)> Pairwise<T>(this IEnumerable<T> source)` — consecutive pairs
-- `IEnumerable<double> RunningAverage(this IEnumerable<double> source)` — the average so far after each item
+- `IEnumerable<T> EveryNth<T>(this IEnumerable<T> source, int n)` — e.g. run the expensive AI only on every nth frame: items at positions 0, n, 2n, … (throw `ArgumentOutOfRangeException` if `n < 1`, immediately when called is not required)
+- `IEnumerable<(T Previous, T Current)> Pairwise<T>(this IEnumerable<T> source)` — consecutive pairs, e.g. the points of a path to draw line segments between
+- `IEnumerable<double> RunningAverage(this IEnumerable<double> source)` — the average so far after each item, e.g. a smoothed FPS readout
 
-All three must be **lazy** (use `yield return`) so they work on infinite sequences.
+All three must be **lazy** (use `yield return`) so they work on infinite sequences, such as an endless stream of frames.
 --- starter
 static class SequenceExtensions
 {
