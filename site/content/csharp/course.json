@@ -11,11 +11,11 @@
  "tiers": [
   {
    "id": "beginner",
-   "title": "Foundations"
+   "title": "Start here: C# basics for games"
   },
   {
    "id": "games",
-   "title": "Godot: simple 2D games & first mods"
+   "title": "Godot: your first 2D games & mods"
   },
   {
    "id": "intermediate",
@@ -108,8 +108,8 @@
    "n": 18
   },
   {
-   "file": "66-first-games.cfl",
-   "n": 66
+   "file": "81-godot-editor.cfl",
+   "n": 81
   },
   {
    "file": "73-godot-basics.cfl",
@@ -126,6 +126,14 @@
   {
    "file": "76-godot-coin-dash.cfl",
    "n": 76
+  },
+  {
+   "file": "82-godot-ship.cfl",
+   "n": 82
+  },
+  {
+   "file": "66-first-games.cfl",
+   "n": 66
   },
   {
    "file": "67-first-mods.cfl",
@@ -448,8 +456,8 @@
    "level": "beginner"
   },
   {
-   "n": 66,
-   "title": "Your first games",
+   "n": 81,
+   "title": "Godot hands-on — install, the editor and your first scene",
    "level": "games"
   },
   {
@@ -470,6 +478,16 @@
   {
    "n": 76,
    "title": "Godot project — Coin dash",
+   "level": "games"
+  },
+  {
+   "n": 82,
+   "title": "Godot hands-on — reusable scenes, editor signals and exporting your game",
+   "level": "games"
+  },
+  {
+   "n": 66,
+   "title": "Your first games",
    "level": "games"
   },
   {
@@ -761,13 +779,14 @@
  "projects": [
   {
    "id": "cs-calculator",
-   "title": "Calculator",
+   "title": "Dev console calculator",
    "kind": "guided",
    "tags": [
     "input",
-    "switch"
+    "switch",
+    "games"
    ],
-   "description": "An interactive calculator with switch expressions, safe parsing and tidy formatting.",
+   "description": "A game developer console's calculator command, with switch expressions, safe parsing and tidy formatting.",
    "lessons": [
     "cs-12-04",
     "cs-12-05"
@@ -779,75 +798,77 @@
    "kind": "independent",
    "tags": [
     "loops",
-    "random"
+    "random",
+    "games"
    ],
-   "description": "A seeded random game loop that validates guesses and counts attempts.",
+   "description": "A complete guessing game: a seeded random secret, a game loop that validates guesses and counts attempts.",
    "lessons": [
     "cs-13-06"
    ]
   },
   {
    "id": "cs-quiz",
-   "title": "Quiz application",
+   "title": "Game trivia quiz",
    "kind": "guided",
    "tags": [
     "arrays",
-    "input"
+    "input",
+    "games"
    ],
-   "description": "A quiz driven by parallel arrays with forgiving answer matching and scoring.",
+   "description": "A trivia mini-game driven by parallel arrays with forgiving answer matching and scoring.",
    "lessons": [
     "cs-14-05"
    ]
   },
   {
    "id": "cs-vending",
-   "title": "Virtual vending machine",
+   "title": "Item shop",
    "kind": "independent",
    "tags": [
     "switch",
-    "engineering"
+    "games"
    ],
-   "description": "Model a vending machine: product codes, prices, funds and change, all in exact integer cents.",
+   "description": "An RPG item shop: item codes, prices, the player's gold and change, all in whole-number gold.",
    "lessons": [
     "cs-11-03"
    ]
   },
   {
    "id": "cs-robot",
-   "title": "Robot controller simulation",
+   "title": "Grid hero movement",
    "kind": "independent",
    "tags": [
-    "robotics",
-    "methods"
+    "methods",
+    "games"
    ],
-   "description": "Grid robot heading and movement built from small, testable methods.",
+   "description": "A dungeon crawler's grid movement: turning, facing and stepping, built from small testable methods.",
    "lessons": [
     "cs-15-04"
    ]
   },
   {
    "id": "cs-fleet",
-   "title": "Drone fleet controller",
+   "title": "Squad commander",
    "kind": "independent",
    "tags": [
-    "robotics",
-    "boss"
+    "boss",
+    "games"
    ],
-   "description": "The Foundations boss: a fault-tolerant command processor for a drone fleet.",
+   "description": "The Foundations boss: a turn-based strategy command system that never crashes on bad commands.",
    "lessons": [
     "cs-18-04"
    ]
   },
   {
    "id": "cs-electronics-basics",
-   "title": "Electronics basics",
+   "title": "Damage formulas and puzzle gates",
    "kind": "independent",
    "tags": [
-    "electronics",
     "arithmetic",
-    "booleans"
+    "booleans",
+    "games"
    ],
-   "description": "Ohm's law calculations and logic-gate truth tables in C#.",
+   "description": "An armour-based damage calculator and the logic gates behind switch-and-door puzzles.",
    "lessons": [
     "cs-07-04",
     "cs-09-03"

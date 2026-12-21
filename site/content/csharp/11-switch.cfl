@@ -1,7 +1,7 @@
 chapter: cs-11
 title: Switch statements
 level: beginner
-summary: Select between many cases with switch statements, case groups and patterns, and compute values concisely with switch expressions.
+summary: Handle menus, commands, difficulty settings and shops with switch statements, case groups and patterns, and compute values concisely with switch expressions.
 
 === lesson cs-11-01
 title: The switch statement
@@ -17,12 +17,12 @@ When you compare **one value** against several constants, `switch` is clearer th
 ```csharp
 switch (command)
 {
-    case "start":
-        Console.WriteLine("Starting");
+    case "attack":
+        Console.WriteLine("You swing your sword");
         break;
-    case "stop":
-    case "halt":                      // several labels share one section
-        Console.WriteLine("Stopping");
+    case "run":
+    case "flee":                      // several labels share one section
+        Console.WriteLine("You run away");
         break;
     default:
         Console.WriteLine("Unknown command");
@@ -33,27 +33,27 @@ switch (command)
 - Each section must end with `break` (or `return`/`throw`). C# does **not** allow falling through from one non-empty section into the next (`CS0163`).
 - `default` handles every other value.
 --- task
-Read a single-letter gear selector (`P`, `R`, `N` or `D`) and print the gear name: `Park`, `Reverse`, `Neutral`, `Drive`. Lowercase letters should work too (`d` → `Drive`). Anything else prints `Invalid gear`. Use a `switch` statement.
+On the title screen the player types a single letter to pick a difficulty (`E`, `N`, `H` or `X`). Print its name: `Easy`, `Normal`, `Hard`, `Expert`. Lowercase letters should work too (`x` → `Expert`). Anything else prints `Invalid choice`. Use a `switch` statement.
 --- starter
-string gear = Console.ReadLine();
+string choice = Console.ReadLine();
 --- solution
-string gear = Console.ReadLine();
-switch (gear.ToUpper())
+string choice = Console.ReadLine();
+switch (choice.ToUpper())
 {
-    case "P":
-        Console.WriteLine("Park");
-        break;
-    case "R":
-        Console.WriteLine("Reverse");
+    case "E":
+        Console.WriteLine("Easy");
         break;
     case "N":
-        Console.WriteLine("Neutral");
+        Console.WriteLine("Normal");
         break;
-    case "D":
-        Console.WriteLine("Drive");
+    case "H":
+        Console.WriteLine("Hard");
+        break;
+    case "X":
+        Console.WriteLine("Expert");
         break;
     default:
-        Console.WriteLine("Invalid gear");
+        Console.WriteLine("Invalid choice");
         break;
 }
 --- tests
@@ -61,35 +61,35 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("all gears")]
-    public static void Gears()
+    [Test("all difficulties")]
+    public static void Choices()
     {
-        foreach (var (g, name) in new[] { ("P", "Park"), ("R", "Reverse"), ("N", "Neutral"), ("D", "Drive") })
-            CF.Output(name, CF.Run(g), $"gear {g}");
+        foreach (var (g, name) in new[] { ("E", "Easy"), ("N", "Normal"), ("H", "Hard"), ("X", "Expert") })
+            CF.Output(name, CF.Run(g), $"choice {g}");
     }
 
     [Test("lowercase works")]
-    public static void Lower() => CF.Output("Drive", CF.Run("d"));
+    public static void Lower() => CF.Output("Expert", CF.Run("x"));
 
-    [Test("invalid gear", Hidden = true)]
+    [Test("invalid choice", Hidden = true)]
     public static void Invalid()
     {
-        CF.Output("Invalid gear", CF.Run("X"));
-        CF.Output("Invalid gear", CF.Run("Drive"), "a whole word");
+        CF.Output("Invalid choice", CF.Run("Q"));
+        CF.Output("Invalid choice", CF.Run("Hard"), "a whole word");
     }
 
     [Test("uses switch")]
     public static void UsesSwitch() => CF.SourceMatches(@"switch\s*\(", "Use a switch statement.");
 }
 --- hints
-- Switch on `gear.ToUpper()` so lowercase input matches too.
-- Each `case "P":` section prints and ends with `break;`.
+- Switch on `choice.ToUpper()` so lowercase input matches too.
+- Each `case "E":` section prints and ends with `break;`.
 - Use `default:` for invalid input.
 --- why
-Normalising the input once (`ToUpper`) means each case only needs one label. `default` catches anything that isn't a known gear.
+Normalising the input once (`ToUpper`) means each case only needs one label. `default` catches anything that isn't a known difficulty.
 --- mistakes
 - Forgetting `break` — the compiler reports CS0163 ("Control cannot fall through").
-- Using single quotes `'P'` when switching on a string.
+- Using single quotes `'E'` when switching on a string.
 
 === lesson cs-11-02
 title: Switch expressions
@@ -103,11 +103,11 @@ Compute a value from cases with a switch expression and relational patterns.
 A **switch expression** (C# 8+) produces a value — perfect when each case just picks a result:
 
 ```csharp
-string label = gear switch
+string label = choice switch
 {
-    "P" => "Park",
-    "D" => "Drive",
-    _ => "Invalid gear",      // _ is the discard pattern: anything else
+    "E" => "Easy",
+    "X" => "Expert",
+    _ => "Invalid choice",    // _ is the discard pattern: anything else
 };
 ```
 
@@ -124,31 +124,31 @@ string band = charge switch
 
 Arms are checked top to bottom; the first match wins. The compiler warns if your arms can't cover every value.
 --- task
-Read an integer **wind speed in km/h** and print its Beaufort-style category using a **switch expression**:
+A fighting game announces combos. Read the number of hits in a combo and print the announcer's call using a **switch expression**:
 
-| speed | category |
+| hits | call |
 |---|---|
-| below 1 | `Calm` |
-| 1–19 | `Breeze` |
-| 20–49 | `Strong breeze` |
-| 50–88 | `Gale` |
-| 89–117 | `Storm` |
-| 118 or more | `Hurricane` |
+| below 1 | `Miss` |
+| 1–19 | `Good` |
+| 20–49 | `Great` |
+| 50–88 | `Awesome` |
+| 89–117 | `Amazing` |
+| 118 or more | `LEGENDARY` |
 
-Negative speeds print `Invalid`.
+Negative numbers print `Invalid`.
 --- starter
-int speed = int.Parse(Console.ReadLine());
+int hits = int.Parse(Console.ReadLine());
 --- solution
-int speed = int.Parse(Console.ReadLine());
-string category = speed switch
+int hits = int.Parse(Console.ReadLine());
+string category = hits switch
 {
     < 0 => "Invalid",
-    < 1 => "Calm",
-    < 20 => "Breeze",
-    < 50 => "Strong breeze",
-    < 89 => "Gale",
-    < 118 => "Storm",
-    _ => "Hurricane",
+    < 1 => "Miss",
+    < 20 => "Good",
+    < 50 => "Great",
+    < 89 => "Awesome",
+    < 118 => "Amazing",
+    _ => "LEGENDARY",
 };
 Console.WriteLine(category);
 --- tests
@@ -159,50 +159,50 @@ public static class LessonTests
     [Test("categories")]
     public static void Categories()
     {
-        foreach (var (s, c) in new[] { (0, "Calm"), (10, "Breeze"), (35, "Strong breeze"), (70, "Gale"), (100, "Storm"), (150, "Hurricane") })
-            CF.Output(c, CF.Run(s.ToString()), $"speed {s}");
+        foreach (var (s, c) in new[] { (0, "Miss"), (10, "Good"), (35, "Great"), (70, "Awesome"), (100, "Amazing"), (150, "LEGENDARY") })
+            CF.Output(c, CF.Run(s.ToString()), $"hits {s}");
     }
 
     [Test("boundaries and invalid", Hidden = true)]
     public static void Boundaries()
     {
-        foreach (var (s, c) in new[] { (-5, "Invalid"), (1, "Breeze"), (19, "Breeze"), (20, "Strong breeze"), (49, "Strong breeze"), (50, "Gale"), (88, "Gale"), (89, "Storm"), (117, "Storm"), (118, "Hurricane") })
-            CF.Output(c, CF.Run(s.ToString()), $"speed {s}");
+        foreach (var (s, c) in new[] { (-5, "Invalid"), (1, "Good"), (19, "Good"), (20, "Great"), (49, "Great"), (50, "Awesome"), (88, "Awesome"), (89, "Amazing"), (117, "Amazing"), (118, "LEGENDARY") })
+            CF.Output(c, CF.Run(s.ToString()), $"hits {s}");
     }
 
     [Test("uses a switch expression")]
-    public static void UsesSwitchExpr() => CF.SourceMatches(@"speed\s+switch\s*\{", "Use a switch expression: speed switch { ... }.");
+    public static void UsesSwitchExpr() => CF.SourceMatches(@"hits\s+switch\s*\{", "Use a switch expression: hits switch { ... }.");
 }
 --- hints
-- Write `string category = speed switch { ... };`.
-- Order arms from smallest to largest with `<` patterns: `< 0 => "Invalid"`, `< 1 => "Calm"`, …
-- End with `_ => "Hurricane"`.
+- Write `string category = hits switch { ... };`.
+- Order arms from smallest to largest with `<` patterns: `< 0 => "Invalid"`, `< 1 => "Miss"`, …
+- End with `_ => "LEGENDARY"`.
 --- why
 Because the first matching arm wins, ascending `<` patterns divide the number line into bands with no gaps or overlaps.
 --- mistakes
-- Putting `< 20` before `< 1`, so 0 becomes a breeze.
+- Putting `< 20` before `< 1`, so 0 hits is called "Good".
 - Forgetting the semicolon after the closing brace of the switch expression.
 
 === lesson cs-11-03
-title: Vending machine
+title: Item shop
 type: challenge
 difficulty: 3
 minutes: 10
 skills: switch, conditionals, arithmetic
 --- objective
-Combine switch expressions with arithmetic to model a small machine.
+Combine switch expressions with arithmetic to run an in-game shop.
 --- explain
-A **virtual vending machine** is a classic state-machine exercise: given a product code and the money inserted, decide what to dispense and how much change to return.
+Every RPG has a shop: given an item code and the gold the player offers, decide what to hand over and how much gold to give back.
 
-Work in **whole cents** (`int`) for money here — it avoids floating-point rounding entirely (an alternative to `decimal`).
+In-game currencies are almost always whole numbers (`int`), which keeps the maths exact.
 --- task
-Read a product code (first line) and the amount inserted in cents (second line). Prices: `A1` Water 120, `A2` Juice 180, `B1` Crisps 95, `B2` Chocolate 150.
+Read an item code (first line) and the gold offered (second line). Prices: `A1` Potion 120, `A2` Elixir 180, `B1` Arrows 95, `B2` Shield 150.
 
 Print one line:
 
-- unknown code → `Unknown product`
-- not enough money → `Insufficient funds: need <missing> more cents`
-- otherwise → `Dispensing <name>. Change: <change> cents`
+- unknown code → `Unknown item`
+- not enough gold → `Not enough gold: need <missing> more`
+- otherwise → `You bought <name>. Change: <change> gold`
 --- starter
 string code = Console.ReadLine();
 int inserted = int.Parse(Console.ReadLine());
@@ -211,54 +211,54 @@ string code = Console.ReadLine();
 int inserted = int.Parse(Console.ReadLine());
 (string name, int price) = code switch
 {
-    "A1" => ("Water", 120),
-    "A2" => ("Juice", 180),
-    "B1" => ("Crisps", 95),
-    "B2" => ("Chocolate", 150),
+    "A1" => ("Potion", 120),
+    "A2" => ("Elixir", 180),
+    "B1" => ("Arrows", 95),
+    "B2" => ("Shield", 150),
     _ => ("", -1),
 };
 if (price < 0)
 {
-    Console.WriteLine("Unknown product");
+    Console.WriteLine("Unknown item");
 }
 else if (inserted < price)
 {
-    Console.WriteLine($"Insufficient funds: need {price - inserted} more cents");
+    Console.WriteLine($"Not enough gold: need {price - inserted} more");
 }
 else
 {
-    Console.WriteLine($"Dispensing {name}. Change: {inserted - price} cents");
+    Console.WriteLine($"You bought {name}. Change: {inserted - price} gold");
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("dispenses with change")]
-    public static void Dispense() => CF.Output("Dispensing Juice. Change: 20 cents", CF.Run("A2\n200"));
+    [Test("buys with change")]
+    public static void Buy() => CF.Output("You bought Elixir. Change: 20 gold", CF.Run("A2\n200"));
 
-    [Test("insufficient funds")]
-    public static void Insufficient() => CF.Output("Insufficient funds: need 25 more cents", CF.Run("A1\n95"));
+    [Test("not enough gold")]
+    public static void Insufficient() => CF.Output("Not enough gold: need 25 more", CF.Run("A1\n95"));
 
-    [Test("unknown product")]
-    public static void Unknown() => CF.Output("Unknown product", CF.Run("C9\n500"));
+    [Test("unknown item")]
+    public static void Unknown() => CF.Output("Unknown item", CF.Run("C9\n500"));
 
-    [Test("exact money and other products", Hidden = true)]
+    [Test("exact gold and other items", Hidden = true)]
     public static void More()
     {
-        CF.Output("Dispensing Crisps. Change: 0 cents", CF.Run("B1\n95"));
-        CF.Output("Dispensing Chocolate. Change: 50 cents", CF.Run("B2\n200"));
-        CF.Output("Insufficient funds: need 150 more cents", CF.Run("B2\n0"));
+        CF.Output("You bought Arrows. Change: 0 gold", CF.Run("B1\n95"));
+        CF.Output("You bought Shield. Change: 50 gold", CF.Run("B2\n200"));
+        CF.Output("Not enough gold: need 150 more", CF.Run("B2\n0"));
     }
 }
 --- hints
-- A switch expression can return a tuple: `"A1" => ("Water", 120)`.
+- A switch expression can return a tuple: `"A1" => ("Potion", 120)`.
 - Use a sentinel like `("", -1)` for unknown codes.
-- Then check unknown, insufficient and success in that order.
+- Then check unknown, not enough gold and success in that order.
 --- why
-The switch expression maps a code to its name and price in one place; the following `if` chain handles the three outcomes. Using cents as `int` keeps the money arithmetic exact.
+The switch expression maps a code to its name and price in one place; the following `if` chain handles the three outcomes. Using `int` gold keeps the arithmetic exact.
 --- mistakes
-- Checking the funds before checking the product exists.
+- Checking the gold before checking the item exists.
 - Computing change as `price - inserted` (negative).
 
 === lesson cs-11-04
@@ -269,11 +269,11 @@ skills: switch
 --- predict
 What does this print?
 ```csharp
-int day = 6;
-string type = day switch
+int world = 6;
+string type = world switch
 {
-    6 or 7 => "weekend",
-    >= 1 and <= 5 => "weekday",
+    6 or 7 => "boss world",
+    >= 1 and <= 5 => "normal world",
     _ => "invalid",
 };
 Console.WriteLine(type);

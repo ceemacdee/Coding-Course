@@ -1,7 +1,7 @@
 chapter: cs-10
 title: Conditional statements
 level: beginner
-summary: Branch with if, else if and else, nest decisions, use the conditional operator, and debug logic errors in condition chains.
+summary: Make game decisions with if, else if and else: critical hits, health bars, locked doors, enemy AI states and rhythm-game ranks. Nest decisions, use ?:, and debug condition chains.
 
 === lesson cs-10-01
 title: if and else
@@ -13,58 +13,58 @@ skills: conditionals
 Run code conditionally with `if` and `else`.
 --- explain
 ```csharp
-if (pressure > 120)
+if (damage > 120)
 {
-    Console.WriteLine("ALERT: pressure high");
+    Console.WriteLine("CRITICAL HIT!");
 }
 else
 {
-    Console.WriteLine("Pressure normal");
+    Console.WriteLine("Hit");
 }
-Console.WriteLine("Check done");
+Console.WriteLine("Turn over");
 ```
 
 - The condition goes in **brackets** and must be a `bool`.
 - The block in `{ }` runs only when the condition is true; the `else` block runs otherwise.
 - Braces are optional for a single statement, but **always using them** prevents a classic bug where a second line looks like it's inside the `if` but isn't.
 --- task
-Read `pressure` (provided). Print `ALERT: pressure high` if it's **above 120**, otherwise `Pressure normal`. Then always print `Check done`.
+Read the `damage` of an attack (provided). Print `CRITICAL HIT!` if it's **above 120**, otherwise `Hit`. Then always print `Turn over`.
 --- starter
-int pressure = int.Parse(Console.ReadLine());
+int damage = int.Parse(Console.ReadLine());
 --- solution
-int pressure = int.Parse(Console.ReadLine());
-if (pressure > 120)
+int damage = int.Parse(Console.ReadLine());
+if (damage > 120)
 {
-    Console.WriteLine("ALERT: pressure high");
+    Console.WriteLine("CRITICAL HIT!");
 }
 else
 {
-    Console.WriteLine("Pressure normal");
+    Console.WriteLine("Hit");
 }
-Console.WriteLine("Check done");
+Console.WriteLine("Turn over");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("high pressure")]
-    public static void High() => CF.Output("ALERT: pressure high\nCheck done", CF.Run("135"));
+    [Test("big hit is critical")]
+    public static void High() => CF.Output("CRITICAL HIT!\nTurn over", CF.Run("135"));
 
-    [Test("normal pressure")]
-    public static void Normal() => CF.Output("Pressure normal\nCheck done", CF.Run("100"));
+    [Test("normal hit")]
+    public static void Normal() => CF.Output("Hit\nTurn over", CF.Run("100"));
 
-    [Test("exactly 120 is normal", Hidden = true)]
-    public static void Boundary() => CF.Output("Pressure normal\nCheck done", CF.Run("120"));
+    [Test("exactly 120 is a normal hit", Hidden = true)]
+    public static void Boundary() => CF.Output("Hit\nTurn over", CF.Run("120"));
 }
 --- hints
-- `if (pressure > 120) { ... } else { ... }`
+- `if (damage > 120) { ... } else { ... }`
 - The condition must be in brackets.
-- Put `Console.WriteLine("Check done");` after the whole if/else.
+- Put `Console.WriteLine("Turn over");` after the whole if/else.
 --- why
 Exactly one of the two blocks runs; the final statement is outside both, so it always runs.
 --- mistakes
-- `if pressure > 120` without brackets — a syntax error in C#.
-- Putting `Check done` inside the `else`.
+- `if damage > 120` without brackets — a syntax error in C#.
+- Putting `Turn over` inside the `else`.
 
 === lesson cs-10-02
 title: else if chains
@@ -86,7 +86,7 @@ else Console.WriteLine("stopped");
 
 Order the checks so that earlier conditions don't swallow later cases.
 --- task
-Classify a battery `charge` (0–100) read from input:
+Choose the colour label for the player's health bar from `charge`, the health percentage (0–100) read from input:
 
 | charge | print |
 |---|---|
@@ -164,61 +164,61 @@ string status = ping < 200 ? "ONLINE" : "LAGGING";
 
 Read: "if `ping < 200` then `"ONLINE"` else `"LAGGING"`". Both branches must produce compatible types.
 --- task
-Read `hasBadge` (a bool) and `clearance` (an int) from input. Print:
+The player walks up to a dungeon door. Read `hasKey` (a bool) and `level` (an int) from input. Print:
 
-- `ACCESS DENIED: no badge` without a badge
-- otherwise `ACCESS GRANTED: lab` for clearance 3+, else `ACCESS GRANTED: lobby`
+- `LOCKED: no key` without a key
+- otherwise `UNLOCKED: vault` for level 3+, else `UNLOCKED: hall`
 
-Use the conditional operator to choose between `lab` and `lobby`.
+Use the conditional operator to choose between `vault` and `hall`.
 --- starter
-bool hasBadge = bool.Parse(Console.ReadLine());
-int clearance = int.Parse(Console.ReadLine());
+bool hasKey = bool.Parse(Console.ReadLine());
+int level = int.Parse(Console.ReadLine());
 --- solution
-bool hasBadge = bool.Parse(Console.ReadLine());
-int clearance = int.Parse(Console.ReadLine());
-if (!hasBadge)
+bool hasKey = bool.Parse(Console.ReadLine());
+int level = int.Parse(Console.ReadLine());
+if (!hasKey)
 {
-    Console.WriteLine("ACCESS DENIED: no badge");
+    Console.WriteLine("LOCKED: no key");
 }
 else
 {
-    string area = clearance >= 3 ? "lab" : "lobby";
-    Console.WriteLine($"ACCESS GRANTED: {area}");
+    string room = level >= 3 ? "vault" : "hall";
+    Console.WriteLine($"UNLOCKED: {room}");
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("badge holders")]
-    public static void Badge()
+    [Test("players with a key")]
+    public static void Key()
     {
-        CF.Output("ACCESS GRANTED: lab", CF.Run("true\n4"), "badge, clearance 4");
-        CF.Output("ACCESS GRANTED: lobby", CF.Run("true\n1"), "badge, clearance 1");
+        CF.Output("UNLOCKED: vault", CF.Run("true\n4"), "key, level 4");
+        CF.Output("UNLOCKED: hall", CF.Run("true\n1"), "key, level 1");
     }
 
-    [Test("no badge")]
-    public static void NoBadge() => CF.Output("ACCESS DENIED: no badge", CF.Run("false\n5"));
+    [Test("no key")]
+    public static void NoKey() => CF.Output("LOCKED: no key", CF.Run("false\n5"));
 
-    [Test("clearance 3 and the ?: operator", Hidden = true)]
+    [Test("level 3 and the ?: operator", Hidden = true)]
     public static void Three()
     {
-        CF.Output("ACCESS GRANTED: lab", CF.Run("true\n3"));
-        CF.True(CF.Code.Contains("?") && CF.Code.Contains(":"), "Choose the area with the conditional operator ?:");
+        CF.Output("UNLOCKED: vault", CF.Run("true\n3"));
+        CF.True(CF.Code.Contains("?") && CF.Code.Contains(":"), "Choose the room with the conditional operator ?:");
     }
 }
 --- hints
-- Check the badge first: `if (!hasBadge)`.
-- In the `else` block, choose the area with `clearance >= 3 ? "lab" : "lobby"`.
-- Print `$"ACCESS GRANTED: {area}"`.
+- Check the key first: `if (!hasKey)`.
+- In the `else` block, choose the room with `level >= 3 ? "vault" : "hall"`.
+- Print `$"UNLOCKED: {room}"`.
 --- why
-The outer `if` filters out visitors without a badge; the conditional operator then picks the area in a single expression.
+The outer `if` stops players without a key; the conditional operator then picks the room in a single expression.
 --- mistakes
-- Checking clearance before the badge.
+- Checking the level before the key.
 - Mixing value types in the two branches of `?:`.
 
 === lesson cs-10-04
-title: Fix the thermostat
+title: Fix the enemy AI
 type: debug
 difficulty: 2
 minutes: 7
@@ -226,75 +226,77 @@ skills: conditionals, debugging
 --- objective
 Find logic errors by testing boundary values.
 --- explain
-Logic errors don't crash — they just give wrong answers. Test values on and around every **boundary** and trace which branch runs.
+Logic errors don't crash; they just give wrong answers, like an enemy that never attacks. Test values on and around every **boundary** and trace which branch runs.
+
+Enemy AI often picks a **state** from the distance to the player: attack when close, chase when nearby, patrol when far away.
 --- task
-The thermostat should print `HEAT` below 18, `COOL` above 24 and `IDLE` from 18 to 24 inclusive. Fix the bugs.
+The enemy reads its distance to the player. It should print `ATTACK` below 18, `PATROL` above 24 and `CHASE` from 18 to 24 inclusive. Fix the bugs.
 --- starter
-int temp = int.Parse(Console.ReadLine());
-if (temp < 18)
+int distance = int.Parse(Console.ReadLine());
+if (distance < 18)
 {
-    Console.WriteLine("HEAT");
+    Console.WriteLine("ATTACK");
 }
-else if (temp > 18)
+else if (distance > 18)
 {
-    Console.WriteLine("IDLE");
+    Console.WriteLine("CHASE");
 }
-else if (temp >= 24)
+else if (distance >= 24)
 {
-    Console.WriteLine("COOL");
+    Console.WriteLine("PATROL");
 }
 else
 {
-    Console.WriteLine("IDLE");
+    Console.WriteLine("CHASE");
 }
 --- solution
-int temp = int.Parse(Console.ReadLine());
-if (temp < 18)
+int distance = int.Parse(Console.ReadLine());
+if (distance < 18)
 {
-    Console.WriteLine("HEAT");
+    Console.WriteLine("ATTACK");
 }
-else if (temp > 24)
+else if (distance > 24)
 {
-    Console.WriteLine("COOL");
+    Console.WriteLine("PATROL");
 }
 else
 {
-    Console.WriteLine("IDLE");
+    Console.WriteLine("CHASE");
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("30 → COOL")]
-    public static void Cool() => CF.Output("COOL", CF.Run("30"));
+    [Test("30 → PATROL")]
+    public static void Cool() => CF.Output("PATROL", CF.Run("30"));
 
-    [Test("10 → HEAT, 20 → IDLE")]
+    [Test("10 → ATTACK, 20 → CHASE")]
     public static void Others()
     {
-        CF.Output("HEAT", CF.Run("10"), "temp 10");
-        CF.Output("IDLE", CF.Run("20"), "temp 20");
+        CF.Output("ATTACK", CF.Run("10"), "distance 10");
+        CF.Output("CHASE", CF.Run("20"), "distance 20");
     }
 
     [Test("boundaries", Hidden = true)]
     public static void Boundaries()
     {
-        foreach (var (t, label) in new[] { (18, "IDLE"), (24, "IDLE"), (25, "COOL"), (17, "HEAT") })
-            CF.Output(label, CF.Run(t.ToString()), $"temp {t}");
+        foreach (var (t, label) in new[] { (18, "CHASE"), (24, "CHASE"), (25, "PATROL"), (17, "ATTACK") })
+            CF.Output(label, CF.Run(t.ToString()), $"distance {t}");
     }
 }
 --- hints
-- Trace `temp = 30`: which condition matches first?
-- `else if (temp > 18)` catches every warm temperature before COOL is checked.
-- Order the checks HEAT, COOL, then IDLE in the `else`, and make COOL `> 24`.
+- Trace `distance = 30`: which condition matches first?
+- `else if (distance > 18)` catches every far distance before PATROL is checked.
+- Order the checks ATTACK, PATROL, then CHASE in the `else`, and make PATROL `> 24`.
 --- why
-With HEAT and COOL checked first using the right comparisons, everything between 18 and 24 falls through to `else`.
+With ATTACK and PATROL checked first using the right comparisons, everything between 18 and 24 falls through to `else`.
 --- mistakes
 - Fixing the example value without checking 18, 24 and 25.
-- Using `>= 24` for COOL, which makes 24 cool instead of idle.
+- Using `>= 24` for PATROL, which makes the enemy give up at 24 instead of chasing.
 
 === lesson cs-10-05
-title: Grade calculator
+title: Rhythm game rank
 type: challenge
 difficulty: 3
 minutes: 10
@@ -302,9 +304,9 @@ skills: conditionals, booleans
 --- objective
 Validate input and classify it, with a single output statement.
 --- task
-Read an integer `score`. Print `Invalid score` if it's below 0 or above 100. Otherwise print `Score 87: B` style output with the grades A (90–100), B (80–89), C (70–79), D (60–69), F (below 60). Append ` (distinction)` for exactly 100.
+At the end of a song, a rhythm game turns your accuracy `score` (an integer percentage) into a rank. Print `Invalid score` if it's below 0 or above 100. Otherwise print `Score 87: B` style output with the ranks A (90–100), B (80–89), C (70–79), D (60–69), F (below 60). Append ` (distinction)` for a perfect 100.
 --- explain
-Validate first, then decide, and build the output in one place so its format is consistent for every grade.
+Validate first, then decide, and build the output in one place so its format is consistent for every rank.
 --- starter
 int score = int.Parse(Console.ReadLine());
 --- solution
@@ -378,8 +380,8 @@ else Console.WriteLine("small");
 --- predict
 What does this print?
 ```csharp
-int age = 16;
-Console.WriteLine(age >= 18 ? "adult" : "minor");
+int coins = 16;
+Console.WriteLine(coins >= 18 ? "buy" : "too poor");
 ```
 > The condition is false, so the second value is chosen.
 --- question

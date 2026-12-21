@@ -1,7 +1,7 @@
 chapter: cs-18
 title: Exception handling
 level: beginner
-summary: Catch and handle exceptions with try/catch/finally, filter by type, throw your own, and write robust programs that never crash on bad input.
+summary: Keep the game running when things go wrong: catch exceptions with try/catch/finally, filter by type, throw your own for corrupt saves, and beat the Foundations boss, a squad commander that never crashes on bad commands.
 
 === lesson cs-18-01
 title: try and catch
@@ -29,16 +29,16 @@ catch (FormatException)
 - The first `catch` whose type matches handles it; execution then continues after the whole block.
 - Catch **specific** types. A bare `catch (Exception)` hides unexpected bugs.
 
-(For parsing specifically, `TryParse` is usually better — but many operations, like file access or network calls, can only signal failure with exceptions.)
+(For parsing specifically, `TryParse` is usually better, but many operations, like loading files or talking to a multiplayer server, can only signal failure with exceptions. A game that crashes because one settings line is wrong is a bad game!)
 --- task
-Write `static double? ParseReading(string text)` that returns the parsed `double`, or `null` if `double.Parse` throws a `FormatException`. Use `try`/`catch` (not `TryParse`).
+A game reads the mouse sensitivity from a settings file. Write `static double? ParseSetting(string text)` that returns the parsed `double`, or `null` if `double.Parse` throws a `FormatException` (so the game can fall back to the default). Use `try`/`catch` (not `TryParse`).
 --- starter
-static double? ParseReading(string text)
+static double? ParseSetting(string text)
 {
     return double.Parse(text);
 }
 --- solution
-static double? ParseReading(string text)
+static double? ParseSetting(string text)
 {
     try
     {
@@ -54,18 +54,18 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("valid readings")]
+    [Test("valid settings")]
     public static void Valid()
     {
-        CF.Equal(21.5, CF.Call("ParseReading", "21.5"), "ParseReading(\"21.5\")");
-        CF.Equal(-3.0, CF.Call("ParseReading", " -3 "), "ParseReading(\" -3 \")");
+        CF.Equal(21.5, CF.Call("ParseSetting", "21.5"), "ParseSetting(\"21.5\")");
+        CF.Equal(-3.0, CF.Call("ParseSetting", " -3 "), "ParseSetting(\" -3 \")");
     }
 
     [Test("invalid text returns null")]
     public static void Invalid()
     {
-        CF.Equal(null, CF.Call("ParseReading", "N/A"), "ParseReading(\"N/A\")");
-        CF.Equal(null, CF.Call("ParseReading", ""), "ParseReading(\"\")");
+        CF.Equal(null, CF.Call("ParseSetting", "N/A"), "ParseSetting(\"N/A\")");
+        CF.Equal(null, CF.Call("ParseSetting", ""), "ParseSetting(\"\")");
     }
 
     [Test("uses try/catch FormatException", Hidden = true)]
@@ -79,7 +79,7 @@ public static class LessonTests
 `double.Parse` throws `FormatException` for text that isn't a number; the catch converts that into a `null` result the caller can check.
 --- mistakes
 - Catching `Exception`, which would also hide unrelated bugs.
-- Returning `0` for invalid text — indistinguishable from a real reading of 0.
+- Returning `0` for invalid text: indistinguishable from a real setting of 0.
 
 === lesson cs-18-02
 title: Multiple catches, finally and when
@@ -102,7 +102,7 @@ finally { Console.WriteLine("cleanup"); }    // always runs
 - `finally` runs whether or not an exception happened — ideal for releasing resources.
 - `when (condition)` filters which exceptions a catch handles.
 --- task
-Write `static string SafeDivide(int a, int b)` returning:
+A stats screen divides total points by matches played. Write `static string SafeDivide(int a, int b)` returning:
 
 - `"ok: <a / b>"` normally (integer division)
 - `"error: division by zero"` for `DivideByZeroException`
@@ -165,36 +165,36 @@ Throw exceptions from your own code and define a custom exception type.
 Throw when your method can't do its job:
 
 ```csharp
-if (amount > balance)
-    throw new InvalidOperationException("Insufficient funds.");
+if (cost > gold)
+    throw new InvalidOperationException("Not enough gold.");
 ```
 
 For domain-specific errors you can define your own exception class by **inheriting** from `Exception` (classes and inheritance are covered fully in the intermediate tier — the pattern below is all you need now):
 
 ```csharp
-class SensorFaultException : Exception
+class CorruptSaveException : Exception
 {
-    public SensorFaultException(string message) : base(message) { }
+    public CorruptSaveException(string message) : base(message) { }
 }
 ```
 
-Callers can then catch exactly that type: `catch (SensorFaultException ex)`.
+Callers can then catch exactly that type: `catch (CorruptSaveException ex)`.
 --- task
-Declare `class SensorFaultException : Exception` with a constructor taking a message. Write `static double ReadSensor(string raw)` that:
+A save file stores the player's reputation, from -50 (villain) to 150 (hero). Declare `class CorruptSaveException : Exception` with a constructor taking a message. Write `static double LoadReputation(string raw)` that:
 
-- throws `SensorFaultException("no signal")` if `raw` is null or empty,
-- throws `SensorFaultException("out of range: <value>")` if the parsed value is below -50 or above 150,
+- throws `CorruptSaveException("empty save")` if `raw` is null or empty,
+- throws `CorruptSaveException("out of range: <value>")` if the parsed value is below -50 or above 150 (someone edited the save!),
 - otherwise returns the parsed value.
 
-Then write `static string Describe(string raw)` that returns `"reading <value>"` or `"fault: <message>"` by catching `SensorFaultException`.
+Then write `static string Describe(string raw)` that returns `"reputation <value>"` or `"corrupt: <message>"` by catching `CorruptSaveException`.
 --- starter
-static double ReadSensor(string raw) => double.Parse(raw);
+static double LoadReputation(string raw) => double.Parse(raw);
 --- solution
-static double ReadSensor(string raw)
+static double LoadReputation(string raw)
 {
-    if (string.IsNullOrEmpty(raw)) throw new SensorFaultException("no signal");
+    if (string.IsNullOrEmpty(raw)) throw new CorruptSaveException("empty save");
     double value = double.Parse(raw);
-    if (value < -50 || value > 150) throw new SensorFaultException($"out of range: {value}");
+    if (value < -50 || value > 150) throw new CorruptSaveException($"out of range: {value}");
     return value;
 }
 
@@ -202,54 +202,54 @@ static string Describe(string raw)
 {
     try
     {
-        return $"reading {ReadSensor(raw)}";
+        return $"reputation {LoadReputation(raw)}";
     }
-    catch (SensorFaultException ex)
+    catch (CorruptSaveException ex)
     {
-        return $"fault: {ex.Message}";
+        return $"corrupt: {ex.Message}";
     }
 }
 
-class SensorFaultException : Exception
+class CorruptSaveException : Exception
 {
-    public SensorFaultException(string message) : base(message) { }
+    public CorruptSaveException(string message) : base(message) { }
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("valid readings")]
-    public static void Valid() => CF.Equal("reading 21.5", CF.Call<string>("Describe", "21.5"));
+    [Test("valid saves")]
+    public static void Valid() => CF.Equal("reputation 21.5", CF.Call<string>("Describe", "21.5"));
 
-    [Test("faults are described")]
+    [Test("corrupt saves are described")]
     public static void Faults()
     {
-        CF.Equal("fault: no signal", CF.Call<string>("Describe", ""), "Describe(\"\")");
-        CF.Equal("fault: out of range: 200", CF.Call<string>("Describe", "200"), "Describe(\"200\")");
+        CF.Equal("corrupt: empty save", CF.Call<string>("Describe", ""), "Describe(\"\")");
+        CF.Equal("corrupt: out of range: 200", CF.Call<string>("Describe", "200"), "Describe(\"200\")");
     }
 
-    [Test("ReadSensor throws the custom type", Hidden = true)]
+    [Test("LoadReputation throws the custom type", Hidden = true)]
     public static void Throws()
     {
-        var t = CF.Type("SensorFaultException");
-        CF.True(typeof(Exception).IsAssignableFrom(t), "SensorFaultException should inherit from Exception.");
-        try { CF.Call("ReadSensor", "-60"); CF.True(false, "ReadSensor(\"-60\") should throw."); }
+        var t = CF.Type("CorruptSaveException");
+        CF.True(typeof(Exception).IsAssignableFrom(t), "CorruptSaveException should inherit from Exception.");
+        try { CF.Call("LoadReputation", "-60"); CF.True(false, "LoadReputation(\"-60\") should throw."); }
         catch (TestFailure tf) when (tf.InnerException?.GetType() == t) { }
     }
 }
 --- hints
-- Declare the class at the bottom of the file: `class SensorFaultException : Exception { public SensorFaultException(string message) : base(message) { } }`.
-- In `ReadSensor`, check for empty input first, then parse, then check the range.
-- In `Describe`, call `ReadSensor` inside `try` and catch `SensorFaultException`.
+- Declare the class at the bottom of the file: `class CorruptSaveException : Exception { public CorruptSaveException(string message) : base(message) { } }`.
+- In `LoadReputation`, check for empty input first, then parse, then check the range.
+- In `Describe`, call `LoadReputation` inside `try` and catch `CorruptSaveException`.
 --- why
-A dedicated exception type lets callers handle sensor faults specifically without accidentally catching unrelated errors. `: base(message)` passes the message to `Exception` so `ex.Message` works.
+A dedicated exception type lets callers handle corrupt saves specifically without accidentally catching unrelated errors. `: base(message)` passes the message to `Exception` so `ex.Message` works.
 --- mistakes
 - Catching `Exception` in `Describe`, which would also swallow bugs.
 - Throwing before parsing for the range check.
 
 === lesson cs-18-04
-title: Foundations boss — fleet controller
+title: Foundations boss — squad commander
 type: boss
 difficulty: 4
 minutes: 20
@@ -259,16 +259,16 @@ Prove your C# foundations with a robust command processor.
 --- explain
 **Foundations final boss!** It combines strings, switch, loops, methods, arrays and exception handling. Plan your helper methods first and test them with **Run**.
 --- task
-Write `static string[] Process(string[] commands)` controlling up to 5 drones (names stored in arrays — no collections yet). Each drone has a name, a position (x, y) starting at (0, 0), and battery 100. Return one output line per command:
+You're writing the command system of a turn-based strategy game. Write `static string[] Process(string[] commands)` controlling a squad of up to 5 units (names stored in arrays, no collections yet). Each unit has a name, a position (x, y) starting at (0, 0), and energy 100. Return one output line per command:
 
 | command | output |
 |---|---|
-| `launch NAME` | `NAME launched`; existing → `error: NAME exists`; fleet full (5) → `error: fleet full` |
-| `move NAME DX DY` | costs `|DX| + |DY|`; → `NAME at (X, Y) battery B`; not enough battery → `error: NAME low battery` |
-| `charge NAME N` | battery += N, max 100 → `NAME battery B` |
-| `status` | drones in launch order: `NAME (X, Y) B%` joined with `; `, or `no drones` |
+| `spawn NAME` | `NAME spawned`; existing → `error: NAME exists`; squad full (5) → `error: squad full` |
+| `move NAME DX DY` | costs `|DX| + |DY|` energy; → `NAME at (X, Y) energy E`; not enough energy → `error: NAME low energy` |
+| `rest NAME N` | energy += N, max 100 → `NAME energy E` |
+| `status` | units in spawn order: `NAME (X, Y) E%` joined with `; `, or `no units` |
 
-Unknown drone → `error: unknown drone NAME`. Anything malformed (unknown word, wrong part count, non-integer numbers) → `error: bad command`.
+Unknown unit → `error: unknown unit NAME`. Anything malformed (unknown word, wrong part count, non-integer numbers) → `error: bad command`.
 --- starter
 static string[] Process(string[] commands)
 {
@@ -280,7 +280,7 @@ static string[] Process(string[] commands)
 {
     string[] output = new string[commands.Length];
     string[] names = new string[5];
-    int[] xs = new int[5], ys = new int[5], battery = new int[5];
+    int[] xs = new int[5], ys = new int[5], energy = new int[5];
     int count = 0;
 
     int Find(string name)
@@ -296,10 +296,10 @@ static string[] Process(string[] commands)
         {
             output[c] = (parts.Length > 0 ? parts[0] : "", parts.Length) switch
             {
-                ("status", 1) => count == 0 ? "no drones" : Status(),
-                ("launch", 2) => Launch(parts[1]),
+                ("status", 1) => count == 0 ? "no units" : Status(),
+                ("spawn", 2) => Spawn(parts[1]),
                 ("move", 4) => Move(parts[1], int.Parse(parts[2]), int.Parse(parts[3])),
-                ("charge", 3) => Charge(parts[1], int.Parse(parts[2])),
+                ("rest", 3) => Rest(parts[1], int.Parse(parts[2])),
                 _ => "error: bad command",
             };
         }
@@ -313,38 +313,38 @@ static string[] Process(string[] commands)
     string Status()
     {
         string[] items = new string[count];
-        for (int i = 0; i < count; i++) items[i] = $"{names[i]} ({xs[i]}, {ys[i]}) {battery[i]}%";
+        for (int i = 0; i < count; i++) items[i] = $"{names[i]} ({xs[i]}, {ys[i]}) {energy[i]}%";
         return string.Join("; ", items);
     }
 
-    string Launch(string name)
+    string Spawn(string name)
     {
         if (Find(name) >= 0) return $"error: {name} exists";
-        if (count == names.Length) return "error: fleet full";
+        if (count == names.Length) return "error: squad full";
         names[count] = name;
-        battery[count] = 100;
+        energy[count] = 100;
         count++;
-        return $"{name} launched";
+        return $"{name} spawned";
     }
 
     string Move(string name, int dx, int dy)
     {
         int i = Find(name);
-        if (i < 0) return $"error: unknown drone {name}";
+        if (i < 0) return $"error: unknown unit {name}";
         int cost = Math.Abs(dx) + Math.Abs(dy);
-        if (battery[i] < cost) return $"error: {name} low battery";
+        if (energy[i] < cost) return $"error: {name} low energy";
         xs[i] += dx;
         ys[i] += dy;
-        battery[i] -= cost;
-        return $"{name} at ({xs[i]}, {ys[i]}) battery {battery[i]}";
+        energy[i] -= cost;
+        return $"{name} at ({xs[i]}, {ys[i]}) energy {energy[i]}";
     }
 
-    string Charge(string name, int amount)
+    string Rest(string name, int amount)
     {
         int i = Find(name);
-        if (i < 0) return $"error: unknown drone {name}";
-        battery[i] = Math.Min(100, battery[i] + amount);
-        return $"{name} battery {battery[i]}";
+        if (i < 0) return $"error: unknown unit {name}";
+        energy[i] = Math.Min(100, energy[i] + amount);
+        return $"{name} energy {energy[i]}";
     }
 }
 --- tests
@@ -354,38 +354,38 @@ public static class LessonTests
 {
     static string[] P(params string[] cmds) => CF.Call<string[]>("Process", new object?[] { cmds });
 
-    [Test("launch, move and status")]
+    [Test("spawn, move and status")]
     public static void Basic() => CF.Sequence(
-        new[] { "hawk launched", "hawk at (3, -4) battery 93", "kite launched", "hawk (3, -4) 93%; kite (0, 0) 100%" },
-        P("launch hawk", "move hawk 3 -4", "launch kite", "status"));
+        new[] { "hawk spawned", "hawk at (3, -4) energy 93", "kite spawned", "hawk (3, -4) 93%; kite (0, 0) 100%" },
+        P("spawn hawk", "move hawk 3 -4", "spawn kite", "status"));
 
     [Test("errors")]
     public static void Errors() => CF.Sequence(
-        new[] { "no drones", "error: unknown drone ghost", "a launched", "error: a exists", "error: bad command", "error: bad command", "error: bad command" },
-        P("status", "move ghost 1 1", "launch a", "launch a", "fly a", "move a x 1", "move a 1"));
+        new[] { "no units", "error: unknown unit ghost", "a spawned", "error: a exists", "error: bad command", "error: bad command", "error: bad command" },
+        P("status", "move ghost 1 1", "spawn a", "spawn a", "fly a", "move a x 1", "move a 1"));
 
-    [Test("battery rules")]
-    public static void Battery() => CF.Sequence(
-        new[] { "z launched", "z at (60, 30) battery 10", "error: z low battery", "z battery 60", "z battery 100", "z at (60, 19) battery 89" },
-        P("launch z", "move z 60 30", "move z 10 1", "charge z 50", "charge z 50", "move z 0 -11"));
+    [Test("energy rules")]
+    public static void Energy() => CF.Sequence(
+        new[] { "z spawned", "z at (60, 30) energy 10", "error: z low energy", "z energy 60", "z energy 100", "z at (60, 19) energy 89" },
+        P("spawn z", "move z 60 30", "move z 10 1", "rest z 50", "rest z 50", "move z 0 -11"));
 
-    [Test("fleet limit and edge cases", Hidden = true)]
+    [Test("squad limit and edge cases", Hidden = true)]
     public static void Edge()
     {
-        CF.Sequence(new[] { "a launched", "b launched", "c launched", "d launched", "e launched", "error: fleet full" },
-            P("launch a", "launch b", "launch c", "launch d", "launch e", "launch f"), "six launches");
-        CF.Sequence(new[] { "error: bad command", "q launched", "q at (-50, -50) battery 0", "error: q low battery", "error: bad command" },
-            P("", "launch q", "move q -50 -50", "move q 1 0", "status extra"), "edge cases");
+        CF.Sequence(new[] { "a spawned", "b spawned", "c spawned", "d spawned", "e spawned", "error: squad full" },
+            P("spawn a", "spawn b", "spawn c", "spawn d", "spawn e", "spawn f"), "six spawns");
+        CF.Sequence(new[] { "error: bad command", "q spawned", "q at (-50, -50) energy 0", "error: q low energy", "error: bad command" },
+            P("", "spawn q", "move q -50 -50", "move q 1 0", "status extra"), "edge cases");
         CF.Sequence(new string[0], P(), "no commands");
     }
 }
 --- hints
-- Keep parallel arrays (`names`, `xs`, `ys`, `battery`) and a `count` of launched drones.
+- Keep parallel arrays (`names`, `xs`, `ys`, `energy`) and a `count` of spawned units.
 - Split each command, then dispatch on `(word, number of parts)` — a switch expression on a tuple works nicely.
 - Wrap the parsing in `try`/`catch (FormatException)` to turn bad numbers into `error: bad command`.
 --- why
-Dispatching on both the command word and its part count rejects malformed commands before any parsing. Small helper functions (`Launch`, `Move`, `Charge`, `Status`) keep each rule readable, and one catch handles every bad number.
+Dispatching on both the command word and its part count rejects malformed commands before any parsing. Small helper functions (`Spawn`, `Move`, `Rest`, `Status`) keep each rule readable, and one catch handles every bad number.
 --- mistakes
-- Moving before checking the battery.
-- Letting `charge` exceed 100.
-- Treating an exactly-sufficient battery as too low (reaching 0 is allowed).
+- Moving before checking the energy.
+- Letting `rest` push energy above 100.
+- Treating an exactly-sufficient energy as too low (reaching 0 is allowed).

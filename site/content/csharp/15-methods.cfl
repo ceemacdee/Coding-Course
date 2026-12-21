@@ -1,7 +1,7 @@
 chapter: cs-15
 title: Methods
 level: beginner
-summary: Organise code into methods — declare and call them, understand static methods in Program, overloading, expression-bodied members and good method design.
+summary: Organise game code into methods (Shoot, TakeDamage, Move): declare and call them, return values, overload them, and break a grid-movement system into small testable pieces. Engine scripts are made of methods like Godot's _Process and Unity's Update.
 
 === lesson cs-15-01
 title: Declaring and calling methods
@@ -15,13 +15,13 @@ Declare a method and call it several times.
 A **method** is a named block of code you can call whenever you need it:
 
 ```csharp
-PrintBanner();
-PrintBanner();
+ShowTitle();
+ShowTitle();
 
-static void PrintBanner()
+static void ShowTitle()
 {
     Console.WriteLine("==========");
-    Console.WriteLine(" CODEFORGE");
+    Console.WriteLine(" DUNGEONS");
     Console.WriteLine("==========");
 }
 ```
@@ -30,20 +30,22 @@ static void PrintBanner()
 - `static` here means it doesn't need an object (methods in classes come later).
 - Method names use **PascalCase**.
 - With top-level statements, declare methods **after** the statements that use them (the compiler finds them anyway).
+
+Game engines call *your* methods for you: Godot calls `_Ready()` once and `_Process(delta)` every frame; Unity calls `Start()` and `Update()`. You'll write those soon.
 --- task
-Declare `static void Beep()` that prints `BEEP`, and call it three times.
+The player fires three shots. Declare `static void Shoot()` that prints `PEW`, and call it three times.
 --- starter
-// call Beep() three times here
+// call Shoot() three times here
 
-// declare Beep() here
+// declare Shoot() here
 --- solution
-Beep();
-Beep();
-Beep();
+Shoot();
+Shoot();
+Shoot();
 
-static void Beep()
+static void Shoot()
 {
-    Console.WriteLine("BEEP");
+    Console.WriteLine("PEW");
 }
 --- tests
 using CodeForge.Testing;
@@ -51,22 +53,22 @@ using System.Text.RegularExpressions;
 
 public static class LessonTests
 {
-    [Test("prints BEEP three times")]
-    public static void Output() => CF.Output("BEEP\nBEEP\nBEEP", CF.Run());
+    [Test("prints PEW three times")]
+    public static void Output() => CF.Output("PEW\nPEW\nPEW", CF.Run());
 
-    [Test("declares and calls Beep")]
+    [Test("declares and calls Shoot")]
     public static void Declares()
     {
-        CF.SourceMatches(@"static\s+void\s+Beep\s*\(\s*\)", "Declare static void Beep().");
-        CF.True(Regex.Matches(CF.Code, @"\bBeep\s*\(\s*\)\s*;").Count == 3, "Call Beep() three times.");
+        CF.SourceMatches(@"static\s+void\s+Shoot\s*\(\s*\)", "Declare static void Shoot().");
+        CF.True(Regex.Matches(CF.Code, @"\bShoot\s*\(\s*\)\s*;").Count == 3, "Call Shoot() three times.");
     }
 }
 --- hints
-- `static void Beep() { Console.WriteLine("BEEP"); }`
-- A call needs brackets and a semicolon: `Beep();`
+- `static void Shoot() { Console.WriteLine("PEW"); }`
+- A call needs brackets and a semicolon: `Shoot();`
 - Put the three calls before the method declaration.
 --- why
-The declaration defines what `Beep` does; each call runs the body once.
+The declaration defines what `Shoot` does; each call runs the body once.
 --- mistakes
 - Forgetting the brackets in the call.
 - Declaring the method before the top-level statements — with top-level statements, methods must come after them.
@@ -99,46 +101,46 @@ For one-line methods, use an **expression body**:
 static double Area(double w, double h) => w * h;
 ```
 --- task
-Write `static double CelsiusToFahrenheit(double c)` returning `c * 9 / 5 + 32`, and `static bool IsFreezing(double c)` returning whether `c <= 0`. Don't print inside them.
+Write `static double CritDamage(double baseDamage)` returning the damage of a critical hit, `baseDamage * 1.5 + 10`, and `static bool IsDead(double hp)` returning whether `hp <= 0`. Don't print inside them: the rest of the game needs the values.
 --- starter
-static void CelsiusToFahrenheit(double c)
+static void CritDamage(double baseDamage)
 {
-    Console.WriteLine(c * 9 / 5 + 32);
+    Console.WriteLine(baseDamage * 1.5 + 10);
 }
 --- solution
-static double CelsiusToFahrenheit(double c) => c * 9 / 5 + 32;
+static double CritDamage(double baseDamage) => baseDamage * 1.5 + 10;
 
-static bool IsFreezing(double c) => c <= 0;
+static bool IsDead(double hp) => hp <= 0;
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("conversions")]
-    public static void Convert()
+    [Test("critical damage")]
+    public static void Crit()
     {
-        CF.Near(212, CF.Call("CelsiusToFahrenheit", 100.0), what: "CelsiusToFahrenheit(100)");
-        CF.Near(-40, CF.Call("CelsiusToFahrenheit", -40.0), what: "CelsiusToFahrenheit(-40)");
-        CF.Near(98.6, CF.Call("CelsiusToFahrenheit", 37.0), 1e-9, "CelsiusToFahrenheit(37)");
+        CF.Near(160, CF.Call("CritDamage", 100.0), what: "CritDamage(100)");
+        CF.Near(10, CF.Call("CritDamage", 0.0), what: "CritDamage(0)");
+        CF.Near(65.5, CF.Call("CritDamage", 37.0), 1e-9, "CritDamage(37)");
     }
 
-    [Test("IsFreezing")]
-    public static void Freezing()
+    [Test("IsDead")]
+    public static void Dead()
     {
-        CF.Equal(true, CF.Call<bool>("IsFreezing", 0.0), "IsFreezing(0)");
-        CF.Equal(true, CF.Call<bool>("IsFreezing", -5.0), "IsFreezing(-5)");
-        CF.Equal(false, CF.Call<bool>("IsFreezing", 0.5), "IsFreezing(0.5)");
+        CF.Equal(true, CF.Call<bool>("IsDead", 0.0), "IsDead(0)");
+        CF.Equal(true, CF.Call<bool>("IsDead", -5.0), "IsDead(-5)");
+        CF.Equal(false, CF.Call<bool>("IsDead", 0.5), "IsDead(0.5)");
     }
 }
 --- hints
 - Change `void` to `double` and `return` the value.
-- `IsFreezing` returns `bool`: the comparison `c <= 0` is already a bool.
+- `IsDead` returns `bool`: the comparison `hp <= 0` is already a bool.
 - Expression bodies (`=>`) make one-line methods concise.
 --- why
-Returning values lets other code (and the tests) use the results; printing would only show them on screen.
+Returning values lets other code (the health system, the HUD, and the tests) use the results; printing would only show them on screen.
 --- mistakes
 - Keeping `void` and printing — callers get nothing back.
-- Writing `if (c <= 0) return true; else return false;` — correct but verbose.
+- Writing `if (hp <= 0) return true; else return false;` — correct but verbose.
 
 === lesson cs-15-03
 title: Overloading
@@ -157,7 +159,7 @@ static int Max(int a, int b, int c) => Max(Max(a, b), c);
 static double Max(double a, double b) => a > b ? a : b;
 ```
 
-The compiler picks the best match from the arguments' number and types. `Console.WriteLine` itself has many overloads (string, int, double, bool…).
+The compiler picks the best match from the arguments' number and types. `Console.WriteLine` itself has many overloads (string, int, double, bool…), and so do engine APIs: Unity's `Instantiate` has several.
 
 **Important detail:** methods written next to top-level statements are technically *local functions*, and local functions **can't** be overloaded. Overloads must live inside a class:
 
@@ -216,7 +218,7 @@ public static class LessonTests
 - Overloads that differ only by return type — not allowed (CS0111).
 
 === lesson cs-15-04
-title: Robot movement simulator
+title: Grid hero movement
 type: challenge
 difficulty: 3
 minutes: 12
@@ -224,7 +226,7 @@ skills: methods, switch, loops
 --- objective
 Decompose a problem into small static methods.
 --- explain
-A grid robot has a position `(x, y)` and a heading `N`, `E`, `S` or `W`. Commands: `L` (turn left), `R` (turn right), `F` (move forward one cell). North is `y + 1`.
+In a grid-based dungeon crawler, the hero has a position `(x, y)` and faces `N`, `E`, `S` or `W`. The player presses `L` (turn left), `R` (turn right) or `F` (step forward one tile). North is `y + 1`.
 
 Small methods that each do one job are easy to test and combine.
 --- task
@@ -232,7 +234,7 @@ Write:
 
 - `char TurnLeft(char heading)` and `char TurnRight(char heading)`
 - `(int X, int Y) Move(int x, int y, char heading)`
-- `string Run(string commands)` — start at (0, 0) facing `N`, process the commands (ignore other characters) and return `"x,y,H"`.
+- `string Run(string commands)`: start at (0, 0) facing `N`, process the key presses (ignore other characters) and return `"x,y,H"`.
 
 ```csharp
 Run("FFRFF")   // "2,2,E"

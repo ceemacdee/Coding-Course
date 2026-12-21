@@ -1,7 +1,7 @@
 chapter: cs-02
 title: Program structure
 level: beginner
-summary: How a C# program is organised — statements, blocks, comments, the Main method, namespaces and using directives.
+summary: How C# game code is organised: statements, blocks, comments, classes and Main, namespaces and using directives — the same structure every Unity and Godot script uses.
 
 === lesson cs-02-01
 title: Statements, blocks and comments
@@ -23,33 +23,33 @@ C# has two kinds of comments, both ignored by the compiler:
    can span several lines. */
 ```
 
-Whitespace and line breaks don't matter to the compiler — `Console.WriteLine("hi");` could even be split over two lines — but consistent formatting makes code readable for humans.
+Whitespace and line breaks don't matter to the compiler, but consistent formatting makes code readable for humans. Game teams lean on comments a lot: to explain tricky gameplay maths, and to switch off debug output without deleting it.
 --- task
 The program prints three lines, but the **middle** one should not appear. Turn the middle statement into a comment (don't delete it), and add a `//` comment of your own on the first line describing the program, so it prints:
 
 ```
-Boot sequence started
-All systems green
+Level 1 loaded
+Player spawned
 ```
 --- starter
-Console.WriteLine("Boot sequence started");
-Console.WriteLine("DEBUG: memory dump follows");
-Console.WriteLine("All systems green");
+Console.WriteLine("Level 1 loaded");
+Console.WriteLine("DEBUG: enemy positions follow");
+Console.WriteLine("Player spawned");
 --- solution
-// Prints the start-up status of the system
-Console.WriteLine("Boot sequence started");
-// Console.WriteLine("DEBUG: memory dump follows");
-Console.WriteLine("All systems green");
+// Prints what happens when the level starts
+Console.WriteLine("Level 1 loaded");
+// Console.WriteLine("DEBUG: enemy positions follow");
+Console.WriteLine("Player spawned");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
     [Test("prints only the two status lines")]
-    public static void Output() => CF.Output("Boot sequence started\nAll systems green", CF.Run());
+    public static void Output() => CF.Output("Level 1 loaded\nPlayer spawned", CF.Run());
 
     [Test("keeps the debug line as a comment")]
-    public static void KeepsLine() => CF.True(CF.Source.Contains("DEBUG: memory dump follows"), "Comment the debug line out with // instead of deleting it.");
+    public static void KeepsLine() => CF.True(CF.Source.Contains("DEBUG: enemy positions follow"), "Comment the debug line out with // instead of deleting it.");
 
     [Test("has a descriptive comment")]
     public static void HasComment() => CF.True(System.Text.RegularExpressions.Regex.Matches(CF.Source, "//").Count >= 2, "Add a // comment describing the program.");
@@ -80,13 +80,13 @@ Much existing C# code writes that structure out explicitly:
 ```csharp
 using System;
 
-namespace Observatory
+namespace SpaceShooter
 {
     class Program
     {
         static void Main()
         {
-            Console.WriteLine("Telescope online");
+            Console.WriteLine("Ship ready");
         }
     }
 }
@@ -96,26 +96,26 @@ namespace Observatory
 - `class Program` declares a class — a container for methods (much more on classes later).
 - `static void Main()` is the entry point: `static` means it belongs to the class itself, `void` means it returns nothing.
 
-Both styles compile to the same thing. You'll use top-level statements for small programs and the explicit form when you build larger, multi-class programs.
+Both styles compile to the same thing. Engine scripts always use the explicit form: every Unity or Godot script is a **class** (for example `public partial class Player : CharacterBody2D`), often inside a namespace. You'll write your first one in the Godot tier.
 --- task
-Rewrite the top-level program into the **explicit** form: a namespace `Observatory`, a class `Program` and a `static void Main()` method containing the two statements. The output must still be:
+Rewrite the top-level program into the **explicit** form: a namespace `SpaceShooter`, a class `Program` and a `static void Main()` method containing the two statements. The output must still be:
 
 ```
-Telescope online
-Tracking: Andromeda
+Ship ready
+Shields: 100
 ```
 --- starter
-Console.WriteLine("Telescope online");
-Console.WriteLine("Tracking: Andromeda");
+Console.WriteLine("Ship ready");
+Console.WriteLine("Shields: 100");
 --- solution
-namespace Observatory
+namespace SpaceShooter
 {
     class Program
     {
         static void Main()
         {
-            Console.WriteLine("Telescope online");
-            Console.WriteLine("Tracking: Andromeda");
+            Console.WriteLine("Ship ready");
+            Console.WriteLine("Shields: 100");
         }
     }
 }
@@ -125,18 +125,18 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("prints both lines")]
-    public static void Output() => CF.Output("Telescope online\nTracking: Andromeda", CF.Run());
+    public static void Output() => CF.Output("Ship ready\nShields: 100", CF.Run());
 
     [Test("uses namespace, class and Main")]
     public static void Structure()
     {
-        CF.SourceMatches(@"namespace\s+Observatory", "Declare the namespace Observatory.");
+        CF.SourceMatches(@"namespace\s+SpaceShooter", "Declare the namespace SpaceShooter.");
         CF.SourceMatches(@"class\s+Program", "Declare a class named Program.");
         CF.SourceMatches(@"static\s+void\s+Main\s*\(", "Declare static void Main().");
     }
 }
 --- hints
-- Start with `namespace Observatory` followed by `{`.
+- Start with `namespace SpaceShooter` followed by `{`.
 - Inside it, `class Program { ... }`, and inside that `static void Main() { ... }`.
 - Move the two `Console.WriteLine` statements into `Main`, and make sure every `{` has a matching `}`.
 --- why
@@ -154,7 +154,7 @@ skills: program-structure
 --- objective
 Use `using` directives to access types from other namespaces.
 --- explain
-.NET's library is organised into **namespaces**. `Console` lives in `System`, lists live in `System.Collections.Generic`, `StringBuilder` lives in `System.Text`.
+.NET's library is organised into **namespaces**. `Console` lives in `System`, lists live in `System.Collections.Generic`, `StringBuilder` lives in `System.Text`. Engines work the same way: Unity's types live in `UnityEngine` and Godot's in `Godot`, which is why every script starts with `using UnityEngine;` or `using Godot;`.
 
 You can always write a type's **full name**:
 
@@ -182,31 +182,29 @@ Console.WriteLine(sb.ToString());
 The program fails to compile because `StringBuilder` can't be found. Add the right `using` directive at the top so it prints:
 
 ```
-T-3 T-2 T-1 Launch!
+Ready... Set... Go!
 ```
 --- starter
 var sb = new StringBuilder();
-sb.Append("T-3 ");
-sb.Append("T-2 ");
-sb.Append("T-1 ");
-sb.Append("Launch!");
+sb.Append("Ready... ");
+sb.Append("Set... ");
+sb.Append("Go!");
 Console.WriteLine(sb.ToString());
 --- solution
 using System.Text;
 
 var sb = new StringBuilder();
-sb.Append("T-3 ");
-sb.Append("T-2 ");
-sb.Append("T-1 ");
-sb.Append("Launch!");
+sb.Append("Ready... ");
+sb.Append("Set... ");
+sb.Append("Go!");
 Console.WriteLine(sb.ToString());
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints the countdown")]
-    public static void Output() => CF.Output("T-3 T-2 T-1 Launch!", CF.Run());
+    [Test("prints the race start")]
+    public static void Output() => CF.Output("Ready... Set... Go!", CF.Run());
 
     [Test("uses a using directive")]
     public static void Using() => CF.SourceMatches(@"using\s+System\.Text\s*;", "Add `using System.Text;` at the top of the file.");
@@ -243,31 +241,31 @@ Tip: the editor highlights matching braces. Put your cursor next to a brace to f
 This program has two structural bugs. Fix them so it compiles and prints:
 
 ```
-Docking port A ready
-Docking port B ready
+Player 1 joined
+Player 2 joined
 ```
 --- starter
-namespace Station
+namespace Arcade
 {
     class Program
     {
         static void Main()
         {
-            Console.WriteLine("Docking port A ready");
+            Console.WriteLine("Player 1 joined");
         }
-            Console.WriteLine("Docking port B ready");
+            Console.WriteLine("Player 2 joined");
     }
 }
 }
 --- solution
-namespace Station
+namespace Arcade
 {
     class Program
     {
         static void Main()
         {
-            Console.WriteLine("Docking port A ready");
-            Console.WriteLine("Docking port B ready");
+            Console.WriteLine("Player 1 joined");
+            Console.WriteLine("Player 2 joined");
         }
     }
 }
@@ -276,8 +274,8 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints both ports")]
-    public static void Output() => CF.Output("Docking port A ready\nDocking port B ready", CF.Run());
+    [Test("prints both players")]
+    public static void Output() => CF.Output("Player 1 joined\nPlayer 2 joined", CF.Run());
 }
 --- hints
 - The second `WriteLine` is outside `Main` — statements must be inside a method.
@@ -309,9 +307,9 @@ What does `using System.Text;` do?
 --- predict
 What does this program print?
 ```csharp
-/* Console.WriteLine("one");
-Console.WriteLine("two"); */
-Console.WriteLine("three");
-// Console.WriteLine("four");
+/* Console.WriteLine("Boss intro");
+Console.WriteLine("Boss music"); */
+Console.WriteLine("Boss fight!");
+// Console.WriteLine("Skip cutscene");
 ```
-> The block comment hides the first two statements; the line comment hides the fourth.
+> The block comment hides the first two statements and the line comment hides the fourth, so only `Boss fight!` prints.

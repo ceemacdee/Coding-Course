@@ -93,7 +93,7 @@ for (const courseId of selected) {
     for (const r of l.requires || []) if (!ids.has(r)) fail(l.id, `requires unknown lesson ${r}`);
     if (l.continues && !ids.has(l.continues)) fail(l.id, `continues unknown lesson ${l.continues}`);
   }
-  const target = all.filter((l) => !only || l.id.startsWith(only));
+  const target = all.filter((l) => !only || only.split(',').some((p) => l.id.startsWith(p)));
   const jobs = [];
   const mainName = course.lang === 'csharp' ? 'Program.cs' : 'main.py';
   for (const l of target) {

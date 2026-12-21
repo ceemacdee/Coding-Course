@@ -1,7 +1,7 @@
 chapter: cs-05
 title: Data types
 level: beginner
-summary: The built-in value types — integers of different sizes, floating-point and decimal numbers, characters, booleans and strings — their ranges, precision and defaults.
+summary: Pick the right type for each piece of game data: int for lives, long for huge scores, float and double for positions and speeds, decimal for real-money shop prices, char for keys and bool for flags.
 
 === lesson cs-05-01
 title: Numeric types
@@ -18,31 +18,32 @@ C# has several numeric types. The most important:
 |---|---|---|---|
 | `int` | whole numbers | `42` | about ±2.1 billion |
 | `long` | big whole numbers | `9_000_000_000L` | about ±9.2 × 10¹⁸ |
-| `double` | decimals (fast, approximate) | `3.14` | ~15–16 significant digits |
-| `decimal` | decimals (exact base-10) | `19.99m` | 28–29 digits — use for money |
+| `float` | decimals (fast, ~7 digits) | `4.5f` | what Unity and Godot use for positions |
+| `double` | decimals (approximate) | `3.14` | ~15–16 significant digits |
+| `decimal` | decimals (exact base-10) | `19.99m` | 28–29 digits: use for real money |
 
 Each type has `MinValue` and `MaxValue` constants: `int.MaxValue` is `2147483647`.
 
-Literal suffixes choose the type: `L` → long, `m` → decimal, `f` → float. A plain `3.5` is a `double`.
+Literal suffixes choose the type: `L` → long, `m` → decimal, `f` → float. A plain `3.5` is a `double`. You'll type `f` a lot in Unity: `speed = 5.5f;`.
 --- task
 Declare:
 
-- `long worldPopulation` = 8,100,000,000 (use `_` separators for readability)
-- `decimal ticketPrice` = 19.99
+- `long totalPlays` = 8,100,000,000, how often a hit game has been played (use `_` separators for readability)
+- `decimal skinPrice` = 19.99, a shop item bought with real money
 - `double gravity` = 9.81
 
-Then print `int.MaxValue`, the population, the price × 3 and the gravity, separated by spaces:
+Then print `int.MaxValue`, the play count, the price of 3 skins and the gravity, separated by spaces:
 
 ```
 2147483647 8100000000 59.97 9.81
 ```
 --- starter
-int worldPopulation = 8100000000;
+int totalPlays = 8100000000;
 --- solution
-long worldPopulation = 8_100_000_000;
-decimal ticketPrice = 19.99m;
+long totalPlays = 8_100_000_000;
+decimal skinPrice = 19.99m;
 double gravity = 9.81;
-Console.WriteLine($"{int.MaxValue} {worldPopulation} {ticketPrice * 3} {gravity}");
+Console.WriteLine($"{int.MaxValue} {totalPlays} {skinPrice * 3} {gravity}");
 --- tests
 using CodeForge.Testing;
 
@@ -54,8 +55,8 @@ public static class LessonTests
     [Test("uses long and decimal")]
     public static void Types()
     {
-        CF.SourceMatches(@"long\s+worldPopulation", "Declare worldPopulation as a long (it's too big for an int).");
-        CF.SourceMatches(@"decimal\s+ticketPrice\s*=\s*19\.99m", "Declare ticketPrice as a decimal with the m suffix: 19.99m.");
+        CF.SourceMatches(@"long\s+totalPlays", "Declare totalPlays as a long (it's too big for an int).");
+        CF.SourceMatches(@"decimal\s+skinPrice\s*=\s*19\.99m", "Declare skinPrice as a decimal with the m suffix: 19.99m.");
     }
 }
 --- hints
@@ -65,8 +66,8 @@ public static class LessonTests
 --- why
 `long` has room for 8.1 billion. `decimal` stores 19.99 exactly, so multiplying by 3 gives exactly 59.97 — with `double` money calculations can produce tiny rounding errors.
 --- mistakes
-- Writing `decimal ticketPrice = 19.99;` without `m` — the compiler refuses to convert a double literal implicitly (CS0664).
-- Keeping `int` for the population (`CS0266`: cannot convert long to int).
+- Writing `decimal skinPrice = 19.99;` without `m` — the compiler refuses to convert a double literal implicitly (CS0664).
+- Keeping `int` for the play count (`CS0266`: cannot convert long to int).
 
 === lesson cs-05-02
 title: Floating-point precision
@@ -83,10 +84,10 @@ Console.WriteLine(0.1 + 0.2 == 0.3);   // False!
 Rules of thumb:
 
 - Use `decimal` for money and anything that must add up exactly in base 10.
-- Use `double` for measurements, science and engineering (it's much faster).
+- Use `float` or `double` for positions, speeds and physics (they're much faster). Game engines use `float` everywhere.
 - Compare doubles with a **tolerance**: `Math.Abs(a - b) < 1e-9`.
 
-Integer types never have this problem — but they can **overflow**: `int.MaxValue + 1` wraps around to `int.MinValue` (unless you use a `checked` context).
+Integer types never have this problem, but they can **overflow**: `int.MaxValue + 1` wraps around to `int.MinValue` (unless you use a `checked` context). Some famous old games had score counters that wrapped around exactly like this!
 --- predict
 What does this print?
 ```csharp
@@ -103,7 +104,7 @@ Console.WriteLine(big);
 ```
 > Integer overflow wraps around to the minimum value (−2,147,483,648) by default.
 --- question
-Which type should store a bank balance?
+Which type should store a player's real-money wallet balance in a game store?
 [ ] `double`
 [x] `decimal`
 [ ] `float`
@@ -134,25 +135,25 @@ int code = c;                // 65
 
 Useful static methods: `char.IsDigit(c)`, `char.IsLetter(c)`, `char.ToUpper(c)`.
 
-A **`bool`** holds `true` or `false` (lowercase in C#). Comparisons produce bools: `bool ready = battery > 50;`
+A **`bool`** holds `true` or `false` (lowercase in C#). Games are full of bool flags: `bool isGrounded`, `bool hasKey`. Comparisons produce bools: `bool canJump = stamina > 50;`
 --- task
-Given `char grade = 'B';`, print on one line, separated by spaces:
+Given `char rank = 'B';` (the player's rank in a rhythm game), print on one line, separated by spaces:
 
-1. the numeric code of `grade`
-2. the next letter after `grade`
-3. whether `grade` is a letter (`True`/`False`)
+1. the numeric code of `rank`
+2. the next rank letter after `rank`
+3. whether `rank` is a letter (`True`/`False`)
 4. whether `'7'` is a digit
 
 ```
 66 C True True
 ```
 --- starter
-char grade = 'B';
+char rank = 'B';
 --- solution
-char grade = 'B';
-int code = grade;
-char next = (char)(grade + 1);
-Console.WriteLine($"{code} {next} {char.IsLetter(grade)} {char.IsDigit('7')}");
+char rank = 'B';
+int code = rank;
+char next = (char)(rank + 1);
+Console.WriteLine($"{code} {next} {char.IsLetter(rank)} {char.IsDigit('7')}");
 --- tests
 using CodeForge.Testing;
 
@@ -162,12 +163,12 @@ public static class LessonTests
     public static void Output() => CF.Output("66 C True True", CF.Run());
 
     [Test("uses char methods")]
-    public static void Methods() => CF.SourceMatches(@"char\.IsLetter", "Use char.IsLetter(grade).");
+    public static void Methods() => CF.SourceMatches(@"char\.IsLetter", "Use char.IsLetter(rank).");
 }
 --- hints
-- Assigning a char to an `int` gives its code: `int code = grade;`.
-- `grade + 1` is an `int`; cast it back: `(char)(grade + 1)`.
-- `char.IsLetter(grade)` and `char.IsDigit('7')` return bools, printed as `True`/`False`.
+- Assigning a char to an `int` gives its code: `int code = rank;`.
+- `rank + 1` is an `int`; cast it back: `(char)(rank + 1)`.
+- `char.IsLetter(rank)` and `char.IsDigit('7')` return bools, printed as `True`/`False`.
 --- why
 Chars are numbers underneath (Unicode code points), so adding 1 moves to the next character. The cast turns the resulting int back into a char for display.
 --- mistakes
@@ -198,18 +199,18 @@ Local variables, however, must be assigned before use — C# won't let you read 
 
 Strings have useful members: `.Length`, `.ToUpper()`, `.Contains("x")`, `.Replace(a, b)`, and indexing `s[0]` gives a `char`.
 --- task
-Print the defaults of `int`, `bool` and `double` using `default(...)`, then — on the second line — the length of `callSign`, its first character, and the call sign in upper case:
+Print the defaults of `int`, `bool` and `double` using `default(...)`, then, on the second line, the length of `gamertag`, its first character, and the gamertag in upper case:
 
 ```
 0 False 0
 6 f FALCON
 ```
 --- starter
-string callSign = "falcon";
+string gamertag = "falcon";
 --- solution
-string callSign = "falcon";
+string gamertag = "falcon";
 Console.WriteLine($"{default(int)} {default(bool)} {default(double)}");
-Console.WriteLine($"{callSign.Length} {callSign[0]} {callSign.ToUpper()}");
+Console.WriteLine($"{gamertag.Length} {gamertag[0]} {gamertag.ToUpper()}");
 --- tests
 using CodeForge.Testing;
 
@@ -223,13 +224,13 @@ public static class LessonTests
 }
 --- hints
 - `default(int)` is 0, `default(bool)` is `False` when printed.
-- `callSign.Length` is a property (no brackets).
-- `callSign[0]` is the first char; `callSign.ToUpper()` returns a new uppercase string.
+- `gamertag.Length` is a property (no brackets).
+- `gamertag[0]` is the first char; `gamertag.ToUpper()` returns a new uppercase string.
 --- why
 `default(T)` returns the zero-value of each type. `Length` counts characters, indexing returns the first `char`, and `ToUpper` returns a new string (strings are immutable).
 --- mistakes
-- Writing `callSign.Length()` — `Length` is a property, not a method.
-- Expecting `ToUpper()` to change `callSign` itself.
+- Writing `gamertag.Length()` — `Length` is a property, not a method.
+- Expecting `ToUpper()` to change `gamertag` itself.
 
 === lesson cs-05-05
 title: Checkpoint — data types
@@ -254,10 +255,10 @@ Console.WriteLine((char)(c + 2));
 --- predict
 What does this print?
 ```csharp
-string s = "Engine";
-Console.WriteLine($"{s.Length} {s[1]} {s.Contains("gin")}");
+string s = "Dragon";
+Console.WriteLine($"{s.Length} {s[1]} {s.Contains("rag")}");
 ```
-> Six characters; index 1 is 'n'; "gin" appears inside "Engine".
+> Six characters; index 1 is 'r'; "rag" appears inside "Dragon".
 --- question
 What is the default value of a `string` field?
 [ ] `""`

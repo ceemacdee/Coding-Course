@@ -1,7 +1,7 @@
 chapter: cs-08
 title: Strings and interpolation
 level: beginner
-summary: Work with text — concatenation and interpolation, indexing and Substring, common string methods, Split and Join, and building strings efficiently.
+summary: Work with game text: player tags, chat lines, save-file lines and tile rows. Concatenation and interpolation, indexing and Substring, string methods, Split and Join, and StringBuilder.
 
 === lesson cs-08-01
 title: Concatenation vs interpolation
@@ -26,9 +26,9 @@ string badge = "Pilot " + name + " (level " + level + ")";
 string badge = $"Pilot {name} (level {level})";
 ```
 
-Interpolation also accepts expressions and formats: `$"{price * qty:F2}"`.
+Interpolation also accepts expressions and formats: `$"{gold * 1.5:F2}"`. Game HUDs are built like this every frame: `$"Score: {score}  Lives: {lives}"`.
 --- task
-Build `badge` with **concatenation** (`+`) and `badge2` with **interpolation** so that both contain `Pilot Vega (level 7)`. Print both, then print whether they are equal (`==`):
+Build a multiplayer name tag: `badge` with **concatenation** (`+`) and `badge2` with **interpolation** so that both contain `Pilot Vega (level 7)`. Print both, then print whether they are equal (`==`):
 
 ```
 Pilot Vega (level 7)
@@ -94,7 +94,7 @@ Modern C# also has **ranges**: `line[..10]`, `line[11..]`, and `line[^1]` for th
 
 An index out of range throws `ArgumentOutOfRangeException` (or `IndexOutOfRangeException`).
 --- task
-From `string line = "2026-12-18 14:05 TEMP=21.5C";` extract the date, time and reading and print them separated by ` | `:
+A racing game's save file stores your best lap like this: `string line = "2026-12-18 14:05 BEST=21.5s";`. Extract the date, time and lap time and print them separated by ` | `:
 
 ```
 2026-12-18 | 14:05 | 21.5
@@ -102,9 +102,9 @@ From `string line = "2026-12-18 14:05 TEMP=21.5C";` extract the date, time and r
 
 Use `Substring` for at least one part and a range (`..`) for at least one part.
 --- starter
-string line = "2026-12-18 14:05 TEMP=21.5C";
+string line = "2026-12-18 14:05 BEST=21.5s";
 --- solution
-string line = "2026-12-18 14:05 TEMP=21.5C";
+string line = "2026-12-18 14:05 BEST=21.5s";
 string date = line.Substring(0, 10);
 string time = line.Substring(11, 5);
 string reading = line[22..^1];
@@ -129,7 +129,7 @@ public static class LessonTests
 - The time starts at index 11 and is 5 characters long.
 - `line[22..^1]` takes from index 22 up to (not including) the last character.
 --- why
-`Substring(start, length)` and ranges `[start..end]` both slice text by position; `^1` means "one from the end", which conveniently drops the trailing `C`.
+`Substring(start, length)` and ranges `[start..end]` both slice text by position; `^1` means "one from the end", which conveniently drops the trailing `s`.
 --- mistakes
 - Confusing `Substring(start, length)` with an end index.
 - Off-by-one positions — count from 0.
@@ -156,26 +156,26 @@ Useful methods (each returns a **new** string — strings are immutable):
 
 Chain them: `raw.Trim().ToUpper()`.
 --- task
-Clean up `string raw = "   mars rover   opportunity  ";` so that `clean` is `MARS ROVER OPPORTUNITY` (trim, collapse the three-space gap into one, upper-case). Print it, then print whether it starts with `MARS` and the index of `ROVER`:
+A player typed a guild name with messy spacing. Clean up `string raw = "   epic quest   adventure  ";` so that `clean` is `EPIC QUEST ADVENTURE` (trim, collapse the three-space gap into one, upper-case). Print it, then print whether it starts with `EPIC` and the index of `QUEST`:
 
 ```
-MARS ROVER OPPORTUNITY
+EPIC QUEST ADVENTURE
 True 5
 ```
 --- starter
-string raw = "   mars rover   opportunity  ";
+string raw = "   epic quest   adventure  ";
 --- solution
-string raw = "   mars rover   opportunity  ";
+string raw = "   epic quest   adventure  ";
 string clean = raw.Trim().Replace("   ", " ").ToUpper();
 Console.WriteLine(clean);
-Console.WriteLine($"{clean.StartsWith("MARS")} {clean.IndexOf("ROVER")}");
+Console.WriteLine($"{clean.StartsWith("EPIC")} {clean.IndexOf("QUEST")}");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
     [Test("prints the cleaned text and checks")]
-    public static void Output() => CF.Output("MARS ROVER OPPORTUNITY\nTrue 5", CF.Run());
+    public static void Output() => CF.Output("EPIC QUEST ADVENTURE\nTrue 5", CF.Run());
 
     [Test("uses Trim and ToUpper")]
     public static void Methods()
@@ -186,10 +186,10 @@ public static class LessonTests
 }
 --- hints
 - Chain the methods: `raw.Trim().Replace("   ", " ").ToUpper()`.
-- `StartsWith("MARS")` returns a bool.
-- `IndexOf("ROVER")` returns the position of the first match.
+- `StartsWith("EPIC")` returns a bool.
+- `IndexOf("QUEST")` returns the position of the first match.
 --- why
-Each method returns a new string, so chaining applies them in order. `IndexOf` counts from 0, so `ROVER` (after `MARS `) starts at index 5.
+Each method returns a new string, so chaining applies them in order. `IndexOf` counts from 0, so `QUEST` (after `EPIC `) starts at index 5.
 --- mistakes
 - Calling `raw.Trim();` without using the result — `raw` doesn't change.
 - Replacing a single space, which removes all spaces between words.
@@ -217,11 +217,11 @@ string.Join(" > ", parts);   // "red > green > blue"
 
 (Arrays get their own chapter later. For now, think of `string[]` as "several strings in order".)
 --- task
-Convert `string fields = "temp;humidity;pressure";` into the header `TEMP -> HUMIDITY -> PRESSURE` using `Split`, `string.Join` and `ToUpper`, and print it.
+A crafting recipe is stored as `string fields = "wood;iron;gem";`. Convert it into the recipe line `WOOD -> IRON -> GEM` using `Split`, `string.Join` and `ToUpper`, and print it.
 --- starter
-string fields = "temp;humidity;pressure";
+string fields = "wood;iron;gem";
 --- solution
-string fields = "temp;humidity;pressure";
+string fields = "wood;iron;gem";
 string[] parts = fields.ToUpper().Split(';');
 string header = string.Join(" -> ", parts);
 Console.WriteLine(header);
@@ -230,8 +230,8 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints the header")]
-    public static void Output() => CF.Output("TEMP -> HUMIDITY -> PRESSURE", CF.Run());
+    [Test("prints the recipe")]
+    public static void Output() => CF.Output("WOOD -> IRON -> GEM", CF.Run());
 
     [Test("uses Split and Join")]
     public static void SplitJoin()
@@ -276,7 +276,7 @@ Console.WriteLine(sb.ToString().Trim());   // "1 2 3"
 
 (Loops are covered properly in a later chapter — here you only need to fill in the loop body.)
 --- task
-Using a `StringBuilder` inside the provided loop, build a row of 10 cells where every **third** cell (positions 3, 6, 9) is `#` and the others are `.`, and print it:
+Using a `StringBuilder` inside the provided loop, build one row of a level map: 10 tiles where every **third** tile (positions 3, 6, 9) is a wall `#` and the others are floor `.`, and print it:
 
 ```
 ..#..#..#.
@@ -328,14 +328,14 @@ skills: strings
 --- predict
 What does this print?
 ```csharp
-string s = "telescope";
+string s = "spaceship";
 Console.WriteLine($"{s[0]} {s[^1]} {s.Substring(2, 3)} {s.Length}");
 ```
-> Index 0 is t, ^1 is the last char e, Substring(2, 3) is "les", 9 characters.
+> Index 0 is s, ^1 is the last char p, Substring(2, 3) is "ace", 9 characters.
 --- predict
 What does this print?
 ```csharp
-string s = "  Data  ";
+string s = "  Hero  ";
 s.Trim();
 Console.WriteLine("[" + s + "]");
 ```

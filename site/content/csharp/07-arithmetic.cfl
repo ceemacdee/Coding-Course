@@ -1,7 +1,7 @@
 chapter: cs-07
 title: Arithmetic operators
 level: beginner
-summary: Calculate with +, -, *, / and %, understand integer division, precedence, increment and compound assignment, and use the Math class.
+summary: Do game maths with +, -, *, / and %: timers, damage, scores and areas of effect. Understand integer division, precedence, ++ and +=, and use the Math class.
 
 === lesson cs-07-01
 title: Operators and integer division
@@ -22,7 +22,7 @@ Use the arithmetic operators and predict integer vs floating-point division.
 
 **Integer division:** when both operands are integers, `/` discards the fraction. If either operand is a `double`, the result is a `double`. This catches out many beginners: `1 / 2` is `0`!
 --- task
-A mission lasts `int totalSeconds = 10000;`. Use `/` and `%` to compute hours, minutes and seconds and print:
+A speedrun took `int totalSeconds = 10000;`. Use `/` and `%` to compute hours, minutes and seconds for the results screen and print:
 
 ```
 2 h 46 min 40 s
@@ -114,7 +114,7 @@ difficulty: 2
 minutes: 6
 skills: arithmetic, methods
 --- objective
-Use `Math` methods and constants for scientific calculations.
+Use `Math` methods and constants for game maths.
 --- explain
 The static `Math` class provides common functions:
 
@@ -126,11 +126,11 @@ The static `Math` class provides common functions:
 | `Math.Abs(x)` | `Math.Abs(-5)` → 5 |
 | `Math.Round(x, digits)` | `Math.Round(3.14159, 2)` → 3.14 |
 | `Math.Min` / `Math.Max` | smallest / largest of two |
-| `Math.Clamp(x, lo, hi)` | limit `x` to a range |
+| `Math.Clamp(x, lo, hi)` | limit `x` to a range, e.g. keep health between 0 and 100 |
 
-There's no `**` power operator in C# — use `Math.Pow`.
+There's no `**` power operator in C#: use `Math.Pow`. Unity and Godot have their own float versions (`Mathf.Sqrt`, `Mathf.Clamp`), which you'll meet later; they work the same way.
 --- task
-A circular wheel has `double radius = 0.35;`. Print its circumference (2πr) rounded to 3 decimals and its area (πr²) rounded to 4 decimals, using `Math.PI`, `Math.Pow` and `Math.Round`:
+A fire spell hits everything in a circle of `double radius = 0.35;` tiles (it's a small spell!). Print the circle's edge length, its circumference (2πr), rounded to 3 decimals and its area (πr²) rounded to 4 decimals, using `Math.PI`, `Math.Pow` and `Math.Round`:
 
 ```
 Circumference: 2.199
@@ -171,56 +171,64 @@ public static class LessonTests
 - Using `3.14` for π, which gives slightly different digits.
 
 === lesson cs-07-04
-title: Ohm's law calculator
+title: Damage calculator
 type: challenge
 difficulty: 2
 minutes: 8
-skills: arithmetic, electronics
+skills: arithmetic, game-math
 --- objective
-Apply arithmetic to electrical engineering formulas with correct types.
+Apply arithmetic to a real game formula with the right types.
 --- explain
-**Ohm's law**: `V = I × R`, so `I = V / R`. Power: `P = V × I`.
-
-Watch the types! If voltage and resistance are `int`s, `V / R` is **integer division** — 9 / 450 = 0. Use `double`s for physical quantities.
---- task
-An LED circuit runs from a 9 V supply through a 450 Ω resistor. With `double voltage = 9;` and `double resistance = 450;`, compute the current (A) and power (W), and print the current in **milliamps** with 1 decimal and the power with 3 decimals:
+Many RPGs reduce damage with armour using a formula like this:
 
 ```
-Current: 20.0 mA
-Power: 0.180 W
+multiplier = 100 / (100 + armour)
+damage     = baseDamage × multiplier
+```
+
+With 0 armour the multiplier is 1 (full damage); with 100 armour it's 0.5 (half damage). Armour never blocks everything, which keeps the game fair.
+
+Watch the types! If the values are `int`s, `100 / (100 + armour)` is **integer division**: 100 / 130 = 0, so every hit would do no damage. Use `double` for the maths, and round only when you display the result.
+--- task
+A sword does `baseDamage = 45` against an enemy with `armour = 30`. Compute the multiplier and the damage, and print the damage with 1 decimal and the share of damage the armour **blocked** as a percentage with 1 decimal:
+
+```
+Damage: 34.6
+Blocked: 23.1%
 ```
 --- starter
-int voltage = 9;
-int resistance = 450;
-int current = voltage / resistance;
-Console.WriteLine($"Current: {current} mA");
+int baseDamage = 45;
+int armour = 30;
+int multiplier = 100 / (100 + armour);
+Console.WriteLine($"Damage: {baseDamage * multiplier}");
 --- solution
-double voltage = 9;
-double resistance = 450;
-double current = voltage / resistance;
-double power = voltage * current;
-Console.WriteLine($"Current: {current * 1000:F1} mA");
-Console.WriteLine($"Power: {power:F3} W");
+double baseDamage = 45;
+double armour = 30;
+double multiplier = 100 / (100 + armour);
+double damage = baseDamage * multiplier;
+double blocked = (1 - multiplier) * 100;
+Console.WriteLine($"Damage: {damage:F1}");
+Console.WriteLine($"Blocked: {blocked:F1}%");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints current and power")]
-    public static void Output() => CF.Output("Current: 20.0 mA\nPower: 0.180 W", CF.Run());
+    [Test("prints damage and blocked share")]
+    public static void Output() => CF.Output("Damage: 34.6\nBlocked: 23.1%", CF.Run());
 
     [Test("uses doubles")]
-    public static void Doubles() => CF.SourceMatches(@"double\s+current", "Store the current in a double.");
+    public static void Doubles() => CF.SourceMatches(@"double\s+multiplier", "Store the multiplier in a double.");
 }
 --- hints
-- The starter's integer division gives 0 — change the types to `double`.
-- Current is `voltage / resistance` amps; multiply by 1000 only for display.
-- Format with `:F1` and `:F3`.
+- The starter's integer division gives a multiplier of 0. Change the types to `double`.
+- `damage = baseDamage * multiplier`; `blocked = (1 - multiplier) * 100`.
+- Format with `:F1`.
 --- why
-With doubles, 9 / 450 = 0.02 A (20 mA). Keeping base units in variables and converting only for display avoids mixing amps and milliamps in later formulas.
+With doubles, 100 / 130 ≈ 0.769, so the hit does about 34.6 damage and the armour soaks up about 23.1%. Keeping full precision in variables and rounding only for display stops small errors from piling up over a long fight.
 --- mistakes
-- Leaving the variables as `int`, so the current is 0.
-- Computing power from milliamps, giving a result 1000× too big.
+- Leaving the variables as `int`, so every hit does 0 damage.
+- Rounding the multiplier before using it, which changes the damage.
 
 === lesson cs-07-05
 title: Chapter exam — arithmetic

@@ -1,7 +1,7 @@
 chapter: cs-16
 title: Parameters and return values
 level: beginner
-summary: Optional and named arguments, params arrays, ref and out parameters, returning tuples, and validating arguments.
+summary: Design flexible game methods: optional and named arguments for HUD formatting, params for party stats, ref and out for clamping health and splitting loot, tuples for playtime, and rejecting bad arguments.
 
 === lesson cs-16-01
 title: Optional and named arguments
@@ -15,24 +15,24 @@ Give parameters default values and call methods with named arguments.
 Parameters can have **default values**, making them optional:
 
 ```csharp
-static string Format(double value, string unit = "V", int decimals = 2)
+static string Format(double value, string unit = "HP", int decimals = 2)
     => value.ToString($"F{decimals}") + " " + unit;
 
-Format(3.3);                 // "3.30 V"
-Format(0.12345, "A", 3);     // "0.123 A"
-Format(12, decimals: 0);     // "12 V"  — named argument skips 'unit'
+Format(3.3);                 // "3.30 HP"
+Format(0.12345, "MP", 3);    // "0.123 MP"
+Format(12, decimals: 0);     // "12 HP"  (named argument skips 'unit')
 ```
 
-Optional parameters must come after required ones. **Named arguments** (`decimals: 0`) make calls self-documenting.
+Optional parameters must come after required ones. **Named arguments** (`decimals: 0`) make calls self-documenting. Engine APIs use both heavily, for example Unity's `Physics.Raycast(origin, direction, maxDistance: 10f)`.
 --- task
-Write `static string FormatReading(double value, string unit = "V", int decimals = 2)` producing `"<value formatted> <unit>"` as above.
+Write the HUD helper `static string FormatStat(double value, string unit = "HP", int decimals = 2)` producing `"<value formatted> <unit>"` as above.
 --- starter
-static string FormatReading(double value)
+static string FormatStat(double value)
 {
     return value.ToString();
 }
 --- solution
-static string FormatReading(double value, string unit = "V", int decimals = 2)
+static string FormatStat(double value, string unit = "HP", int decimals = 2)
     => value.ToString($"F{decimals}") + " " + unit;
 --- tests
 using CodeForge.Testing;
@@ -40,22 +40,22 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("default unit and decimals")]
-    public static void Defaults() => CF.Equal("3.30 V", CF.Call<string>("FormatReading", 3.3, "V", 2), "FormatReading(3.3)");
+    public static void Defaults() => CF.Equal("3.30 HP", CF.Call<string>("FormatStat", 3.3, "HP", 2), "FormatStat(3.3)");
 
     [Test("custom values")]
-    public static void Custom() => CF.Equal("0.123 A", CF.Call<string>("FormatReading", 0.12345, "A", 3));
+    public static void Custom() => CF.Equal("0.123 MP", CF.Call<string>("FormatStat", 0.12345, "MP", 3));
 
     [Test("has optional parameters")]
     public static void Optional()
     {
-        var m = CF.Function("FormatReading", 3);
+        var m = CF.Function("FormatStat", 3);
         var ps = m.GetParameters();
-        CF.True(ps[1].HasDefaultValue && (string?)ps[1].DefaultValue == "V", "unit should default to \"V\".");
+        CF.True(ps[1].HasDefaultValue && (string?)ps[1].DefaultValue == "HP", "unit should default to \"HP\".");
         CF.True(ps[2].HasDefaultValue && (int)ps[2].DefaultValue! == 2, "decimals should default to 2.");
     }
 }
 --- hints
-- Add `string unit = "V", int decimals = 2` after `value`.
+- Add `string unit = "HP", int decimals = 2` after `value`.
 - `value.ToString($"F{decimals}")` builds the format string at runtime.
 - Join the number, a space and the unit.
 --- why
@@ -90,7 +90,7 @@ Sum(new[] { 4, 5 }); // an array works too
 
 Only one `params` parameter is allowed, and it must be last.
 --- task
-Write `static double Average(params double[] values)` that returns the mean, or `0` when no values are given. Print `Average(2, 4, 9)` and `Average()`:
+Write `static double Average(params double[] values)` that returns the average level of a party, or `0` when the party is empty. Print `Average(2, 4, 9)` and `Average()`:
 
 ```
 5
@@ -151,8 +151,8 @@ Pass variables by reference with `ref` and return extra results with `out`.
 --- explain
 By default, arguments are **copied** — a method can't change the caller's variable. Two modifiers change that:
 
-- `ref` — pass the variable itself; the method can read and modify it. The variable must be assigned before the call.
-- `out` — the method **must** assign it; used for extra outputs (like `int.TryParse(text, out int value)`).
+- `ref`: pass the variable itself; the method can read and modify it. The variable must be assigned before the call.
+- `out`: the method **must** assign it; used for extra outputs (like `int.TryParse(text, out int value)`).
 
 ```csharp
 static void Swap(ref int a, ref int b) { (a, b) = (b, a); }
@@ -165,8 +165,8 @@ Both the declaration **and** the call must say `ref`/`out`.
 --- task
 Write:
 
-- `static void Clamp(ref int value, int min, int max)` — limits `value` to the range in place.
-- `static bool TryDivide(int a, int b, out int quotient, out int remainder)` — returns `false` (and sets both outputs to 0) when `b` is 0; otherwise computes them and returns `true`.
+- `static void Clamp(ref int value, int min, int max)`: limits `value` to the range in place. A health potion overheals the player to 150, so clamp their health back to 0–100.
+- `static bool TryDivide(int a, int b, out int quotient, out int remainder)`: splits `a` gold coins between `b` players. It returns `false` (and sets both outputs to 0) when `b` is 0; otherwise it computes each player's share and the coins left over, and returns `true`.
 
 Then print the results of `Clamp` on `150` with range 0–100 and `TryDivide(17, 5, ...)`:
 
@@ -266,7 +266,7 @@ Console.WriteLine(r.Min);           // use by name
 var (lo, hi) = Range(data);         // or deconstruct
 ```
 --- task
-Write `static (int Hours, int Minutes, int Seconds) SplitTime(int totalSeconds)`. Print `SplitTime(3725)` deconstructed as `1h 2m 5s`.
+A save slot shows total playtime. Write `static (int Hours, int Minutes, int Seconds) SplitTime(int totalSeconds)`. Print `SplitTime(3725)` deconstructed as `1h 2m 5s`.
 --- starter
 static int SplitTime(int totalSeconds)
 {
@@ -312,14 +312,14 @@ skills: methods, exceptions
 --- objective
 Reject invalid arguments by throwing exceptions.
 --- explain
-A method should refuse inputs that make no sense, rather than return a misleading value. Throw an **exception**:
+A method should refuse inputs that make no sense, rather than return a misleading value. In a game, a bad value like a weight of 0 could fling an enemy into space instead of failing clearly. Throw an **exception**:
 
 ```csharp
-static double ResistorPower(double voltage, double resistance)
+static double KnockbackForce(double speed, double weight)
 {
-    if (resistance <= 0)
-        throw new ArgumentOutOfRangeException(nameof(resistance), "Resistance must be positive.");
-    return voltage * voltage / resistance;
+    if (weight <= 0)
+        throw new ArgumentOutOfRangeException(nameof(weight), "Weight must be positive.");
+    return speed * speed / weight;
 }
 ```
 
@@ -327,22 +327,22 @@ static double ResistorPower(double voltage, double resistance)
 - `ArgumentOutOfRangeException` — outside the allowed range.
 - `ArgumentNullException` — `null` where a value is required (`ArgumentNullException.ThrowIfNull(x)`).
 
-`nameof(resistance)` gives the parameter name as a string and stays correct if you rename it. You'll learn to catch exceptions in the Exception Handling chapter.
+`nameof(weight)` gives the parameter name as a string and stays correct if you rename it. You'll learn to catch exceptions in the Exception Handling chapter.
 --- task
-Write `static double ResistorPower(double voltage, double resistance)` returning `V² / R`. Throw `ArgumentOutOfRangeException` if `resistance <= 0` and `ArgumentException` if `voltage < 0`.
+When a hit knocks an enemy back, the force depends on the attack's speed and the enemy's weight. Write `static double KnockbackForce(double speed, double weight)` returning `speed² / weight`. Throw `ArgumentOutOfRangeException` if `weight <= 0` and `ArgumentException` if `speed < 0`.
 --- starter
-static double ResistorPower(double voltage, double resistance)
+static double KnockbackForce(double speed, double weight)
 {
-    return voltage * voltage / resistance;
+    return speed * speed / weight;
 }
 --- solution
-static double ResistorPower(double voltage, double resistance)
+static double KnockbackForce(double speed, double weight)
 {
-    if (resistance <= 0)
-        throw new ArgumentOutOfRangeException(nameof(resistance), "Resistance must be positive.");
-    if (voltage < 0)
-        throw new ArgumentException("Voltage cannot be negative.", nameof(voltage));
-    return voltage * voltage / resistance;
+    if (weight <= 0)
+        throw new ArgumentOutOfRangeException(nameof(weight), "Weight must be positive.");
+    if (speed < 0)
+        throw new ArgumentException("Speed cannot be negative.", nameof(speed));
+    return speed * speed / weight;
 }
 --- tests
 using CodeForge.Testing;
@@ -350,24 +350,24 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("computes power")]
-    public static void Power() => CF.Near(0.25, CF.Call("ResistorPower", 5.0, 100.0));
+    public static void Power() => CF.Near(0.25, CF.Call("KnockbackForce", 5.0, 100.0));
 
-    [Test("rejects bad resistance")]
+    [Test("rejects bad weight")]
     public static void BadR()
     {
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("ResistorPower", 5.0, 0.0), "ResistorPower(5, 0)");
-        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("ResistorPower", 5.0, -10.0), "ResistorPower(5, -10)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("KnockbackForce", 5.0, 0.0), "KnockbackForce(5, 0)");
+        CF.Throws<ArgumentOutOfRangeException>(() => CF.Call("KnockbackForce", 5.0, -10.0), "KnockbackForce(5, -10)");
     }
 
-    [Test("rejects negative voltage", Hidden = true)]
-    public static void BadV() => CF.Throws<ArgumentException>(() => CF.Call("ResistorPower", -1.0, 10.0), "ResistorPower(-1, 10)");
+    [Test("rejects negative speed", Hidden = true)]
+    public static void BadV() => CF.Throws<ArgumentException>(() => CF.Call("KnockbackForce", -1.0, 10.0), "KnockbackForce(-1, 10)");
 }
 --- hints
 - Check the arguments at the top of the method.
-- `throw new ArgumentOutOfRangeException(nameof(resistance), "...");`
-- Only compute the power after both checks pass.
+- `throw new ArgumentOutOfRangeException(nameof(weight), "...");`
+- Only compute the force after both checks pass.
 --- why
-Throwing stops the method immediately with a precise exception type, so callers can't silently use a nonsense value (like `Infinity` from dividing by zero).
+Throwing stops the method immediately with a precise exception type, so callers can't silently use a nonsense value (like `Infinity` from dividing by zero, which would launch the enemy off the map).
 --- mistakes
 - Returning `-1` or `0` to signal errors — callers may not check.
 - Checking after computing (the division by zero has already happened).

@@ -1,7 +1,7 @@
 chapter: cs-12
-title: User input
+title: Player input
 level: beginner
-summary: Read input with Console.ReadLine, handle null and bad input, convert safely with TryParse, and build an interactive calculator.
+summary: Read what the player types with Console.ReadLine, handle blank and bad input, convert safely with TryParse, and build a game's developer console.
 
 === lesson cs-12-01
 title: Console.ReadLine
@@ -12,12 +12,12 @@ skills: user-input, strings
 --- objective
 Read a line of text typed by the user.
 --- explain
-`Console.ReadLine()` waits for the user to type a line and press Enter, and returns it as a `string`:
+`Console.ReadLine()` waits for the player to type a line and press Enter, and returns it as a `string`. Text adventures, chat boxes, name-entry screens and developer consoles all start like this:
 
 ```csharp
-Console.Write("Call sign: ");
-string? callSign = Console.ReadLine();
-Console.WriteLine($"Welcome aboard, {callSign}!");
+Console.Write("Hero name: ");
+string? heroName = Console.ReadLine();
+Console.WriteLine($"Welcome to the guild, {heroName}!");
 ```
 
 Use `Console.Write` (not `WriteLine`) for the prompt so the user types on the same line.
@@ -26,31 +26,31 @@ The `?` in `string?` means the value **might be `null`** — `ReadLine` returns 
 
 In tests, input is simulated and typed text isn't echoed, so the expected output contains the prompt directly followed by your next output.
 --- task
-Prompt with `Call sign: `, read the answer, and print `Welcome aboard, <call sign>!`. For input `Falcon` the test output is:
+Prompt with `Hero name: `, read the answer, and print `Welcome to the guild, <name>!`. For input `Falcon` the test output is:
 
 ```
-Call sign: Welcome aboard, Falcon!
+Hero name: Welcome to the guild, Falcon!
 ```
 --- starter
-// Ask for the call sign
+// Ask for the hero's name
 --- solution
-Console.Write("Call sign: ");
-string? callSign = Console.ReadLine();
-Console.WriteLine($"Welcome aboard, {callSign}!");
+Console.Write("Hero name: ");
+string? heroName = Console.ReadLine();
+Console.WriteLine($"Welcome to the guild, {heroName}!");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
     [Test("greets Falcon")]
-    public static void Falcon() => CF.Output("Call sign: Welcome aboard, Falcon!", CF.Run("Falcon"));
+    public static void Falcon() => CF.Output("Hero name: Welcome to the guild, Falcon!", CF.Run("Falcon"));
 
     [Test("greets any name", Hidden = true)]
-    public static void Other() => CF.Output("Call sign: Welcome aboard, Nova 7!", CF.Run("Nova 7"));
+    public static void Other() => CF.Output("Hero name: Welcome to the guild, Nova 7!", CF.Run("Nova 7"));
 }
 --- hints
-- Prompt with `Console.Write("Call sign: ");`.
-- `string? callSign = Console.ReadLine();`
+- Prompt with `Console.Write("Hero name: ");`.
+- `string? heroName = Console.ReadLine();`
 - Print the greeting with interpolation.
 --- why
 `Write` leaves the cursor after the prompt; `ReadLine` returns the typed line, which is then used in the greeting.
@@ -79,7 +79,7 @@ Input can be missing (`null`) or blank (`""` or `"   "`). Two tools help:
 
 Always `Trim()` user input to remove accidental spaces.
 --- task
-Prompt `Name: `. If the (trimmed) input is null, empty or whitespace, print `Hello, stranger!`; otherwise print `Hello, <name>!`.
+On a name-entry screen, prompt `Name: `. If the (trimmed) input is null, empty or whitespace, print `Hello, stranger!` (the player skipped it); otherwise print `Hello, <name>!`.
 --- starter
 Console.Write("Name: ");
 string? name = Console.ReadLine();
@@ -135,38 +135,38 @@ Convert input to numbers with `TryParse` and reject bad input.
 Combine `ReadLine` with `TryParse` to read numbers without risking an exception:
 
 ```csharp
-Console.Write("Floor: ");
-if (int.TryParse(Console.ReadLine(), out int floor) && floor >= 1 && floor <= 50)
+Console.Write("Level: ");
+if (int.TryParse(Console.ReadLine(), out int level) && level >= 1 && level <= 50)
 {
-    Console.WriteLine($"Going to floor {floor}");
+    Console.WriteLine($"Warping to level {level}");
 }
 else
 {
-    Console.WriteLine("Invalid floor");
+    Console.WriteLine("Invalid level");
 }
 ```
 
 `TryParse` accepts `null` (it just returns `false`) and tolerates surrounding whitespace.
 --- task
-Prompt `Panels: ` and `Watts per panel: `. Panels must be a whole number ≥ 1 and watts a decimal number > 0 (`double.TryParse`). If both are valid print `Total: <panels × watts> W`; otherwise print `Invalid input`.
+A tower-defence game asks how many towers to build and how much damage each one does. Prompt `Towers: ` and `Damage per tower: `. Towers must be a whole number ≥ 1 and damage a decimal number > 0 (`double.TryParse`). If both are valid print `Total: <towers × damage> DPS`; otherwise print `Invalid input`.
 
 ```
-Panels: Watts per panel: Total: 1200 W
+Towers: Damage per tower: Total: 1200 DPS
 ```
 --- starter
-Console.Write("Panels: ");
-int panels = int.Parse(Console.ReadLine());
-Console.Write("Watts per panel: ");
-double watts = double.Parse(Console.ReadLine());
-Console.WriteLine($"Total: {panels * watts} W");
+Console.Write("Towers: ");
+int towers = int.Parse(Console.ReadLine());
+Console.Write("Damage per tower: ");
+double damage = double.Parse(Console.ReadLine());
+Console.WriteLine($"Total: {towers * damage} DPS");
 --- solution
-Console.Write("Panels: ");
-bool panelsOk = int.TryParse(Console.ReadLine(), out int panels) && panels >= 1;
-Console.Write("Watts per panel: ");
-bool wattsOk = double.TryParse(Console.ReadLine(), out double watts) && watts > 0;
-if (panelsOk && wattsOk)
+Console.Write("Towers: ");
+bool towersOk = int.TryParse(Console.ReadLine(), out int towers) && towers >= 1;
+Console.Write("Damage per tower: ");
+bool damageOk = double.TryParse(Console.ReadLine(), out double damage) && damage > 0;
+if (towersOk && damageOk)
 {
-    Console.WriteLine($"Total: {panels * watts} W");
+    Console.WriteLine($"Total: {towers * damage} DPS");
 }
 else
 {
@@ -177,50 +177,50 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    const string P = "Panels: Watts per panel: ";
+    const string P = "Towers: Damage per tower: ";
 
     [Test("valid input")]
     public static void Valid()
     {
-        CF.Output(P + "Total: 1200 W", CF.Run("4\n300"));
-        CF.Output(P + "Total: 751.5 W", CF.Run("3\n250.5"), "3 panels × 250.5 W");
+        CF.Output(P + "Total: 1200 DPS", CF.Run("4\n300"));
+        CF.Output(P + "Total: 751.5 DPS", CF.Run("3\n250.5"), "3 towers × 250.5 damage");
     }
 
     [Test("invalid input doesn't crash")]
     public static void Invalid()
     {
-        CF.Output(P + "Invalid input", CF.Run("four\n300"), "panels 'four'");
-        CF.Output(P + "Invalid input", CF.Run("4\n-5"), "negative watts");
+        CF.Output(P + "Invalid input", CF.Run("four\n300"), "towers 'four'");
+        CF.Output(P + "Invalid input", CF.Run("4\n-5"), "negative damage");
     }
 
-    [Test("zero panels and missing input", Hidden = true)]
+    [Test("zero towers and missing input", Hidden = true)]
     public static void Edge()
     {
         CF.Output(P + "Invalid input", CF.Run("0\n100"));
-        CF.Output(P + "Invalid input", CF.Run("2"), "watts missing");
+        CF.Output(P + "Invalid input", CF.Run("2"), "damage missing");
     }
 }
 --- hints
 - Replace each `Parse` with `TryParse(..., out ...)` and remember whether it succeeded.
-- Combine the success flag with the range check: `int.TryParse(...) && panels >= 1`.
+- Combine the success flag with the range check: `int.TryParse(...) && towers >= 1`.
 - Only print the total when both flags are true.
 --- why
 `TryParse` returns false for text, blanks and even missing input (null), and the range checks reject nonsense values — so every input path produces a sensible message.
 --- mistakes
 - Reading both values with `Parse`, which crashes on `four`.
-- Forgetting the range checks, so 0 panels "succeeds".
+- Forgetting the range checks, so 0 towers "succeeds".
 
 === lesson cs-12-04
-title: Calculator — step 1
+title: Dev console — step 1: a calculator
 type: project
 difficulty: 2
 minutes: 10
 skills: user-input, switch, arithmetic
 project: cs-calculator
 --- objective
-Build an interactive calculator that reads two numbers and an operator.
+Build the calculator command of a game's developer console.
 --- explain
-Guided project: an **interactive calculator**. Each step builds on your previous code, which is carried over automatically.
+Guided project: many games have a hidden **developer console** (press `~` in lots of PC games) where developers and modders type commands to test things. Ours starts with a calculator command for checking game maths, like damage or XP numbers. Each step builds on your previous code, which is carried over automatically.
 
 In step 1 you'll read the first number, an operator and the second number, and compute the result with a switch expression.
 --- task
@@ -230,7 +230,7 @@ Prompt `First number: `, `Operator (+ - * /): ` and `Second number: `. Print `<a
 First number: Operator (+ - * /): Second number: 6 * 7 = 42
 ```
 --- starter
-// Interactive calculator — step 1
+// Dev console calculator — step 1
 --- solution
 Console.Write("First number: ");
 double a = double.Parse(Console.ReadLine());
@@ -289,7 +289,7 @@ public static class LessonTests
 - Letting `5 / 0` print `∞` instead of the error.
 
 === lesson cs-12-05
-title: Calculator — step 2: robust input
+title: Dev console — step 2: robust input
 type: project
 difficulty: 3
 minutes: 10
@@ -297,9 +297,9 @@ skills: user-input, type-conversion
 project: cs-calculator
 continues: cs-12-04
 --- objective
-Make the calculator reject bad numbers and format results neatly.
+Make the console calculator reject bad numbers and format results neatly.
 --- explain
-Your step-1 code is in the editor. Make it robust: bad numbers should never crash it, and results should be rounded to at most 4 decimal places (`Math.Round(x, 4)`).
+Your step-1 code is in the editor. Make it robust: a typo in the console should never crash the game, and results should be rounded to at most 4 decimal places (`Math.Round(x, 4)`).
 --- task
 Update the calculator so that:
 

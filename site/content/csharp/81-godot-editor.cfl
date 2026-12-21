@@ -1,0 +1,278 @@
+chapter: cs-81
+title: Godot hands-on — install, the editor and your first scene
+level: games
+summary: Set up a real Godot project on your own computer: install the .NET edition of Godot and the .NET SDK, find your way around the editor, build a scene from nodes, attach a C# script, and run your game.
+
+=== lesson cs-81-01
+title: Installing Godot for C#
+type: quiz
+minutes: 10
+skills: godot, setup
+--- explain
+Everything in the Godot chapters runs right here in CodeForge, but the goal is to make games on your own computer too. Here's how to set that up. You only need to do it once.
+
+**1. Install the .NET SDK.** Godot uses Microsoft's .NET SDK to build C# scripts, and it doesn't include it. Download the latest **.NET SDK** (version 8 or newer) from Microsoft's .NET website and install it. Pick the 64-bit version if your computer is 64-bit (almost all are).
+
+**2. Download the .NET edition of Godot.** On the Godot website's download page you'll see two editions for each system. Choose the one labelled **.NET** (it's sometimes called the "Mono" build). The standard edition only supports Godot's own language, GDScript, and can't run C# scripts at all. Godot doesn't need an installer: unzip the download and run the editor.
+
+**3. Install a code editor.** Godot has a built-in script editor, but for C# most people use **Visual Studio Code** (with the C# Dev Kit extension), **JetBrains Rider** or **Visual Studio** on Windows. In Godot, open **Editor → Editor Settings → Dotnet → Editor** and set **External Editor** to the one you installed. Now double-clicking a C# script in Godot opens it there.
+
+**4. Create a project.** When Godot starts, it shows the **Project Manager**. Click **Create**, give the project a name, pick an empty folder, and choose a renderer:
+
+| Renderer | Use it for |
+|---|---|
+| **Forward+** | desktop games with the best graphics |
+| **Mobile** | phones, tablets and simpler 3D |
+| **Compatibility** | older or low-end computers; the most widely supported |
+
+For simple 2D games any of them works; **Compatibility** runs on the most machines.
+
+**5. Your first build.** The first time you create a C# script, Godot generates a `.csproj` file and a `.sln` file for your project, just like any other .NET project. A **Build** button (a hammer icon) appears at the top right of the editor; pressing **Run** also builds your scripts first. If the build fails, the errors appear in the **MSBuild** panel at the bottom.
+--- question
+You downloaded Godot, but when you try to create a C# script there's no C# option. What went wrong?
+[x] You downloaded the standard edition instead of the .NET edition
+[ ] You forgot to install Visual Studio Code
+[ ] C# scripts must be created in the file explorer
+> Only the .NET edition of Godot supports C#. The standard edition only offers GDScript.
+--- question
+Why do you need to install the .NET SDK separately?
+[ ] It makes Godot run faster
+[x] Godot uses the .NET SDK to compile your C# scripts, and doesn't ship with it
+[ ] It contains Godot's 2D art tools
+> Godot calls the .NET SDK's build tools to compile your scripts into an assembly, like the compile step you learned about in chapter 1.
+--- question
+Where do you tell Godot to open C# scripts in VS Code or Rider?
+[x] Editor → Editor Settings → Dotnet → Editor → External Editor
+[ ] Project → Export
+[ ] The Inspector of the root node
+> Editor settings apply to the Godot editor on your computer, for every project.
+--- question
+Which renderer runs on the widest range of computers?
+[ ] Forward+
+[ ] Mobile
+[x] Compatibility
+> Compatibility uses older graphics APIs, so it works on older and low-end machines (at the cost of some advanced 3D effects).
+
+=== lesson cs-81-02
+title: A tour of the Godot editor
+type: quiz
+minutes: 8
+skills: godot, editor
+--- explain
+The Godot editor has a few main areas. You'll use all of them in every project:
+
+| Area | Where | What it's for |
+|---|---|---|
+| **Scene** dock | top left | the tree of nodes in the scene you're editing |
+| **FileSystem** dock | bottom left | every file in your project: scenes (`.tscn`), scripts (`.cs`), images, sounds |
+| **Viewport** | centre | where you see and arrange your scene; the **2D**, **3D** and **Script** buttons at the top switch views |
+| **Inspector** | right | the properties of the selected node, including your `[Export]` fields |
+| **Node** dock | right, next to the Inspector | the selected node's **signals** and **groups** |
+| **Bottom panel** | bottom | **Output** (your `GD.Print` messages), **Debugger** (errors and stack traces), **MSBuild** (C# build errors), Animation and more |
+
+At the top right are the play buttons:
+
+- **Run Project** (`F5`) starts the game from its **main scene**. The first time, Godot asks which scene that is (you can change it later in **Project → Project Settings → Application → Run → Main Scene**).
+- **Run Current Scene** (`F6`) runs only the scene you're editing, which is great for testing a single enemy or menu.
+- **Stop** (`F8`) closes the running game.
+
+While the game runs, the Scene dock gains a **Remote** tab showing the live node tree of the running game, so you can click any node and watch its properties change in the Inspector.
+--- question
+You added `[Export] public float Speed = 200f;` to a script. Where do you change the speed for one particular enemy without touching the code?
+[x] Select that enemy's node and change Speed in the Inspector
+[ ] In the FileSystem dock
+[ ] In the Output panel
+> Exported fields appear in the Inspector for each node that uses the script. Each node can have its own value.
+--- question
+Where do `GD.Print` messages appear while the game is running?
+[ ] In a pop-up window
+[x] In the Output panel at the bottom of the editor
+[ ] In the Inspector
+> Output shows printed messages; the Debugger tab next to it shows errors with stack traces.
+--- question
+You're building a new enemy and want to test just that scene. Which button do you press?
+[ ] Run Project (F5)
+[x] Run Current Scene (F6)
+[ ] Build
+> Run Current Scene plays only the open scene, without going through your main menu or first level.
+--- question
+What does the Remote tab in the Scene dock show?
+[x] The live node tree of the running game
+[ ] Scenes stored on a server
+[ ] Other people editing the project
+> It lets you inspect the running game: which nodes exist right now and what their properties are.
+
+=== lesson cs-81-03
+title: Build a scene and attach a script
+type: code
+difficulty: 2
+minutes: 15
+skills: godot, scenes, getnode, export
+--- objective
+Build a small scene tree in the editor, attach a C# script to the root, and reach the other nodes from code with GetNode.
+--- explain
+Here's how you'd build a level scene in the real editor:
+
+1. **Scene → New Scene**, then click **2D Scene** in the Scene dock. This creates a `Node2D` root. Double-click it and rename it `Main`.
+2. With `Main` selected, click **+** (Add Child Node, `Ctrl`+`A`), search for **Sprite2D** and add it. Rename it `Player`. Drag an image from the FileSystem dock onto its **Texture** property in the Inspector so you can see it.
+3. Add a **CanvasLayer** child to `Main` and rename it `HUD`. Things inside a CanvasLayer are drawn on top of the game and don't move with the camera, which is perfect for a HUD.
+4. Add a **Label** child to `HUD` and rename it `TitleLabel`.
+5. Save the scene (`Ctrl`+`S`) as `main.tscn`.
+6. Right-click `Main` → **Attach Script**. Choose **C#** as the language, name it `Level.cs`, and click **Create**. Godot writes the class for you.
+
+The tree now looks like this:
+
+```
+Main (Node2D)         ← Level.cs is attached here
+├── Player (Sprite2D)
+└── HUD (CanvasLayer)
+    └── TitleLabel (Label)
+```
+
+A script reaches other nodes with `GetNode<T>("path")`. The path is **relative to the node the script is on**, using the names from the Scene dock, with `/` between levels:
+
+```csharp
+var player = GetNode<Sprite2D>("Player");
+var title = GetNode<Label>("HUD/TitleLabel");
+```
+
+Getting a path wrong is the most common Godot error: the game stops with *Node not found: "TitleLabel"*. The fix is always to compare the path with the Scene dock. (Tip: you can drag a node from the Scene dock into the script editor to paste its path.)
+
+Exported fields show up in the Inspector when `Main` is selected, so a designer can make a "Desert" level from the same scene and script by changing `LevelName` there.
+--- task
+Complete `Level.cs` so that in `_Ready()` it:
+
+- sets the `TitleLabel` text to `LevelName`,
+- moves `Player` to `PlayerStart`,
+- prints `Loaded <LevelName>` with `GD.Print`.
+
+The starter has a wrong node path. Find it from the error message and fix it.
+--- starter: Level.cs
+using Godot;
+
+public partial class Level : Node2D
+{
+    [Export] public string LevelName = "Forest";
+    [Export] public Vector2 PlayerStart = new Vector2(100, 300);
+
+    public override void _Ready()
+    {
+        var title = GetNode<Label>("TitleLabel");
+        title.Text = LevelName;
+    }
+}
+--- solution: Level.cs
+using Godot;
+
+public partial class Level : Node2D
+{
+    [Export] public string LevelName = "Forest";
+    [Export] public Vector2 PlayerStart = new Vector2(100, 300);
+
+    public override void _Ready()
+    {
+        var title = GetNode<Label>("HUD/TitleLabel");
+        title.Text = LevelName;
+        GetNode<Sprite2D>("Player").Position = PlayerStart;
+        GD.Print($"Loaded {LevelName}");
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (Level Main, Sprite2D Player, Label Title) Build(Level main)
+    {
+        main.Name = "Main";
+        var player = new Sprite2D { Name = "Player" };
+        var hud = new CanvasLayer { Name = "HUD" };
+        var title = new Label { Name = "TitleLabel" };
+        hud.AddChild(title);
+        main.AddChild(player);
+        main.AddChild(hud);
+        return (main, player, title);
+    }
+
+    [Test("sets the title and prints")]
+    public static void Title()
+    {
+        var g = Build(new Level());
+        var output = CF.Capture(() => GodotSim.Start(g.Main));
+        CF.Equal("Forest", g.Title.Text, "TitleLabel.Text");
+        CF.Output("Loaded Forest", output, "Output when the level loads");
+    }
+
+    [Test("moves the player to the start")]
+    public static void Start()
+    {
+        var g = Build(new Level());
+        GodotSim.Start(g.Main);
+        CF.Equal(new Vector2(100, 300), g.Player.Position, "Player.Position");
+    }
+
+    [Test("uses the values set in the Inspector", Hidden = true)]
+    public static void Inspector()
+    {
+        var g = Build(new Level { LevelName = "Desert", PlayerStart = new Vector2(40, 500) });
+        var output = CF.Capture(() => GodotSim.Start(g.Main));
+        CF.Equal("Desert", g.Title.Text, "TitleLabel.Text");
+        CF.Equal(new Vector2(40, 500), g.Player.Position, "Player.Position");
+        CF.Output("Loaded Desert", output);
+    }
+}
+--- hints
+- `TitleLabel` is inside `HUD`, so its path from `Main` is `"HUD/TitleLabel"`.
+- `GetNode<Sprite2D>("Player").Position = PlayerStart;`
+- `GD.Print($"Loaded {LevelName}");`
+--- why
+Node paths follow the tree, like folders on a disk: from `Main`, the label lives at `HUD/TitleLabel`. Reading `LevelName` and `PlayerStart` instead of typing the values means every copy of the scene can be configured in the Inspector.
+--- mistakes
+- Using the path `"Main/HUD/TitleLabel"`: paths are relative to the script's own node, so `Main` isn't part of them.
+- Renaming a node in the Scene dock and forgetting to update the path in code.
+- Calling `GetNode` in the class body instead of in `_Ready()`: the children aren't there yet when the object is created.
+
+=== lesson cs-81-04
+title: Input actions, debugging and the main scene
+type: quiz
+minutes: 8
+skills: godot, input, debugging
+--- explain
+**Input actions.** Godot scripts don't usually check for a specific key. Instead you name **actions** in **Project → Project Settings → Input Map**: type a name like `jump`, click **Add**, then click **+** next to it and press the keys or gamepad buttons that should trigger it. Your code asks about the action:
+
+```csharp
+if (Input.IsActionJustPressed("jump")) { ... }
+```
+
+Players can then use Space *or* a gamepad's A button, and you can let them remap keys, without changing any code. Godot comes with built-in actions like `ui_left`, `ui_right`, `ui_up`, `ui_down` and `ui_accept`, which the next chapters use.
+
+**Debugging in the editor.** Click to the left of a line number in the script editor to set a **breakpoint**. When the running game reaches that line it pauses, and the **Debugger** panel shows the stack trace and the value of every variable. (With an external editor such as Rider or VS Code you can attach its debugger to the game instead.) Runtime errors also appear in the Debugger's **Errors** tab, with a link straight to the line.
+
+**Where your game starts.** A Godot game has no `Main()` method. It starts by loading the **main scene** set in **Project Settings → Application → Run → Main Scene**, then calls `_Ready()` on its nodes (children first, then their parents) and `_Process()` every frame.
+--- question
+Why use an input action like `jump` instead of checking for the Space key directly?
+[x] Several keys and gamepad buttons can trigger it, and players can remap it without code changes
+[ ] Actions are faster than keys
+[ ] Godot doesn't let scripts read keys
+> Actions separate *what the player wants to do* from *which button they press*.
+--- question
+Where do you create the `jump` action?
+[ ] In the Inspector of the player node
+[x] Project → Project Settings → Input Map
+[ ] Editor → Editor Settings
+> Input Map is a project setting, shared by every scene in the game.
+--- question
+Your game starts but the wrong level appears first. What do you check?
+[x] The Main Scene setting under Project Settings → Application → Run
+[ ] The Output panel
+[ ] The renderer chosen when the project was created
+> Godot loads the main scene when the game starts, so it decides what appears first.
+--- question
+What happens when the running game reaches a line with a breakpoint?
+[ ] The line is skipped
+[x] The game pauses so you can inspect variables and the stack trace in the Debugger
+[ ] The game restarts
+> Breakpoints let you look inside the game at an exact moment, then step through the code line by line.

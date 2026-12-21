@@ -1,7 +1,7 @@
 chapter: cs-03
-title: Console output
+title: Console output — debug logs and text HUDs
 level: beginner
-summary: Control exactly what appears in the console with Write and WriteLine, escape sequences, verbatim strings and simple formatting.
+summary: Control exactly what appears in the console with Write and WriteLine, escapes and interpolation: the same skills you use for debug logs in Godot (GD.Print) and Unity (Debug.Log) and for HUD text.
 
 === lesson cs-03-01
 title: Write vs WriteLine
@@ -32,20 +32,22 @@ Ready
 ```
 
 `Console.WriteLine()` with nothing in the brackets prints an empty line.
+
+In a game engine you'll print debug messages the same way: Godot has `GD.Print(...)` and Unity has `Debug.Log(...)`. Both show up in the editor's **Output** / **Console** panel while the game runs.
 --- task
 Using `Console.Write` for the progress markers, print exactly:
 
 ```
-Charging: [###] 75%
+Loading: [###] 75%
 Complete
 ```
 
 The `[`, each `#`, `]` and the percentage must be written by **separate** `Console.Write` calls (at least five `Write` calls in total on the first line).
 --- starter
-Console.WriteLine("Charging: [###] 75%");
+Console.WriteLine("Loading: [###] 75%");
 Console.WriteLine("Complete");
 --- solution
-Console.Write("Charging: ");
+Console.Write("Loading: ");
 Console.Write("[");
 Console.Write("#");
 Console.Write("#");
@@ -59,21 +61,21 @@ using System.Text.RegularExpressions;
 
 public static class LessonTests
 {
-    [Test("prints the charging bar")]
-    public static void Output() => CF.Output("Charging: [###] 75%\nComplete", CF.Run());
+    [Test("prints the loading bar")]
+    public static void Output() => CF.Output("Loading: [###] 75%\nComplete", CF.Run());
 
     [Test("uses Console.Write for the pieces")]
     public static void UsesWrite() => CF.True(Regex.Matches(CF.Code, @"Console\.Write\s*\(").Count >= 5, "Use at least five Console.Write calls to build the first line.");
 }
 --- hints
 - `Console.Write` doesn't move to a new line, so consecutive calls join up.
-- Write `"Charging: "`, then `"["`, then three `"#"`, then `"] "`.
+- Write `"Loading: "`, then `"["`, then three `"#"`, then `"] "`.
 - Finish the line with `Console.WriteLine("75%")`.
 --- why
 Each `Write` appends to the current line. The final `WriteLine` adds the percentage and the line break, so `Complete` appears on the next line.
 --- mistakes
 - Using `WriteLine` for the pieces, which puts each on its own line.
-- Forgetting the spaces after `Charging:` and `]`.
+- Forgetting the spaces after `Loading:` and `]`.
 
 === lesson cs-03-02
 title: Escape sequences and verbatim strings
@@ -96,7 +98,7 @@ Inside a string, a backslash starts an **escape sequence**:
 A **verbatim string** starts with `@`. Backslashes are taken literally and the string can span lines — perfect for file paths:
 
 ```csharp
-Console.WriteLine(@"C:\Projects\Rover\main.cs");
+Console.WriteLine(@"C:\Games\Dungeon\save1.dat");
 ```
 
 In a verbatim string, a double quote is written as `""`.
@@ -104,39 +106,39 @@ In a verbatim string, a double quote is written as `""`.
 **Raw string literals** (C# 11+) use three or more quotes and need no escaping at all:
 
 ```csharp
-Console.WriteLine("""She said "hello" """);
+Console.WriteLine("""The wizard said "You shall not pass" """);
 ```
 --- task
 With **one** `Console.WriteLine` call, print these two lines (the second contains real double quotes and a tab between `Status:` and `"OK"`):
 
 ```
-Path: C:\Logs\rover.txt
+Save: C:\Saves\slot1.dat
 Status:	"OK"
 ```
 --- starter
-Console.WriteLine("Path: C:\Logs\rover.txt");
+Console.WriteLine("Save: C:\Saves\slot1.dat");
 --- solution
-Console.WriteLine("Path: C:\\Logs\\rover.txt\nStatus:\t\"OK\"");
+Console.WriteLine("Save: C:\\Saves\\slot1.dat\nStatus:\t\"OK\"");
 --- tests
 using CodeForge.Testing;
 using System.Text.RegularExpressions;
 
 public static class LessonTests
 {
-    [Test("prints the path and status")]
-    public static void Output() => CF.Output("Path: C:\\Logs\\rover.txt\nStatus:\t\"OK\"", CF.Run());
+    [Test("prints the save path and status")]
+    public static void Output() => CF.Output("Save: C:\\Saves\\slot1.dat\nStatus:\t\"OK\"", CF.Run());
 
     [Test("uses a single WriteLine")]
     public static void Single() => CF.True(Regex.Matches(CF.Code, @"Console\.Write(Line)?\s*\(").Count == 1, "Use exactly one Console.WriteLine call.");
 }
 --- hints
-- Run the starter: `\L` and `\r` are treated as escapes (or errors). Each real backslash must be written `\\`.
+- Run the starter: `\S` and `\s` are treated as escapes (or errors). Each real backslash must be written `\\`.
 - `\n` starts the second line and `\t` adds the tab.
 - Quotes inside the string are written `\"`.
 --- why
 Doubling the backslashes produces literal backslashes in the path; `\n` and `\t` produce a line break and a tab; `\"` inserts quote characters without ending the string.
 --- mistakes
-- Leaving single backslashes — `\L` is an invalid escape (compiler error CS1009) and `\r` silently becomes a carriage return.
+- Leaving single backslashes: `\S` is an invalid escape (compiler error CS1009).
 - Using a verbatim string and then expecting `\n` to be a new line (in `@"..."`, it isn't).
 
 === lesson cs-03-03
@@ -151,44 +153,44 @@ Insert values into output with string interpolation.
 To mix text and values, C# offers **string interpolation**: put `$` before the string and expressions inside `{ }`:
 
 ```csharp
-string probe = "Voyager 1";
-int year = 1977;
-Console.WriteLine($"{probe} launched in {year}");
+string hero = "Aria";
+int level = 7;
+Console.WriteLine($"{hero} reached level {level}");
 ```
 
-(The older **composite formatting** style does the same with numbered placeholders: `Console.WriteLine("{0} launched in {1}", probe, year);` — you'll see it in older code.)
+(The older **composite formatting** style does the same with numbered placeholders: `Console.WriteLine("{0} reached level {1}", hero, level);` — you'll see it in older code.)
 
 You'll learn about `string` and `int` variables properly in the next chapter; here, just use them inside `{ }`.
 --- task
 Using the variables provided and **one interpolated string**, print:
 
 ```
-Probe Voyager 1 is 24.9 billion km from Earth after 49 years.
+Aria has 87.5 HP and 1200 gold after 49 battles.
 ```
 --- starter
-string probe = "Voyager 1";
-double distance = 24.9;
-int years = 49;
-Console.WriteLine("Probe ... ");
+string hero = "Aria";
+double hp = 87.5;
+int gold = 1200;
+Console.WriteLine("Aria has ... ");
 --- solution
-string probe = "Voyager 1";
-double distance = 24.9;
-int years = 49;
-Console.WriteLine($"Probe {probe} is {distance} billion km from Earth after {years} years.");
+string hero = "Aria";
+double hp = 87.5;
+int gold = 1200;
+Console.WriteLine($"{hero} has {hp} HP and {gold} gold after 49 battles.");
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
     [Test("prints the sentence")]
-    public static void Output() => CF.Output("Probe Voyager 1 is 24.9 billion km from Earth after 49 years.", CF.Run());
+    public static void Output() => CF.Output("Aria has 87.5 HP and 1200 gold after 49 battles.", CF.Run());
 
     [Test("uses interpolation")]
-    public static void Interpolation() => CF.True(CF.Source.Contains("$\""), "Use an interpolated string: $\"... {probe} ...\".");
+    public static void Interpolation() => CF.True(CF.Source.Contains("$\""), "Use an interpolated string: $\"... {hero} ...\".");
 }
 --- hints
 - Start the string with `$"` so that `{ }` sections are evaluated.
-- Put each variable name inside braces: `{probe}`, `{distance}`, `{years}`.
+- Put each variable name inside braces: `{hero}`, `{hp}`, `{gold}`.
 - Check the spaces and the final full stop.
 --- why
 The `$` prefix turns the string into an interpolated string: each `{expression}` is evaluated and converted to text in place.
@@ -197,7 +199,7 @@ The `$` prefix turns the string into an interpolated string: each `{expression}`
 - Typing the values into the text instead of using the variables.
 
 === lesson cs-03-04
-title: Status panel
+title: Character sheet
 type: challenge
 difficulty: 2
 minutes: 8
@@ -207,23 +209,23 @@ Combine Write, WriteLine, escapes and repetition to produce exact output.
 --- explain
 A handy trick for dividers: `new string('=', 20)` creates a string of 20 `=` characters. (`'='` in single quotes is a single **char** — more on that in Data Types.)
 --- task
-Print this panel exactly (the gaps after `Battery` and `Wheels` are tab characters and the dividers are 20 characters long). Use `new string('=', 20)` for at least one divider:
+Print this panel exactly (the gaps after `HP` and `Lives` are tab characters and the dividers are 20 characters long). Use `new string('=', 20)` for at least one divider:
 
 ```
-=== ROVER STATUS ===
-Battery	87%
-Wheels	6/6
-Mode: auto|science|safe
+=== HERO STATUS ===
+HP	87/100
+Lives	3
+Class: mage|fire|ice
 ====================
 ```
 --- starter
-Console.WriteLine("=== ROVER STATUS ===");
+Console.WriteLine("=== HERO STATUS ===");
 --- solution
-Console.WriteLine("=== ROVER STATUS ===");
-Console.WriteLine("Battery\t87%");
-Console.WriteLine("Wheels\t6/6");
-Console.Write("Mode: ");
-Console.WriteLine("auto|science|safe");
+Console.WriteLine("=== HERO STATUS ===");
+Console.WriteLine("HP\t87/100");
+Console.WriteLine("Lives\t3");
+Console.Write("Class: ");
+Console.WriteLine("mage|fire|ice");
 Console.WriteLine(new string('=', 20));
 --- tests
 using CodeForge.Testing;
@@ -231,7 +233,7 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("prints the panel exactly")]
-    public static void Output() => CF.Output("=== ROVER STATUS ===\nBattery\t87%\nWheels\t6/6\nMode: auto|science|safe\n====================", CF.Run());
+    public static void Output() => CF.Output("=== HERO STATUS ===\nHP\t87/100\nLives\t3\nClass: mage|fire|ice\n====================", CF.Run());
 
     [Test("uses new string for a divider")]
     public static void Divider() => CF.SourceMatches(@"new\s+string\s*\(\s*'='\s*,\s*20\s*\)", "Create a divider with new string('=', 20).");
@@ -266,7 +268,7 @@ Console.WriteLine("C");
 --- predict
 What does this print?
 ```csharp
-Console.WriteLine(@"C:\temp\new");
+Console.WriteLine(@"C:\maps\new");
 Console.WriteLine("tab:\tend");
 ```
 > In the verbatim string backslashes are literal, so `\n` isn't a newline. The normal string turns `\t` into a tab.
