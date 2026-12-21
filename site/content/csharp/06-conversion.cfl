@@ -1,7 +1,7 @@
 chapter: cs-06
 title: Type conversion
 level: beginner
-summary: Convert between types safely — implicit widening, explicit casts, parsing text into numbers with Parse and TryParse, and formatting numbers back into text.
+summary: Convert between types safely: turn float positions into whole tiles, read numbers from config and save files with Parse and TryParse, and format scores and timers for the HUD.
 
 === lesson cs-06-01
 title: Implicit and explicit conversions
@@ -22,30 +22,30 @@ double d = whole;     // fine: 42.0
 Conversions that **might lose information** require an explicit **cast**:
 
 ```csharp
-double reading = 9.87;
-int truncated = (int)reading;   // 9 — the fraction is discarded (not rounded!)
+double playerX = 9.87;
+int tileX = (int)playerX;   // 9: the fraction is discarded (not rounded!)
 ```
 
 Without the cast, the compiler reports `CS0266: Cannot implicitly convert type 'double' to 'int'. An explicit conversion exists (are you missing a cast?)`.
 
-To round instead of truncate, use `Math.Round(reading)` (returns a double) and then cast.
+To round instead of truncate, use `Math.Round(playerX)` (returns a double) and then cast. Turning a smooth position into a grid tile like this is everyday code in 2D games.
 --- task
-A sensor reports `double voltage = 4.86;`. Print, separated by spaces:
+The player stands at `double playerX = 4.86;` on a tile map. Print, separated by spaces:
 
-1. the voltage truncated to an `int` with a cast
-2. the voltage rounded to the nearest whole number, as an `int`
+1. the tile column: `playerX` truncated to an `int` with a cast
+2. `playerX` rounded to the nearest whole number, as an `int`
 3. the truncated value converted back to a `double` divided by 2
 
 ```
 4 5 2
 ```
 --- starter
-double voltage = 4.86;
-int truncated = voltage;
+double playerX = 4.86;
+int truncated = playerX;
 --- solution
-double voltage = 4.86;
-int truncated = (int)voltage;
-int rounded = (int)Math.Round(voltage);
+double playerX = 4.86;
+int truncated = (int)playerX;
+int rounded = (int)Math.Round(playerX);
 double half = (double)truncated / 2;
 Console.WriteLine($"{truncated} {rounded} {half}");
 --- tests
@@ -57,11 +57,11 @@ public static class LessonTests
     public static void Output() => CF.Output("4 5 2", CF.Run());
 
     [Test("uses an explicit cast")]
-    public static void Cast() => CF.SourceMatches(@"\(\s*int\s*\)\s*voltage", "Truncate with an explicit cast: (int)voltage.");
+    public static void Cast() => CF.SourceMatches(@"\(\s*int\s*\)\s*playerX", "Truncate with an explicit cast: (int)playerX.");
 }
 --- hints
-- The starter fails with CS0266 — add `(int)` before `voltage`.
-- `Math.Round(voltage)` gives `5` as a double; cast it to `int`.
+- The starter fails with CS0266 — add `(int)` before `playerX`.
+- `Math.Round(playerX)` gives `5` as a double; cast it to `int`.
 - `(double)truncated / 2` is 2 (printed as `2`).
 --- why
 The cast tells the compiler you accept losing the fraction, which simply chops it off. `Math.Round` rounds first, so the cast then has nothing left to lose.
@@ -88,20 +88,22 @@ double d = double.Parse("3.75"); // 3.75
 
 If the text isn't a valid number (`int.Parse("4x")`), Parse throws a `FormatException` at runtime. Next lesson shows a safer alternative.
 
+Games parse text all the time: settings files, level files, save files and mod configs are all text.
+
 (Parsing follows culture rules for decimal separators. CodeForge uses the invariant culture, where `.` is the decimal point.)
 --- task
-A data packet arrives as the string `"12,7.5,3"` — a quantity, a unit price and a discount. Split it with `.Split(',')`, parse the parts, and print the total `quantity × price − discount`:
+A shop line in a mod's config file is the string `"12,7.5,3"`: a quantity of potions, the price of one, and a discount. Split it with `.Split(',')`, parse the parts, and print the total `quantity × price − discount`:
 
 ```
 Total: 87
 ```
 --- starter
-string packet = "12,7.5,3";
-string[] parts = packet.Split(',');
+string line = "12,7.5,3";
+string[] parts = line.Split(',');
 Console.WriteLine("Total: " + parts[0] + parts[1] + parts[2]);
 --- solution
-string packet = "12,7.5,3";
-string[] parts = packet.Split(',');
+string line = "12,7.5,3";
+string[] parts = line.Split(',');
 int quantity = int.Parse(parts[0]);
 double price = double.Parse(parts[1]);
 double discount = double.Parse(parts[2]);
@@ -149,11 +151,11 @@ else
 }
 ```
 
-`out int value` declares a variable that the method fills in. If parsing fails, `value` is `0` and the method returns `false` — no exception, no crash. This is the preferred way to handle user input.
+`out int value` declares a variable that the method fills in. If parsing fails, `value` is `0` and the method returns `false` — no exception, no crash. This is the preferred way to handle player input and files that modders might have typed by hand.
 
 (You'll meet `if`/`else` properly in the Conditional Statements chapter; this pattern is all you need here.)
 --- task
-Each string in `inputs` may or may not be a valid whole number. Using `int.TryParse`, print one line per input:
+A player typed cheat codes for extra coins, but some aren't valid whole numbers. Each string in `inputs` may or may not be a number. Using `int.TryParse`, print one line per input:
 
 - valid → `<text> -> <value * 10>`
 - invalid → `<text> -> invalid`
@@ -227,7 +229,7 @@ Every value has `.ToString()`. Numbers also accept a **format string**:
 
 The same formats work inside interpolation after a colon: `$"{price:F2}"`, `$"{count:N0}"`. You can also set a width: `$"{name,-10}"` left-aligns in 10 characters, `$"{value,8:F2}"` right-aligns in 8.
 --- task
-Print a parts row: the part code zero-padded to 4 digits, the name left-aligned in 10 characters, and the price right-aligned in 9 characters with 2 decimals:
+Print a leaderboard row: the rank zero-padded to 4 digits, the player name left-aligned in 10 characters, and their best lap time right-aligned in 9 characters with 2 decimals:
 
 ```
 0042 servo         12.50

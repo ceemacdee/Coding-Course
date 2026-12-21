@@ -1,0 +1,250 @@
+chapter: cs-82
+title: Godot hands-on — reusable scenes, editor signals and exporting your game
+level: games
+summary: Work like a Godot developer: save pieces of your game as reusable scenes, wire scenes and signals together in the editor, avoid the classic "forgot to assign it in the Inspector" crash, and export your finished game so friends can play it.
+
+=== lesson cs-82-01
+title: Reusable scenes and editor signals
+type: quiz
+minutes: 10
+skills: godot, scenes, signals, editor
+--- explain
+**Every piece is a scene.** In Godot you don't build the whole game in one scene. A coin is its own scene (`coin.tscn`: an `Area2D` with a `Sprite2D` and a `CollisionShape2D`, plus `Coin.cs`), the player is a scene, an enemy is a scene, and a level is a scene that contains them.
+
+To put a saved scene inside another one, either drag the `.tscn` file from the FileSystem dock into the viewport, or click the **chain-link** button in the Scene dock (**Instantiate Child Scene**, `Ctrl`+`Shift`+`A`). Each copy is an **instance**: change `coin.tscn` once and every coin in every level changes too, while each instance can still have its own Inspector values (like a coin's `Value`).
+
+**Collision shapes.** A `CollisionShape2D` does nothing until you give it a shape: select it and set **Shape** in the Inspector (for example *New CircleShape2D*), then drag the orange handles to size it. Until then the Scene dock shows a yellow ⚠ warning next to the node. Hover it to read what's missing. Those warnings are worth checking whenever something "just doesn't collide".
+
+**Connecting signals in the editor.** In chapter "Godot — signals, pickups and timers" you connected signals in code with `+=`. You can also do it in the editor: select the coin, open the **Node** dock → **Signals**, double-click `body_entered`, choose the node whose script should receive it, and confirm the method name (for example `OnBodyEntered`). The connection is saved in the scene. With C#, make sure your script really has a matching method, `private void OnBodyEntered(Node2D body)`, because Godot only reports a missing method when the signal fires.
+
+Connecting in code is easier to read and search, connecting in the editor is handy for quick wiring. Pick one style per project and stick to it.
+
+**Groups** are set in the same dock: **Node → Groups**, type `coins`, click **Add**. That's the editor version of `AddToGroup("coins")`.
+--- question
+You change the sprite of `coin.tscn`. What happens to the 40 coins already placed in your levels?
+[x] They all show the new sprite, because they're instances of that scene
+[ ] Nothing, you have to update each one
+[ ] They are deleted
+> Instances follow their source scene. Only values you overrode on a particular instance (shown with a ↺ revert arrow in the Inspector) stay different.
+--- question
+Your player walks straight through a coin. The Scene dock shows a ⚠ next to the coin's CollisionShape2D. What's the likely fix?
+[x] Give the CollisionShape2D a Shape in the Inspector
+[ ] Rename the coin
+[ ] Add `partial` to the script
+> A CollisionShape2D without a shape can't collide. The warning tells you exactly that.
+--- question
+Where do you connect a signal without writing `+=` in code?
+[ ] Project Settings → Input Map
+[x] The Node dock's Signals tab
+[ ] The FileSystem dock
+> Select the node that emits the signal, then double-click the signal in Node → Signals.
+--- question
+Which button puts a copy of a saved scene inside the scene you're editing?
+[x] Instantiate Child Scene (the chain-link icon)
+[ ] Add Child Node (+)
+[ ] Run Current Scene
+> Add Child Node adds a single built-in node; Instantiate Child Scene adds a whole saved scene as one instance.
+
+=== lesson cs-82-02
+title: Assign it in the Inspector
+type: code
+difficulty: 2
+minutes: 14
+skills: godot, export, packedscene, debugging
+--- objective
+Expose a PackedScene in the Inspector, spawn instances from it, and fail gracefully when nobody assigned it.
+--- explain
+Scripts often need *another scene* to create, like the enemy a spawner should spawn. You expose it with `[Export]`:
+
+```csharp
+[Export] public PackedScene EnemyScene;
+```
+
+In the editor, select the spawner node and drag `enemy.tscn` from the FileSystem dock onto the **Enemy Scene** slot in the Inspector. At runtime your code creates copies:
+
+```csharp
+var enemy = EnemyScene.Instantiate<Node2D>();
+enemy.Position = new Vector2(64, 0);
+AddChild(enemy);
+```
+
+The number one Godot bug report from beginners: *"My game crashes with a NullReferenceException when it starts."* Nine times out of ten, an exported field was never assigned in the Inspector, so it's still `null`. A good script checks and explains:
+
+```csharp
+if (EnemyScene == null)
+{
+    GD.PushWarning("EnemySpawner: assign EnemyScene in the Inspector");
+    return;
+}
+```
+
+`GD.PushWarning` shows a yellow warning in the Debugger panel (and in the Output), so whoever forgot knows exactly what to do.
+--- task
+Complete `EnemySpawner`. In `_Ready()`:
+
+- If `EnemyScene` is `null`, push the warning `EnemySpawner: assign EnemyScene in the Inspector` and stop.
+- Otherwise spawn `Count` enemies as children of the spawner, in a row: enemy `i` goes to `(i * Spacing, 0)`.
+--- starter: EnemySpawner.cs
+using Godot;
+
+public partial class EnemySpawner : Node2D
+{
+    [Export] public PackedScene EnemyScene;
+    [Export] public int Count = 3;
+    [Export] public float Spacing = 64f;
+
+    public override void _Ready()
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            var enemy = EnemyScene.Instantiate<Node2D>();
+            AddChild(enemy);
+        }
+    }
+}
+--- solution: EnemySpawner.cs
+using Godot;
+
+public partial class EnemySpawner : Node2D
+{
+    [Export] public PackedScene EnemyScene;
+    [Export] public int Count = 3;
+    [Export] public float Spacing = 64f;
+
+    public override void _Ready()
+    {
+        if (EnemyScene == null)
+        {
+            GD.PushWarning("EnemySpawner: assign EnemyScene in the Inspector");
+            return;
+        }
+        for (int i = 0; i < Count; i++)
+        {
+            var enemy = EnemyScene.Instantiate<Node2D>();
+            enemy.Position = new Vector2(i * Spacing, 0);
+            AddChild(enemy);
+        }
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public partial class Enemy : Node2D { }
+
+public static class LessonTests
+{
+    [Test("spawns a row of enemies")]
+    public static void Row()
+    {
+        var s = GodotSim.Start(new EnemySpawner { EnemyScene = GodotSim.Scene(() => new Enemy()) });
+        CF.Equal(3, s.GetChildCount(), "number of enemies spawned");
+        CF.Equal(new Vector2(0, 0), s.GetChild<Node2D>(0).Position, "enemy 0 position");
+        CF.Equal(new Vector2(64, 0), s.GetChild<Node2D>(1).Position, "enemy 1 position");
+        CF.Equal(new Vector2(128, 0), s.GetChild<Node2D>(2).Position, "enemy 2 position");
+    }
+
+    [Test("warns instead of crashing when nothing is assigned")]
+    public static void Unassigned()
+    {
+        var output = CF.Capture(() => GodotSim.Start(new EnemySpawner()));
+        CF.True(output.Contains("EnemySpawner: assign EnemyScene in the Inspector"), "Push the warning \"EnemySpawner: assign EnemyScene in the Inspector\" when EnemyScene is null.");
+    }
+
+    [Test("uses the Inspector values", Hidden = true)]
+    public static void Inspector()
+    {
+        var s = GodotSim.Start(new EnemySpawner { EnemyScene = GodotSim.Scene(() => new Enemy()), Count = 5, Spacing = 10 });
+        CF.Equal(5, s.GetChildCount(), "number of enemies with Count = 5");
+        CF.Equal(new Vector2(40, 0), s.GetChild<Node2D>(4).Position, "enemy 4 position with Spacing = 10");
+    }
+}
+--- hints
+- Check `if (EnemyScene == null)` first, call `GD.PushWarning(...)` and `return;`.
+- Set `enemy.Position = new Vector2(i * Spacing, 0);` before or after `AddChild`.
+- Use `Count` and `Spacing` rather than the numbers 3 and 64, so the Inspector values work.
+--- why
+An unassigned `[Export]` reference is `null`, and calling `Instantiate` on it throws. Checking first turns a confusing crash into a clear message. Reading `Count` and `Spacing` lets a level designer make a row of 5 or a tight cluster without opening the code.
+--- mistakes
+- Forgetting the `return` after the warning, so the loop still runs and crashes.
+- Positioning every enemy at `(Spacing, 0)`: they all stack on top of each other.
+
+=== lesson cs-82-03
+title: Exporting your game
+type: quiz
+minutes: 10
+skills: godot, export, publishing
+--- explain
+"Exporting" turns your project into a game other people can run without Godot installed.
+
+1. **Install the export templates.** Open **Editor → Manage Export Templates** and click **Download and Install**. Templates are the pre-built game engine for each platform, and they must match your editor's exact version (for example 4.7.stable.mono).
+2. **Add a preset.** Open **Project → Export…**, click **Add…** and choose a platform: **Windows Desktop**, **Linux** or **macOS**. (Android and iOS work too but need extra setup, such as the Android SDK; Android also needs a recent .NET SDK.) Each preset remembers its own settings, like the game's icon and name.
+3. **Export.** Click **Export Project**, pick an empty folder and a file name such as `CoinDash.exe`. Leave **Export With Debug** off for the version you share: debug builds are slower and open a console window.
+
+For a C# game, the export folder contains the game executable, a `.pck` file with your scenes, images and sounds, and a `data_…` folder with your compiled C# assembly and the .NET runtime it needs. Zip the **whole folder** to share it: the `.exe` alone won't start.
+
+**Web builds:** Godot 4 can't currently export C# projects to the web (the GDScript-only edition can). To share a C# game, upload the zipped desktop build to a site like itch.io as a download. Check the release notes when you upgrade Godot, since web support for C# is being worked on.
+
+**Before you ship**, test the exported build on its own, outside the editor: something that only works in the editor (like a file path pointing at your own computer) will show up there.
+--- question
+Export Project fails with "No export template found". What do you do?
+[x] Editor → Manage Export Templates → Download and Install, matching your editor version
+[ ] Reinstall the .NET SDK
+[ ] Rename the project
+> The templates are a separate download, and their version must match the editor's.
+--- question
+You send a friend only `CoinDash.exe` from the export folder, and it won't start. Why?
+[ ] They need to install Godot first
+[x] The game also needs the `.pck` file and the data folder with the C# assembly
+[ ] Exported games only run on the computer that built them
+> Share the whole export folder (zipped). The `.pck` holds your scenes and assets and the data folder holds your compiled C# code.
+--- question
+Which build should you upload for players?
+[ ] One exported with Export With Debug turned on
+[x] A release build, exported with Export With Debug turned off
+[ ] The project folder with the `.tscn` files
+> Release builds are faster and don't show a debug console window.
+--- question
+How can you share a Godot 4 C# game online today?
+[x] Upload a zipped desktop build to a site like itch.io for people to download
+[ ] Export it to the web and embed it in a page
+[ ] Email the `.cs` files
+> Godot 4's C# web export isn't available yet, so desktop downloads are the way to go for now.
+
+=== lesson cs-82-04
+title: Chapter exam — Godot hands-on
+type: exam
+minutes: 6
+skills: godot, editor
+--- question
+Which edition of Godot do you need for this course?
+[ ] The standard edition
+[x] The .NET edition
+[ ] Either, they're the same
+> Only the .NET edition can build and run C# scripts.
+--- question
+Your script on `Main` uses `GetNode<Label>("ScoreLabel")`, but the label is inside a CanvasLayer called `HUD`. What happens when the scene runs?
+[ ] The label is found anyway
+[x] An error says the node wasn't found, because the path should be `"HUD/ScoreLabel"`
+[ ] The label is created automatically
+> Node paths follow the tree from the script's own node.
+--- question
+An enemy spawner crashes with a NullReferenceException on its first frame. What do you check first?
+[x] Whether its exported scene field was assigned in the Inspector
+[ ] Whether the .NET SDK is installed
+[ ] The renderer setting
+> An unassigned `[Export]` reference is `null` until you drag a scene into it.
+--- question
+Where do you set which scene the game starts with?
+[ ] In the first script's `Main()` method
+[x] Project Settings → Application → Run → Main Scene
+[ ] Editor Settings → Dotnet
+> Godot games don't have a `Main()` of their own; they start from the main scene.
+--- question
+What's inside a C# game's export folder besides the executable?
+[x] A `.pck` with scenes and assets, and a data folder with the compiled C# assembly and .NET runtime
+[ ] Only the `.cs` source files
+[ ] Nothing, the executable contains everything
+> That's why you share the whole folder.

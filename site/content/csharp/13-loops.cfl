@@ -1,7 +1,7 @@
 chapter: cs-13
 title: Loops
 level: beginner
-summary: Repeat work with while, do-while, for and foreach loops, control flow with break and continue, and build accumulators and nested loops.
+summary: Loops are the heartbeat of every game. Repeat work with while, do-while, for and foreach: count down, spawn waves, total up lap times, process combat logs, build levels row by row, and write a complete guessing game.
 
 === lesson cs-13-01
 title: while loops
@@ -19,41 +19,43 @@ while (countdown > 0)
     Console.WriteLine(countdown);
     countdown--;
 }
-Console.WriteLine("Ignition!");
+Console.WriteLine("FIGHT!");
 ```
 
-The condition is checked **before** each iteration. Make sure something in the body eventually makes it false — otherwise you have an infinite loop (press **Stop**).
+The condition is checked **before** each iteration. Make sure something in the body eventually makes it false, otherwise you have an infinite loop (press **Stop**).
+
+Every game engine is built around one big loop, the **game loop**: read input, update the world, draw the frame, repeat, about 60 times a second. In Godot and Unity the engine runs that loop for you and calls your code each frame.
 --- task
-Print the powers of 2 that are less than 1000 (1, 2, 4, … 512), one per line, using a `while` loop.
+In this RPG the XP needed for each level doubles: 1, 2, 4, 8… Print every XP threshold that is less than 1000 (1, 2, 4, … 512), one per line, using a `while` loop.
 --- starter
-int power = 1;
+int xp = 1;
 --- solution
-int power = 1;
-while (power < 1000)
+int xp = 1;
+while (xp < 1000)
 {
-    Console.WriteLine(power);
-    power *= 2;
+    Console.WriteLine(xp);
+    xp *= 2;
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("powers of two below 1000")]
+    [Test("XP thresholds below 1000")]
     public static void Powers() => CF.Output(string.Join("\n", Enumerable.Range(0, 10).Select(i => 1 << i)), CF.Run());
 
     [Test("uses while")]
     public static void UsesWhile() => CF.SourceMatches(@"while\s*\(", "Use a while loop.");
 }
 --- hints
-- Loop `while (power < 1000)`.
-- Print first, then double: `power *= 2;`.
+- Loop `while (xp < 1000)`.
+- Print first, then double: `xp *= 2;`.
 - Without the doubling the loop never ends.
 --- why
-After printing 512, `power` becomes 1024, the condition fails and the loop ends.
+After printing 512, `xp` becomes 1024, the condition fails and the loop ends.
 --- mistakes
 - Doubling before printing (skips 1, prints 1024).
-- Forgetting to update `power`.
+- Forgetting to update `xp`.
 
 === lesson cs-13-02
 title: for loops
@@ -79,21 +81,21 @@ for (int i = 1; i <= 5; i++)
 
 The loop variable `i` only exists inside the loop.
 --- task
-Print the 7 times table from `7 x 1 = 7` to `7 x 10 = 70` with a `for` loop.
+A wave-based shooter sends 7 more enemies each wave. Print the plan for waves 1 to 10, from `Wave 1: 7 enemies` to `Wave 10: 70 enemies`, with a `for` loop.
 --- starter
-// 7 times table
+// Wave plan
 --- solution
 for (int i = 1; i <= 10; i++)
 {
-    Console.WriteLine($"7 x {i} = {7 * i}");
+    Console.WriteLine($"Wave {i}: {7 * i} enemies");
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("prints the table")]
-    public static void Table() => CF.Output(string.Join("\n", Enumerable.Range(1, 10).Select(i => $"7 x {i} = {7 * i}")), CF.Run());
+    [Test("prints the wave plan")]
+    public static void Table() => CF.Output(string.Join("\n", Enumerable.Range(1, 10).Select(i => $"Wave {i}: {7 * i} enemies")), CF.Run());
 
     [Test("uses for")]
     public static void UsesFor() => CF.SourceMatches(@"for\s*\(", "Use a for loop.");
@@ -101,9 +103,9 @@ public static class LessonTests
 --- hints
 - Start at 1 and continue while `i <= 10`.
 - `i++` adds 1 each time.
-- `Console.WriteLine($"7 x {i} = {7 * i}");`
+- `Console.WriteLine($"Wave {i}: {7 * i} enemies");`
 --- why
-The loop variable takes the values 1 to 10; each iteration prints one line of the table.
+The loop variable takes the values 1 to 10; each iteration prints one wave.
 --- mistakes
 - `i < 10` stops at 9.
 - Starting at 0.
@@ -120,7 +122,7 @@ Iterate over a collection with `foreach` and accumulate results.
 `foreach` visits every element of a collection (string, array, list…):
 
 ```csharp
-foreach (char ch in "CPU")
+foreach (char ch in "WASD")
 {
     Console.WriteLine(ch);
 }
@@ -128,19 +130,19 @@ foreach (char ch in "CPU")
 
 An **accumulator** builds a result across iterations: initialise before the loop, update inside, use after.
 --- task
-Given the readings string `"19.5,22.0,26.0,18.0,22.0"`, use `Split` and `foreach` to compute the count, total, maximum and average (1 decimal) without LINQ, and print:
+A racing game stores your lap times in seconds as `"19.5,22.0,26.0,18.0,22.0"`. Use `Split` and `foreach` to compute the number of laps, the total race time, the slowest lap and the average lap (1 decimal) without LINQ, and print:
 
 ```
 count=5 total=107.5 max=26 avg=21.5
 ```
 --- starter
-string readings = "19.5,22.0,26.0,18.0,22.0";
+string laps = "19.5,22.0,26.0,18.0,22.0";
 --- solution
-string readings = "19.5,22.0,26.0,18.0,22.0";
+string laps = "19.5,22.0,26.0,18.0,22.0";
 int count = 0;
 double total = 0;
 double max = double.MinValue;
-foreach (string part in readings.Split(','))
+foreach (string part in laps.Split(','))
 {
     double value = double.Parse(part);
     count++;
@@ -153,7 +155,7 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("summarises the readings")]
+    [Test("summarises the laps")]
     public static void Summary() => CF.Output("count=5 total=107.5 max=26 avg=21.5", CF.Run());
 
     [Test("uses foreach without LINQ")]
@@ -168,9 +170,9 @@ public static class LessonTests
 - In the loop, parse each part and update all three.
 - Average is `total / count`, rounded with `Math.Round(..., 1)`.
 --- why
-`double.MinValue` is smaller than any reading, so the first value always replaces it — this works even for negative data.
+`double.MinValue` is smaller than any value, so the first lap always replaces it. This trick works for any data, even negative numbers.
 --- mistakes
-- Starting `max` at 0, which fails for all-negative readings.
+- Starting `max` at 0, which fails for all-negative data.
 - Computing the average inside the loop.
 
 === lesson cs-13-04
@@ -194,40 +196,40 @@ do
 } while (!int.TryParse(Console.ReadLine(), out n) || n < 1 || n > 3);
 ```
 --- task
-Process the log `"42,57,ERR,88,103,60"`: skip `ERR` entries (`continue`), print `ok <value>` for readings up to 100, and on the first reading above 100 print `ALERT at <value>` and stop (`break`).
+Replay a combat log of your hits on a boss with 100 HP left: `"42,57,MISS,88,103,60"`. Skip `MISS` entries (`continue`), print `hit <value>` for hits up to 100, and on the first hit above 100 print `KO at <value>` and stop (`break`), since the boss is defeated.
 
 ```
-ok 42
-ok 57
-ok 88
-ALERT at 103
+hit 42
+hit 57
+hit 88
+KO at 103
 ```
 --- starter
-string log = "42,57,ERR,88,103,60";
+string log = "42,57,MISS,88,103,60";
 foreach (string item in log.Split(','))
 {
     Console.WriteLine(item);
 }
 --- solution
-string log = "42,57,ERR,88,103,60";
+string log = "42,57,MISS,88,103,60";
 foreach (string item in log.Split(','))
 {
-    if (item == "ERR") continue;
+    if (item == "MISS") continue;
     int value = int.Parse(item);
     if (value > 100)
     {
-        Console.WriteLine($"ALERT at {value}");
+        Console.WriteLine($"KO at {value}");
         break;
     }
-    Console.WriteLine($"ok {value}");
+    Console.WriteLine($"hit {value}");
 }
 --- tests
 using CodeForge.Testing;
 
 public static class LessonTests
 {
-    [Test("processes the log")]
-    public static void Log() => CF.Output("ok 42\nok 57\nok 88\nALERT at 103", CF.Run());
+    [Test("replays the log")]
+    public static void Log() => CF.Output("hit 42\nhit 57\nhit 88\nKO at 103", CF.Run());
 
     [Test("uses break and continue")]
     public static void Keywords()
@@ -237,14 +239,14 @@ public static class LessonTests
     }
 }
 --- hints
-- Check `item == "ERR"` first and `continue`.
-- Parse, then `if (value > 100)` print the alert and `break`.
-- The `ok` line comes last in the loop body.
+- Check `item == "MISS"` first and `continue`.
+- Parse, then `if (value > 100)` print the KO and `break`.
+- The `hit` line comes last in the loop body.
 --- why
-`continue` avoids parsing the non-numeric marker; `break` ends the loop at the first dangerous value so later readings are ignored.
+`continue` avoids parsing the non-numeric marker; `break` ends the loop at the knockout so later hits are ignored.
 --- mistakes
-- Parsing before the ERR check (FormatException).
-- Printing `ok 103` before the alert.
+- Parsing before the MISS check (FormatException).
+- Printing `hit 103` before the KO.
 
 === lesson cs-13-05
 title: Nested loops
@@ -253,11 +255,11 @@ difficulty: 3
 minutes: 8
 skills: loops
 --- objective
-Use loops inside loops to draw patterns.
+Use loops inside loops to build level layouts.
 --- explain
-The inner loop runs completely for each iteration of the outer loop — ideal for rows and columns.
+The inner loop runs completely for each iteration of the outer loop: ideal for rows and columns, like the tiles of a 2D level.
 --- task
-Read a height (int) and print a right-angled triangle of `*` followed by a line of `-` the width of the base. For height 4:
+A platformer level needs a staircase of blocks. Read a height (int) and print a staircase of `*` blocks followed by a line of `-` ground the width of the base. For height 4:
 
 ```
 *
@@ -319,7 +321,7 @@ minutes: 12
 skills: loops, user-input, conditionals
 project: cs-guessing
 --- objective
-Build a complete number guessing game loop.
+Build a complete number guessing game with a game loop.
 --- explain
 `Random` generates random numbers: `new Random(seed).Next(1, 101)` returns 1–100 (the upper bound is exclusive). Passing a **seed** makes the sequence repeatable — the tests rely on this.
 

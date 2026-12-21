@@ -1,7 +1,7 @@
 chapter: cs-17
 title: Debugging
 level: beginner
-summary: Find bugs systematically — read compiler errors and stack traces, trace values, use Debug.Assert, and fix off-by-one and logic errors.
+summary: Hunt game bugs systematically: read compiler errors and stack traces, trace values with debug prints (like GD.Print and Debug.Log), use Debug.Assert, and fix off-by-one and logic errors.
 
 === lesson cs-17-01
 title: Compile-time vs runtime vs logic errors
@@ -28,6 +28,8 @@ Unhandled exception. System.DivideByZeroException: Attempted to divide by zero.
 Read the **first** frame for *where* it failed and the lines below for *how it got there*.
 
 A systematic process: reproduce → read the message → locate where values first go wrong → fix the smallest thing → re-test edge cases.
+
+Game engines show exactly the same information: Godot's **Debugger** panel and Unity's **Console** window list each error with its stack trace, and double-clicking a line jumps to the script.
 --- question
 Which error kind does the C# compiler catch before the program runs?
 [x] `CS0029: Cannot implicitly convert type 'string' to 'int'`
@@ -63,7 +65,7 @@ Fix loop bounds that are one too many or one too few.
 --- explain
 Off-by-one errors usually involve `<` vs `<=`, or `Length` vs `Length - 1`. Test the **first**, **last**, **empty** and **single-element** cases.
 --- task
-`MovingAverage(double[] values, int window)` should return the averages of every consecutive group of `window` values: for `{1, 2, 3, 4, 5}` and window 2 → `{1.5, 2.5, 3.5, 4.5}`. Return an empty array if the window is larger than the input. Fix the bugs.
+An FPS counter smooths out jumpy frame times with a moving average. `MovingAverage(double[] values, int window)` should return the averages of every consecutive group of `window` values: for `{1, 2, 3, 4, 5}` and window 2 → `{1.5, 2.5, 3.5, 4.5}`. Return an empty array if the window is larger than the input. Fix the bugs.
 --- starter
 static double[] MovingAverage(double[] values, int window)
 {
@@ -114,7 +116,7 @@ There are `Length - window + 1` windows. The original array was one element shor
 - Forgetting the too-large window case.
 
 === lesson cs-17-03
-title: Trace the battery bug
+title: Trace the stamina bug
 type: debug
 difficulty: 2
 minutes: 8
@@ -125,37 +127,37 @@ Use temporary output to trace values and find a logic error.
 When results are wrong but nothing crashes, print intermediate values:
 
 ```csharp
-Console.WriteLine($"DEBUG leg={distance} uphill={uphill} battery={battery}");
+Console.WriteLine($"DEBUG leg={distance} uphill={uphill} stamina={stamina}");
 ```
 
-Compare each line with what you expected; the first mismatch points to the bug. Remove the debug output afterwards.
+Compare each line with what you expected; the first mismatch points to the bug. Remove the debug output afterwards. In Godot you'd use `GD.Print(...)` and in Unity `Debug.Log(...)` for the same job.
 --- task
-`BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)` should subtract 2% per km (3% if uphill) for **each** leg, never going below 0. Fix it.
+In an open-world game, running drains stamina. `StaminaAfterTrip(int start, (int Distance, bool Uphill)[] legs)` should subtract 2 stamina per metre-block run (3 if uphill) for **each** leg of the run, never going below 0. Fix it.
 
 ```csharp
-BatteryAfterTrip(100, new[] { (10, false), (5, true) })   // 65
+StaminaAfterTrip(100, new[] { (10, false), (5, true) })   // 65
 ```
 --- starter
-static int BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)
+static int StaminaAfterTrip(int start, (int Distance, bool Uphill)[] legs)
 {
-    int battery = start;
+    int stamina = start;
     foreach (var leg in legs)
     {
         int cost = leg.Uphill ? 3 : 2;
-        battery = start - leg.Distance * cost;
+        stamina = start - leg.Distance * cost;
     }
-    return Math.Max(battery, 0);
+    return Math.Max(stamina, 0);
 }
 --- solution
-static int BatteryAfterTrip(int start, (int Distance, bool Uphill)[] legs)
+static int StaminaAfterTrip(int start, (int Distance, bool Uphill)[] legs)
 {
-    int battery = start;
+    int stamina = start;
     foreach (var leg in legs)
     {
         int cost = leg.Uphill ? 3 : 2;
-        battery -= leg.Distance * cost;
+        stamina -= leg.Distance * cost;
     }
-    return Math.Max(battery, 0);
+    return Math.Max(stamina, 0);
 }
 --- tests
 using CodeForge.Testing;
@@ -163,26 +165,26 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("example trip")]
-    public static void Example() => CF.Equal(65, CF.Call<int>("BatteryAfterTrip", 100, new (int, bool)[] { (10, false), (5, true) }));
+    public static void Example() => CF.Equal(65, CF.Call<int>("StaminaAfterTrip", 100, new (int, bool)[] { (10, false), (5, true) }));
 
     [Test("can't go below zero")]
-    public static void Floor() => CF.Equal(0, CF.Call<int>("BatteryAfterTrip", 30, new (int, bool)[] { (10, true), (10, false) }));
+    public static void Floor() => CF.Equal(0, CF.Call<int>("StaminaAfterTrip", 30, new (int, bool)[] { (10, true), (10, false) }));
 
     [Test("many legs", Hidden = true)]
     public static void Many()
     {
-        CF.Equal(76, CF.Call<int>("BatteryAfterTrip", 90, new (int, bool)[] { (1, false), (2, true), (3, false) }));
-        CF.Equal(50, CF.Call<int>("BatteryAfterTrip", 50, new (int, bool)[0]), "no legs");
+        CF.Equal(76, CF.Call<int>("StaminaAfterTrip", 90, new (int, bool)[] { (1, false), (2, true), (3, false) }));
+        CF.Equal(50, CF.Call<int>("StaminaAfterTrip", 50, new (int, bool)[0]), "no legs");
     }
 }
 --- hints
-- Add a debug line inside the loop and run the example — what is `battery` after each leg?
-- Each leg should reduce the *current* battery, not restart from `start`.
-- Use `battery -= leg.Distance * cost;`.
+- Add a debug line inside the loop and run the example — what is `stamina` after each leg?
+- Each leg should reduce the *current* stamina, not restart from `start`.
+- Use `stamina -= leg.Distance * cost;`.
 --- why
 Recomputing from `start` each time meant only the last leg counted. Subtracting from the running total accumulates every leg's cost.
 --- mistakes
-- Clamping inside the loop (fine here, but it changes results if charging legs are added later).
+- Clamping inside the loop (fine here, but it changes results if resting legs that restore stamina are added later).
 - Special-casing the example input.
 
 === lesson cs-17-04
@@ -206,7 +208,7 @@ if (Percent(1, 4) != 25.0) throw new Exception("Percent is broken");
 
 CodeForge compiles in **debug** mode, so asserts are active here.
 --- task
-Write `static double Percent(int part, int whole)` returning `part * 100.0 / whole` rounded to 1 decimal. Guard with exceptions (these must always run):
+A quest log shows how much of each quest is complete. Write `static double Percent(int part, int whole)` returning `part * 100.0 / whole` rounded to 1 decimal. Guard with exceptions (these must always run):
 
 - `whole <= 0` → `ArgumentOutOfRangeException`
 - `part < 0` or `part > whole` → `ArgumentOutOfRangeException`

@@ -1,7 +1,7 @@
 chapter: cs-14
 title: Arrays
 level: beginner
-summary: Store fixed-size sequences in arrays — create, index, loop, search, sort and copy them, and model grids with multidimensional arrays.
+summary: Store a game's lists in arrays: hotbar slots, enemy positions, lap times, quiz questions and tile maps. Create, index, loop, search, sort and copy them, and model level grids with 2D arrays.
 
 === lesson cs-14-01
 title: Creating and indexing arrays
@@ -16,8 +16,8 @@ An **array** holds a fixed number of elements of one type:
 
 ```csharp
 int[] scores = { 72, 95, 88 };          // initialiser
-string[] crew = new string[4];          // 4 elements, all null
-double[] readings = new double[3];      // 3 elements, all 0.0
+string[] party = new string[4];         // 4 elements, all null
+double[] speeds = new double[3];        // 3 elements, all 0.0
 
 scores[0]       // 72 — indexes start at 0
 scores[^1]      // 88 — last element
@@ -27,18 +27,18 @@ scores[1] = 99; // change an element
 
 The **size is fixed** once created. Reading or writing outside `0..Length-1` throws `IndexOutOfRangeException`.
 --- task
-Create `int[] temps = { 21, 19, 25, 30, 18 };`. Replace the **middle** element with `22` (compute the middle index from `Length`), then print the first element, the last element, the length, and the new middle value:
+A hotbar has five slots holding ammo counts: `int[] ammo = { 21, 19, 25, 30, 18 };`. The player picks up ammo, so replace the **middle** slot's count with `22` (compute the middle index from `Length`), then print the first element, the last element, the length, and the new middle value:
 
 ```
 21 18 5 22
 ```
 --- starter
-int[] temps = { 21, 19, 25, 30, 18 };
+int[] ammo = { 21, 19, 25, 30, 18 };
 --- solution
-int[] temps = { 21, 19, 25, 30, 18 };
-int middle = temps.Length / 2;
-temps[middle] = 22;
-Console.WriteLine($"{temps[0]} {temps[^1]} {temps.Length} {temps[middle]}");
+int[] ammo = { 21, 19, 25, 30, 18 };
+int middle = ammo.Length / 2;
+ammo[middle] = 22;
+Console.WriteLine($"{ammo[0]} {ammo[^1]} {ammo.Length} {ammo[middle]}");
 --- tests
 using CodeForge.Testing;
 
@@ -48,16 +48,16 @@ public static class LessonTests
     public static void Output() => CF.Output("21 18 5 22", CF.Run());
 
     [Test("uses Length")]
-    public static void UsesLength() => CF.SourceContains(".Length", "Use temps.Length to find the middle index.");
+    public static void UsesLength() => CF.SourceContains(".Length", "Use ammo.Length to find the middle index.");
 }
 --- hints
-- The middle index is `temps.Length / 2` (integer division → 2).
-- Assign with `temps[middle] = 22;`.
-- The last element is `temps[^1]` or `temps[temps.Length - 1]`.
+- The middle index is `ammo.Length / 2` (integer division → 2).
+- Assign with `ammo[middle] = 22;`.
+- The last element is `ammo[^1]` or `ammo[ammo.Length - 1]`.
 --- why
 With 5 elements, `5 / 2` is 2 — the middle position. Arrays are mutable, so assigning to an index replaces that element.
 --- mistakes
-- `temps[temps.Length]` for the last element — out of range.
+- `ammo[ammo.Length]` for the last element — out of range.
 - Hard-coding index 2 (works here but not for other lengths).
 
 === lesson cs-14-02
@@ -84,20 +84,20 @@ The `Array` class has helpers: `Array.IndexOf(data, value)` returns the first in
 
 From here on, some exercises ask you to complete a **method** — a named, reusable block of code with inputs (parameters) and an output (its return value). The starter already declares it; you write the body and `return` the result. The next chapter explains methods in full.
 --- task
-Write a static method `int[] FlagOutliers(double[] values, double limit)` that returns a **new array** containing the indexes of values whose absolute value exceeds `limit`.
+Games stop updating enemies that are far from the player to save work. Each value in `values` is an enemy's horizontal distance from the player (negative means to the left). Write a static method `int[] OutOfRange(double[] values, double limit)` that returns a **new array** containing the indexes of enemies further away than `limit` on either side (their absolute value exceeds `limit`).
 
 ```csharp
-FlagOutliers(new[] { 0.2, -3.5, 1.0, 4.2 }, 3)   // { 1, 3 }
+OutOfRange(new[] { 0.2, -3.5, 1.0, 4.2 }, 3)   // { 1, 3 }
 ```
 
 Hint: count the matches first so you know how big the result array must be (or use a `List<int>` and convert with `ToArray()`).
 --- starter
-static int[] FlagOutliers(double[] values, double limit)
+static int[] OutOfRange(double[] values, double limit)
 {
     return new int[0];
 }
 --- solution
-static int[] FlagOutliers(double[] values, double limit)
+static int[] OutOfRange(double[] values, double limit)
 {
     int count = 0;
     foreach (double v in values)
@@ -122,14 +122,14 @@ using CodeForge.Testing;
 public static class LessonTests
 {
     [Test("example")]
-    public static void Example() => CF.Sequence(new[] { 1, 3 }, CF.Call<int[]>("FlagOutliers", new[] { 0.2, -3.5, 1.0, 4.2 }, 3.0), "FlagOutliers(...)");
+    public static void Example() => CF.Sequence(new[] { 1, 3 }, CF.Call<int[]>("OutOfRange", new[] { 0.2, -3.5, 1.0, 4.2 }, 3.0), "OutOfRange(...)");
 
     [Test("edge cases", Hidden = true)]
     public static void Edge()
     {
-        CF.Sequence(new int[0], CF.Call<int[]>("FlagOutliers", new double[0], 1.0), "empty array");
-        CF.Sequence(new int[0], CF.Call<int[]>("FlagOutliers", new[] { 3.0, -3.0 }, 3.0), "values equal to the limit");
-        CF.Sequence(new[] { 0, 1, 2 }, CF.Call<int[]>("FlagOutliers", new[] { 9.0, -9.0, 10.0 }, 0.0), "all flagged");
+        CF.Sequence(new int[0], CF.Call<int[]>("OutOfRange", new double[0], 1.0), "empty array");
+        CF.Sequence(new int[0], CF.Call<int[]>("OutOfRange", new[] { 3.0, -3.0 }, 3.0), "values equal to the limit");
+        CF.Sequence(new[] { 0, 1, 2 }, CF.Call<int[]>("OutOfRange", new[] { 9.0, -9.0, 10.0 }, 0.0), "all flagged");
     }
 }
 --- hints
@@ -156,7 +156,7 @@ Sort, reverse and copy arrays without surprises.
 - Arrays are **reference types**: `int[] b = a;` makes `b` another name for the *same* array — changing `b[0]` changes `a[0]`.
 - To copy: `int[] copy = (int[])a.Clone();` or `a.ToArray()` or `a[..]`.
 --- task
-Write `double[] Podium(double[] times)` that returns a **new** array with the three fastest times, fastest first (fewer if the input has fewer than three). It must **not** modify the input array.
+A racing game shows the top three lap times on a podium. Write `double[] Podium(double[] times)` that returns a **new** array with the three fastest times, fastest first (fewer if the input has fewer than three). It must **not** modify the input array.
 --- starter
 static double[] Podium(double[] times)
 {
@@ -230,9 +230,13 @@ grid.GetLength(1)     // columns → 3
 
 Walk it with nested loops over `GetLength(0)` and `GetLength(1)`.
 
-(C# also has **jagged arrays** `int[][]` — arrays of arrays whose rows can differ in length.)
+Tile-based games (platformers, puzzle games, roguelikes) store their levels exactly like this: one number per tile.
+
+(C# also has **jagged arrays** `int[][]`: arrays of arrays whose rows can differ in length.)
 --- task
-A thermal camera returns `double[,]` temperatures. Write `(int Row, int Col) Hottest(double[,] grid)` returning the position of the hottest cell (first one if tied), and `double[] RowAverages(double[,] grid)` returning each row's average rounded to 1 decimal.
+A level designer records a **heat map**: how much damage players took on each tile of a level, as a `double[,]`. Write `(int Row, int Col) Hottest(double[,] grid)` returning the position of the most dangerous tile (first one if tied), and `double[] RowAverages(double[,] grid)` returning each row's average rounded to 1 decimal.
+
+Designers use heat maps like this to find spots in a level that are unfairly hard.
 --- starter
 static (int Row, int Col) Hottest(double[,] grid)
 {
@@ -304,31 +308,31 @@ Comparing against the current best cell (rather than a starting temperature like
 - Starting the best value at 0.
 
 === lesson cs-14-05
-title: Quiz application
+title: Game trivia quiz
 type: project
 difficulty: 3
 minutes: 12
 skills: arrays, loops, user-input
 project: cs-quiz
 --- objective
-Build a small quiz app driven by parallel arrays.
+Build a trivia mini-game driven by parallel arrays.
 --- explain
 **Parallel arrays** keep related data at the same index in different arrays: `questions[i]`, `answers[i]`. (You'll replace this with classes later — a good example of why classes exist!)
 --- task
 Using the provided arrays, ask each question in order (`Q1: <question> `), read an answer, and compare it **case-insensitively** after trimming (`string.Equals(a, b, StringComparison.OrdinalIgnoreCase)`). Print `Correct!` or `Wrong — answer: <answer>`. At the end print `Score: X/3`, followed by `Perfect!` if all were correct.
 
 ```
-Q1: What does CPU stand for? Correct!
-Q2: Which planet is known as the red planet? Wrong — answer: Mars
+Q1: What does NPC stand for? Correct!
+Q2: Which key moves left in WASD controls? Wrong — answer: A
 Q3: How many bits are in a byte? Correct!
 Score: 2/3
 ```
 --- starter
-string[] questions = { "What does CPU stand for?", "Which planet is known as the red planet?", "How many bits are in a byte?" };
-string[] answers = { "Central Processing Unit", "Mars", "8" };
+string[] questions = { "What does NPC stand for?", "Which key moves left in WASD controls?", "How many bits are in a byte?" };
+string[] answers = { "Non-Player Character", "A", "8" };
 --- solution
-string[] questions = { "What does CPU stand for?", "Which planet is known as the red planet?", "How many bits are in a byte?" };
-string[] answers = { "Central Processing Unit", "Mars", "8" };
+string[] questions = { "What does NPC stand for?", "Which key moves left in WASD controls?", "How many bits are in a byte?" };
+string[] answers = { "Non-Player Character", "A", "8" };
 int score = 0;
 for (int i = 0; i < questions.Length; i++)
 {
@@ -351,20 +355,20 @@ using CodeForge.Testing;
 
 public static class LessonTests
 {
-    const string Q1 = "Q1: What does CPU stand for? ";
-    const string Q2 = "Q2: Which planet is known as the red planet? ";
+    const string Q1 = "Q1: What does NPC stand for? ";
+    const string Q2 = "Q2: Which key moves left in WASD controls? ";
     const string Q3 = "Q3: How many bits are in a byte? ";
 
     [Test("mixed answers")]
-    public static void Mixed() => CF.Output($"{Q1}Correct!\n{Q2}Wrong — answer: Mars\n{Q3}Correct!\nScore: 2/3",
-        CF.Run("central processing unit\nVenus\n8"));
+    public static void Mixed() => CF.Output($"{Q1}Correct!\n{Q2}Wrong — answer: A\n{Q3}Correct!\nScore: 2/3",
+        CF.Run("non-player character\nD\n8"));
 
     [Test("perfect score")]
     public static void Perfect() => CF.Output($"{Q1}Correct!\n{Q2}Correct!\n{Q3}Correct!\nScore: 3/3\nPerfect!",
-        CF.Run("  CENTRAL PROCESSING UNIT \nmars\n8"));
+        CF.Run("  NON-PLAYER CHARACTER \na\n8"));
 
     [Test("no answers", Hidden = true)]
-    public static void Empty() => CF.Output($"{Q1}Wrong — answer: Central Processing Unit\n{Q2}Wrong — answer: Mars\n{Q3}Wrong — answer: 8\nScore: 0/3", CF.Run(""));
+    public static void Empty() => CF.Output($"{Q1}Wrong — answer: Non-Player Character\n{Q2}Wrong — answer: A\n{Q3}Wrong — answer: 8\nScore: 0/3", CF.Run(""));
 }
 --- hints
 - Loop with `for (int i = 0; i < questions.Length; i++)` so you can use `i` in both arrays.
