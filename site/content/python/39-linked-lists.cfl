@@ -29,7 +29,7 @@ while node is not None:
 
 Compared with Python lists: inserting at the front is O(1) (no shifting), but reaching the k-th item is O(k) because you must follow the links. Linked structures underlie queues, LRU caches, and the trees and graphs in later chapters.
 --- task
-Write `class LinkedList` with `head` (initially `None`) and methods:
+A snake game's body is a chain of segments, each pointing to the next: a linked list. Write `class LinkedList` with `head` (initially `None`) and methods:
 
 - `push_front(value)` — O(1) insert at the front
 - `append(value)` — insert at the end
@@ -266,7 +266,7 @@ Detect a loop in a linked structure with Floyd's tortoise-and-hare algorithm.
 --- explain
 A bug or corrupted data can make a node point back to an earlier node, creating a **cycle** — traversal never ends. Floyd's algorithm uses two pointers: `slow` moves one step, `fast` moves two. If there's a cycle, `fast` eventually laps `slow` and they meet; if not, `fast` reaches `None`. O(n) time, O(1) memory.
 --- task
-Write `has_cycle(head)` returning `True` if the list starting at `head` contains a cycle. Don't use a set of visited nodes.
+A broken level file can make a patrol route loop forever. Write `has_cycle(head)` returning `True` if the list starting at `head` contains a cycle. Don't use a set of visited nodes.
 --- starter
 class Node:
     def __init__(self, value, next=None):

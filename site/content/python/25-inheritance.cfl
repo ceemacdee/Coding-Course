@@ -1,7 +1,7 @@
 chapter: py-25
 title: Inheritance
 level: intermediate
-summary: Build specialised classes from general ones — subclasses, overriding, super(), isinstance checks and when to prefer composition.
+summary: Build specialised game classes from general ones: archers from entities, aiming turrets with super(), hitbox shapes with isinstance, and when to prefer composition.
 
 === lesson py-25-01
 title: Subclasses
@@ -30,57 +30,57 @@ class Truck(Vehicle):          # Truck inherits from Vehicle
 
 `Truck("Hauler", 6).describe()` works even though `Truck` doesn't define `describe` — Python looks it up in the base class. Inheritance models an **"is-a"** relationship: a truck *is a* vehicle.
 --- task
-Given the `Device` base class, create `Thermometer(Device)` that adds a method `reading_f(celsius)` returning the Fahrenheit value (rounded to 1 decimal) **and** uses the inherited `label()`:
+Given the `Entity` base class, create `Archer(Entity)` that adds a method `arrow_damage(distance)` returning the damage of an arrow shot over `distance` tiles: 50 minus 0.6 per tile, rounded to 1 decimal, **and** uses the inherited `label()`:
 
 ```python
-t = Thermometer("TH-1", "lab")
-t.label()           # "TH-1 [lab]"
-t.reading_f(21.5)   # 70.7
-isinstance(t, Device)   # True
+t = Archer("Robin", "forest")
+t.label()           # "Robin [forest]"
+t.arrow_damage(21.5)   # 37.1
+isinstance(t, Entity)   # True
 ```
 --- starter
-class Device:
-    def __init__(self, name, location):
+class Entity:
+    def __init__(self, name, zone):
         self.name = name
-        self.location = location
+        self.zone = zone
 
     def label(self):
-        return f"{self.name} [{self.location}]"
+        return f"{self.name} [{self.zone}]"
 --- solution
-class Device:
-    def __init__(self, name, location):
+class Entity:
+    def __init__(self, name, zone):
         self.name = name
-        self.location = location
+        self.zone = zone
 
     def label(self):
-        return f"{self.name} [{self.location}]"
+        return f"{self.name} [{self.zone}]"
 
 
-class Thermometer(Device):
-    def reading_f(self, celsius):
-        return round(celsius * 9 / 5 + 32, 1)
+class Archer(Entity):
+    def arrow_damage(self, distance):
+        return round(50 - distance * 0.6, 1)
 --- tests
 @cf.test("inherits label()")
 def _():
-    t = cf.guard(cf.cls("Thermometer"), "TH-1", "lab")
-    cf.equal("TH-1 [lab]", cf.guard(t.label), "label()")
+    t = cf.guard(cf.cls("Archer"), "Robin", "forest")
+    cf.equal("Robin [forest]", cf.guard(t.label), "label()")
 
-@cf.test("adds reading_f()")
+@cf.test("adds arrow_damage()")
 def _():
-    t = cf.guard(cf.cls("Thermometer"), "TH-1", "lab")
-    cf.equal(70.7, cf.guard(t.reading_f, 21.5), "reading_f(21.5)")
+    t = cf.guard(cf.cls("Archer"), "Robin", "forest")
+    cf.equal(37.1, cf.guard(t.arrow_damage, 21.5), "arrow_damage(21.5)")
 
-@cf.test("is a Device")
+@cf.test("is a Entity")
 def _():
-    T, D = cf.cls("Thermometer"), cf.cls("Device")
-    cf.true(issubclass(T, D), "Thermometer should inherit from Device: class Thermometer(Device):")
+    T, D = cf.cls("Archer"), cf.cls("Entity")
+    cf.true(issubclass(T, D), "Archer should inherit from Entity: class Archer(Entity):")
     cf.true("label" not in T.__dict__, "Don't redefine label() — inherit it.")
 --- hints
-- Write `class Thermometer(Device):` — the base class goes in brackets.
-- You don't need an `__init__`: the inherited one already takes name and location.
-- Add only the new method `reading_f`.
+- Write `class Archer(Entity):` — the base class goes in brackets.
+- You don't need an `__init__`: the inherited one already takes name and zone.
+- Add only the new method `arrow_damage`.
 --- why
-Thermometer reuses Device's initialiser and `label` without copying them, and adds behaviour specific to thermometers.
+Archer reuses Entity's initialiser and `label` without copying them, and adds behaviour specific to archers.
 --- mistakes
 - Copy-pasting the base class code instead of inheriting.
 - Forgetting the base class in the brackets.
@@ -113,13 +113,13 @@ class ElectricCar(Vehicle):
 
 Always call `super().__init__(...)` in a subclass initialiser so the base class can initialise its attributes.
 --- task
-Given `Motor`, write `ServoMotor(Motor)` that:
+Given `Tower`, write `Turret(Tower)` that:
 
-- takes an extra `max_angle` parameter (store it) and calls `super().__init__`
+- (a tower defence turret that can aim) takes an extra `max_angle` parameter (store it) and calls `super().__init__`
 - overrides `status()` to return the parent's status plus `" angle=<angle>/<max_angle>"`
 - adds `rotate(angle)` that sets `self.angle`, clamped to `0..max_angle`
 --- starter
-class Motor:
+class Tower:
     def __init__(self, name):
         self.name = name
         self.running = False
@@ -131,7 +131,7 @@ class Motor:
         state = "running" if self.running else "stopped"
         return f"{self.name}: {state}"
 --- solution
-class Motor:
+class Tower:
     def __init__(self, name):
         self.name = name
         self.running = False
@@ -144,7 +144,7 @@ class Motor:
         return f"{self.name}: {state}"
 
 
-class ServoMotor(Motor):
+class Turret(Tower):
     def __init__(self, name, max_angle):
         super().__init__(name)
         self.max_angle = max_angle
@@ -158,15 +158,15 @@ class ServoMotor(Motor):
 --- tests
 @cf.test("status extends the parent")
 def _():
-    s = cf.guard(cf.cls("ServoMotor"), "S1", 180)
-    cf.equal("S1: stopped angle=0/180", cf.guard(s.status), "status()")
+    s = cf.guard(cf.cls("Turret"), "T1", 180)
+    cf.equal("T1: stopped angle=0/180", cf.guard(s.status), "status()")
     cf.guard(s.start)
     cf.guard(s.rotate, 90)
-    cf.equal("S1: running angle=90/180", cf.guard(s.status), "status() after start and rotate(90)")
+    cf.equal("T1: running angle=90/180", cf.guard(s.status), "status() after start and rotate(90)")
 
 @cf.test("rotation is clamped")
 def _():
-    s = cf.guard(cf.cls("ServoMotor"), "S2", 120)
+    s = cf.guard(cf.cls("Turret"), "T2", 120)
     cf.guard(s.rotate, 500)
     cf.equal(120, s.angle, "angle after rotate(500)")
     cf.guard(s.rotate, -10)
@@ -180,7 +180,7 @@ def _():
 - Start with `self.angle = 0`.
 - In `status`, return `super().status() + f" angle=..."`.
 --- why
-`super().__init__` sets up `name` and `running` exactly as `Motor` defines them, and `super().status()` reuses the parent's formatting — so a future change to `Motor` automatically applies to servos too.
+`super().__init__` sets up `name` and `running` exactly as `Tower` defines them, and `super().status()` reuses the parent's formatting — so a future change to `Tower` automatically applies to servos too.
 --- mistakes
 - Forgetting `super().__init__(name)`, so `self.running` doesn't exist.
 - Duplicating the parent's status logic instead of calling it.
@@ -200,7 +200,7 @@ Use them sparingly: if you find yourself writing long `if isinstance(...) elif i
 
 All classes ultimately inherit from `object`.
 --- task
-Create `Shape` with `area()` returning `0` and `describe()` returning `"<ClassName> with area <area rounded to 2>"` (use `type(self).__name__`). Create `Circle(r)`, `Rectangle(w, h)` and `Square(side)`, where **Square inherits from Rectangle**. Each overrides `area()` as needed. Then write `total_area(shapes)` summing areas, rounded to 2 decimals.
+Collision shapes (hitboxes) come in several kinds. Create `Shape` with `area()` returning `0` and `describe()` returning `"<ClassName> with area <area rounded to 2>"` (use `type(self).__name__`). Create `Circle(r)`, `Rectangle(w, h)` and `Square(side)`, where **Square inherits from Rectangle**. Each overrides `area()` as needed. Then write `total_area(shapes)` summing areas, rounded to 2 decimals.
 --- starter
 import math
 
@@ -285,9 +285,9 @@ Deep inheritance trees become rigid: a change in a base class ripples through ev
 --- question
 Which relationship should be modelled with composition?
 [ ] `Dog` and `Animal`
-[x] `Robot` and `Battery`
+[x] `Hero` and `Inventory`
 [ ] `Square` and `Shape`
-> A robot *has a* battery; it isn't a kind of battery.
+> A hero *has an* inventory; it isn't a kind of inventory.
 --- predict
 What does this print?
 ```python

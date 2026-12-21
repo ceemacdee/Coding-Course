@@ -30,7 +30,7 @@ def has_pair_with_sum(sorted_vals, target):
 
 Each step discards one candidate, so the loop runs at most n times.
 --- task
-Write `closest_pair(sorted_vals, target)` returning the pair `(a, b)` (with `a <= b`, from different positions) whose sum is **closest** to `target`; if several are equally close, return the first one found by the two-pointer scan. Return `None` for fewer than two values. Use two pointers.
+A player needs to heal as close to `target` HP as possible by drinking two potions from a sorted list of potion strengths. Write `closest_pair(sorted_vals, target)` returning the pair `(a, b)` (with `a <= b`, from different positions) whose sum is **closest** to `target`; if several are equally close, return the first one found by the two-pointer scan. Return `None` for fewer than two values. Use two pointers.
 --- starter
 def closest_pair(sorted_vals, target):
     # Use two pointers: one at each end of the sorted list.
@@ -102,7 +102,7 @@ def max_window_sum(values, k):
     return best
 ```
 --- task
-Write `longest_unique(s)` returning the length of the longest substring with **no repeated characters** (e.g. `"abcabcbb"` → 3). Use a sliding window with a dict of last-seen positions, so the whole string is scanned once.
+A fighting game rewards the longest run of moves without repeating one. Each move is one character in a string. Write `longest_unique(s)` returning the length of the longest substring with **no repeated characters** (e.g. `"abcabcbb"` → 3). Use a sliding window with a dict of last-seen positions, so the whole string is scanned once.
 --- starter
 def longest_unique(s):
     # Brute force would check every substring — O(n³). Use a sliding window instead.
@@ -156,7 +156,7 @@ Classic success: **interval scheduling** — choose the maximum number of non-ov
 
 Classic failure: making change with coins `[1, 3, 4]` for 6 — greedy picks 4+1+1 (3 coins) but 3+3 (2 coins) is optimal. (Dynamic programming, two chapters on, handles that.)
 --- task
-A robot arm can do one job at a time. Each job is `(name, start, end)`. Write `max_jobs(jobs)` returning the names of a **maximum-size** set of non-overlapping jobs (a job may start exactly when another ends), using the earliest-finish greedy strategy, in the order they're performed.
+A hero can do one quest at a time. Each quest is `(name, start, end)` in game hours. Write `max_jobs(jobs)` returning the names of a **maximum-size** set of non-overlapping jobs (a job may start exactly when another ends), using the earliest-finish greedy strategy, in the order they're performed.
 --- starter
 def max_jobs(jobs):
     return [name for name, start, end in sorted(jobs, key=lambda j: j[1])]
@@ -172,8 +172,8 @@ def max_jobs(jobs):
 --- tests
 @cf.test("schedules the maximum number")
 def _():
-    jobs = [("weld", 1, 4), ("scan", 3, 5), ("paint", 0, 6), ("drill", 5, 7), ("test", 3, 9), ("pack", 5, 9), ("label", 6, 10), ("ship", 8, 11)]
-    cf.equal(["weld", "drill", "ship"], cf.call("max_jobs", jobs))
+    jobs = [("rats", 1, 4), ("herbs", 3, 5), ("escort", 0, 6), ("boss", 5, 7), ("fishing", 3, 9), ("mining", 5, 9), ("race", 6, 10), ("dragon", 8, 11)]
+    cf.equal(["rats", "boss", "dragon"], cf.call("max_jobs", jobs))
 
 @cf.test("touching jobs and empty input", hidden=True)
 def _():

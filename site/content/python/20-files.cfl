@@ -1,7 +1,7 @@
 chapter: py-20
 title: File handling (virtual files)
 level: intermediate
-summary: Read and write text files with open() and with-blocks, process files line by line, append logs, and manage paths with pathlib — on CodeForge's in-browser file system.
+summary: Read and write game files (quest logs, score files, server logs) with open() and with-blocks, process them line by line, and manage folders with pathlib, on CodeForge's in-browser file system.
 
 === lesson py-20-01
 title: Writing and reading files
@@ -29,11 +29,11 @@ with open("notes.txt") as f:
 
 **About CodeForge files:** your code runs in a virtual, in-memory file system inside the browser. Files your program creates exist while it runs (the project folder is the current directory), so every file operation here is real Python — it just isn't your computer's hard drive.
 --- task
-Write `save_log(path, entries)` that writes each entry on its own line to `path` (overwriting the file), and `load_log(path)` that returns the lines as a list **without** the trailing newlines.
+Your RPG keeps a quest journal on disk. Write `save_log(path, entries)` that writes each entry on its own line to `path` (overwriting the file), and `load_log(path)` that returns the lines as a list **without** the trailing newlines.
 
 ```python
-save_log("mission.log", ["launch", "orbit", "landing"])
-load_log("mission.log")   # ["launch", "orbit", "landing"]
+save_log("quest.log", ["enter cave", "defeat boss", "loot chest"])
+load_log("quest.log")   # ["enter cave", "defeat boss", "loot chest"]
 ```
 --- starter
 def save_log(path, entries):
@@ -55,8 +55,8 @@ def load_log(path):
 --- tests
 @cf.test("round trip")
 def _():
-    cf.call("save_log", "mission.log", ["launch", "orbit", "landing"])
-    cf.equal(["launch", "orbit", "landing"], cf.call("load_log", "mission.log"))
+    cf.call("save_log", "quest.log", ["enter cave", "defeat boss", "loot chest"])
+    cf.equal(["enter cave", "defeat boss", "loot chest"], cf.call("load_log", "quest.log"))
 
 @cf.test("file format is one entry per line")
 def _():
@@ -103,25 +103,25 @@ with open("data.txt") as f:
 
 That's how you process files far bigger than RAM. Strip each line, skip blanks and comments, and handle malformed rows gracefully.
 --- task
-`sensor.txt` holds one temperature per line, with blank lines, `#` comments and occasional garbage. Write `average_temperature(path)` returning `(average, valid_count, bad_count)` with the average rounded to 2 decimals (or `None` if no valid readings). Blank lines and comments aren't counted as bad.
+`scores.txt` holds one round score per line (penalties are negative), with blank lines, `#` comments and occasional garbage from a hand-edited file. Write `average_score(path)` returning `(average, valid_count, bad_count)` with the average rounded to 2 decimals (or `None` if no valid scores). Blank lines and comments aren't counted as bad.
 
 A sample file is created for you by the starter so you can test with **Run**.
 --- starter
-with open("sensor.txt", "w") as f:
-    f.write("# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+with open("scores.txt", "w") as f:
+    f.write("# round 1\n21.5\n22.0\n\nERR\n23.5\n# end\n")
 
 
-def average_temperature(path):
+def average_score(path):
     pass
 
 
-print(average_temperature("sensor.txt"))
+print(average_score("scores.txt"))
 --- solution
-with open("sensor.txt", "w") as f:
-    f.write("# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+with open("scores.txt", "w") as f:
+    f.write("# round 1\n21.5\n22.0\n\nERR\n23.5\n# end\n")
 
 
-def average_temperature(path):
+def average_score(path):
     total = 0.0
     valid = 0
     bad = 0
@@ -139,7 +139,7 @@ def average_temperature(path):
     return average, valid, bad
 
 
-print(average_temperature("sensor.txt"))
+print(average_score("scores.txt"))
 --- tests
 def write(name, text):
     with open(name, "w") as f:
@@ -147,18 +147,18 @@ def write(name, text):
 
 @cf.test("sample file")
 def _():
-    write("t1.txt", "# morning readings\n21.5\n22.0\n\nERR\n23.5\n# end\n")
-    cf.equal((22.33, 3, 1), cf.call("average_temperature", "t1.txt"))
+    write("t1.txt", "# round 1\n21.5\n22.0\n\nERR\n23.5\n# end\n")
+    cf.equal((22.33, 3, 1), cf.call("average_score", "t1.txt"))
 
-@cf.test("no valid readings")
+@cf.test("no valid scores")
 def _():
     write("t2.txt", "# nothing\n\nN/A\n")
-    cf.equal((None, 0, 1), cf.call("average_temperature", "t2.txt"))
+    cf.equal((None, 0, 1), cf.call("average_score", "t2.txt"))
 
 @cf.test("whitespace and negatives", hidden=True)
 def _():
     write("t3.txt", "  -5  \n5\n\t\n10.5x\n")
-    cf.equal((0.0, 2, 1), cf.call("average_temperature", "t3.txt"))
+    cf.equal((0.0, 2, 1), cf.call("average_score", "t3.txt"))
 --- hints
 - Loop `for line in f:` and `strip()` each line.
 - `continue` past blank lines and lines starting with `#`.
@@ -166,7 +166,7 @@ def _():
 --- why
 Line-by-line iteration keeps memory use constant. Stripping first means indented or padded lines still parse, and `try`/`except` turns garbage into a statistic instead of a crash.
 --- mistakes
-- Dividing by zero when there are no valid readings.
+- Dividing by zero when there are no valid scores.
 - Counting comments or blank lines as bad data.
 
 === lesson py-20-03
@@ -195,7 +195,7 @@ for p in sorted(logs.glob("*.log")):   # find files
     print(p.name)
 ```
 --- task
-Write `log_event(folder, day, message)` that appends `message` as a new line to the file `<folder>/<day>.log`, creating the folder if needed. Then write `list_logs(folder)` that returns a **sorted** list of `(file_name, line_count)` tuples for every `.log` file in the folder.
+Your game server writes one log file per day. Write `log_event(folder, day, message)` that appends `message` as a new line to the file `<folder>/<day>.log`, creating the folder if needed. Then write `list_logs(folder)` that returns a **sorted** list of `(file_name, line_count)` tuples for every `.log` file in the folder.
 --- starter
 from pathlib import Path
 

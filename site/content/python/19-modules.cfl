@@ -26,11 +26,11 @@ import datetime as dt          # alias: dt.date(...)
 
 Useful modules: `math`, `random`, `statistics`, `datetime`, `collections`, `itertools`, `json`, `csv`, `re`, `pathlib`.
 --- task
-Write `summarize(values)` that returns a dict with:
+Your game keeps a list of a player's scores. Write `summarize(values)` that returns a dict with:
 
 - `"mean"` and `"median"` from the `statistics` module (rounded to 2 decimals)
 - `"stdev"` — the sample standard deviation from `statistics`, rounded to 2 decimals (`0.0` if fewer than 2 values)
-- `"hypot"` — `math.hypot` of the first two values (the length of the vector)
+- `"hypot"` — `math.hypot` of the first two values (the length of the vector, as when you treat them as a velocity `(vx, vy)`)
 
 ```python
 summarize([3, 4, 5, 10])
@@ -85,7 +85,7 @@ skills: modules, functions
 --- objective
 Split code across files and import your own module.
 --- explain
-Any `.py` file is a module. If `geometry.py` sits next to `main.py`, you can write:
+Any `.py` file is a module. If `geometry.py` sits next to `main.py` (in a game, think `player.py`, `enemies.py`, `geometry.py`), you can write:
 
 ```python
 # main.py
@@ -97,7 +97,7 @@ Splitting code into modules keeps files focused: one module per topic, easy to t
 
 This lesson has **two files**. Switch between them with the tabs above the editor (and use **+** to add files in your own projects).
 --- task
-In `geometry.py`, implement `circle_area(r)` (π r²) and `rectangle_area(w, h)`. In `main.py`, import the module and print:
+A game's hitbox maths lives in its own module. In `geometry.py`, implement `circle_area(r)` (π r²) and `rectangle_area(w, h)`. In `main.py`, import the module and print:
 
 ```
 Circle: 12.566
@@ -177,7 +177,7 @@ if __name__ == "__main__":
 
 The guarded code runs when you execute the file, but **not** when another file (or a test) imports it. This is the standard way to write reusable modules with a demo or command-line entry point.
 --- task
-`converter.py` has useful functions, but importing it currently prints a demo and asks for input. Wrap the demo code in a `main()` function and call it under the `__main__` guard. `main.py` imports `converter` and should print **only**:
+`converter.py` from your racing game has useful functions, but importing it currently prints a demo and asks for input. Wrap the demo code in a `main()` function and call it under the `__main__` guard. `main.py` imports `converter` and should print **only**:
 
 ```
 5 km = 3.11 miles
@@ -248,11 +248,11 @@ type: quiz
 minutes: 5
 skills: modules
 --- explain
-A **package** is a folder of modules (traditionally with an `__init__.py`). You import from it with dots: `from shapes.circle import area`.
+A **package** is a folder of modules (traditionally with an `__init__.py`). You import from it with dots: `from enemies.goblin import Goblin`.
 
 The standard library's `collections` module is worth knowing early:
 
-- `Counter` — counts hashable items: `Counter("banana")` → `{'a': 3, 'n': 2, 'b': 1}`
+- `Counter` — counts hashable items: `Counter(["sword", "bow", "sword"])` → `{'sword': 2, 'bow': 1}`
 - `defaultdict` — a dict that creates missing values automatically: `defaultdict(list)`
 - `namedtuple` — tuples with named fields
 - `deque` — a fast double-ended queue
@@ -269,7 +269,7 @@ What does this print?
 ```python
 from collections import defaultdict
 groups = defaultdict(list)
-for word in ["apple", "avocado", "banana", "blueberry", "cherry"]:
+for word in ["archer", "assassin", "bard", "berserker", "cleric"]:
     groups[word[0]].append(word)
 print(dict(groups))
 ```

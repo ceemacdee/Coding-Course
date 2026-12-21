@@ -28,48 +28,48 @@ Hints are stored in the function's `__annotations__`.
 --- task
 Add type hints to the three functions (don't change their behaviour):
 
-- `fahrenheit(celsius)` takes and returns a float
+- `crit_damage(damage)` takes and returns a float
 - `label(name, count)` takes a str and an int, returns a str
-- `log_reading(value)` takes a float and returns nothing (`None`)
+- `log_damage(value)` takes a float and returns nothing (`None`)
 --- starter
-def fahrenheit(celsius):
-    return celsius * 9 / 5 + 32
+def crit_damage(damage):
+    return damage * 1.5 + 10
 
 
 def label(name, count):
     return f"{name} x{count}"
 
 
-def log_reading(value):
-    print(f"reading: {value}")
+def log_damage(value):
+    print(f"damage: {value}")
 --- solution
-def fahrenheit(celsius: float) -> float:
-    return celsius * 9 / 5 + 32
+def crit_damage(damage: float) -> float:
+    return damage * 1.5 + 10
 
 
 def label(name: str, count: int) -> str:
     return f"{name} x{count}"
 
 
-def log_reading(value: float) -> None:
-    print(f"reading: {value}")
+def log_damage(value: float) -> None:
+    print(f"damage: {value}")
 --- tests
-@cf.test("fahrenheit is annotated")
+@cf.test("crit_damage is annotated")
 def _():
-    cf.equal({"celsius": float, "return": float}, cf.fn("fahrenheit").__annotations__, "fahrenheit annotations")
+    cf.equal({"damage": float, "return": float}, cf.fn("crit_damage").__annotations__, "crit_damage annotations")
 
 @cf.test("label is annotated")
 def _():
     cf.equal({"name": str, "count": int, "return": str}, cf.fn("label").__annotations__, "label annotations")
 
-@cf.test("log_reading returns None")
+@cf.test("log_damage returns None")
 def _():
-    cf.equal({"value": float, "return": None}, cf.fn("log_reading").__annotations__, "log_reading annotations")
+    cf.equal({"value": float, "return": None}, cf.fn("log_damage").__annotations__, "log_damage annotations")
 
 @cf.test("behaviour unchanged", hidden=True)
 def _():
-    cf.near(212.0, cf.call("fahrenheit", 100.0))
-    cf.equal("bolt x3", cf.call("label", "bolt", 3))
+    cf.near(160.0, cf.call("crit_damage", 100.0))
+    cf.equal("arrow x3", cf.call("label", "arrow", 3))
 --- hints
 - Parameters: `name: type`. Return: `-> type` before the colon.
 - A function that returns nothing is annotated `-> None`.
@@ -103,21 +103,21 @@ A value that might be missing is `X | None` (older code: `Optional[X]` from `typ
 def find(name: str) -> dict[str, str] | None: ...
 ```
 
-`int | float` means "either type". Type aliases give long types a name: `Reading = tuple[str, float]`.
+`int | float` means "either type". Type aliases give long types a name: `Score = tuple[str, float]`.
 --- task
-Write `find_sensor(sensors: list[dict[str, float]], name: str) -> dict[str, float] | None` returning the first sensor dict whose `"name"` matches, or `None`. Also write `bounds(values: list[float]) -> tuple[float, float] | None` returning `(min, max)` or `None` for an empty list. Annotate exactly as shown.
+Write `find_player(players: list[dict[str, float]], name: str) -> dict[str, float] | None` returning the first player dict whose `"name"` matches, or `None`. Also write `bounds(values: list[float]) -> tuple[float, float] | None` returning `(min, max)` or `None` for an empty list. Annotate exactly as shown.
 --- starter
-def find_sensor(sensors, name):
+def find_player(players, name):
     pass
 
 
 def bounds(values):
     pass
 --- solution
-def find_sensor(sensors: list[dict[str, float]], name: str) -> dict[str, float] | None:
-    for sensor in sensors:
-        if sensor.get("name") == name:
-            return sensor
+def find_player(players: list[dict[str, float]], name: str) -> dict[str, float] | None:
+    for player in players:
+        if player.get("name") == name:
+            return player
     return None
 
 
@@ -131,8 +131,8 @@ import typing
 @cf.test("behaviour")
 def _():
     data = [{"name": "a", "v": 1.0}, {"name": "b", "v": 2.0}]
-    cf.equal({"name": "b", "v": 2.0}, cf.call("find_sensor", data, "b"))
-    cf.equal(None, cf.call("find_sensor", data, "zz"), "missing sensor")
+    cf.equal({"name": "b", "v": 2.0}, cf.call("find_player", data, "b"))
+    cf.equal(None, cf.call("find_player", data, "zz"), "missing player")
     cf.equal((1.5, 9.0), cf.call("bounds", [3.0, 9.0, 1.5]))
     cf.equal(None, cf.call("bounds", []), "empty list")
 
@@ -141,12 +141,12 @@ def _():
     hints = typing.get_type_hints(cf.fn("bounds"))
     cf.equal(list[float], hints.get("values"), "bounds 'values' annotation")
     cf.equal(tuple[float, float] | None, hints.get("return"), "bounds return annotation")
-    h2 = typing.get_type_hints(cf.fn("find_sensor"))
-    cf.equal(dict[str, float] | None, h2.get("return"), "find_sensor return annotation")
+    h2 = typing.get_type_hints(cf.fn("find_player"))
+    cf.equal(dict[str, float] | None, h2.get("return"), "find_player return annotation")
 --- hints
 - `list[float]` and `tuple[float, float]` use square brackets.
 - Optional results are written `... | None`.
-- Return `None` explicitly at the end of `find_sensor`.
+- Return `None` explicitly at the end of `find_player`.
 --- why
 The annotations tell readers and type checkers exactly what goes in and out — including that callers must handle a possible `None` result.
 --- mistakes

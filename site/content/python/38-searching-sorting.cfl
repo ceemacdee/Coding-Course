@@ -30,7 +30,7 @@ def binary_search(items, target):
 
 A million items need at most 20 comparisons.
 --- task
-Write `first_at_least(items, target)` returning the index of the **first** element that is `>= target` in a sorted list (or `len(items)` if none), using your own binary search (not `bisect`). This "lower bound" search also works with duplicates.
+XP thresholds for each level are stored in a sorted list. Write `first_at_least(items, target)` returning the index of the **first** element that is `>= target` in a sorted list (or `len(items)` if none), using your own binary search (not `bisect`). This "lower bound" search also works with duplicates.
 
 ```python
 first_at_least([1, 3, 3, 3, 8], 3)   # 1
@@ -104,7 +104,7 @@ Implement merge sort, a stable O(n log n) divide-and-conquer sort.
 
 Merging two sorted lists takes O(n), and there are log n levels of splitting, so the total is **O(n log n)** in every case. Merge sort is **stable**: equal elements keep their original order — important when sorting records by one field after another.
 --- task
-Write `merge_sort(items, key=lambda x: x)` returning a **new** sorted list, stable, without using `sorted` or `.sort()`. Write a helper `merge(left, right, key)`.
+Leaderboards need a stable sort so tied players keep their order. Write `merge_sort(items, key=lambda x: x)` returning a **new** sorted list, stable, without using `sorted` or `.sort()`. Write a helper `merge(left, right, key)`.
 --- starter
 def merge_sort(items, key=lambda x: x):
     return items
@@ -139,8 +139,8 @@ def _():
 
 @cf.test("stable with a key")
 def _():
-    people = [("Ada", 36), ("Alan", 41), ("Grace", 36), ("Linus", 41), ("Bo", 20)]
-    cf.equal([("Bo", 20), ("Ada", 36), ("Grace", 36), ("Alan", 41), ("Linus", 41)], cf.call("merge_sort", people, lambda p: p[1]))
+    people = [("Aria", 36), ("Axel", 41), ("Mira", 36), ("Zed", 41), ("Bo", 20)]
+    cf.equal([("Bo", 20), ("Aria", 36), ("Mira", 36), ("Axel", 41), ("Zed", 41)], cf.call("merge_sort", people, lambda p: p[1]))
 
 @cf.test("random data and no built-in sort", hidden=True)
 def _():

@@ -72,7 +72,7 @@ b_set = set(b_list)
 common = [x for x in a if x in b_set]
 ```
 --- task
-`find_duplicates_slow` returns the values that appear more than once, in order of their **second** appearance. Write `find_duplicates(values)` with the same result in O(n) time.
+Your save-file checker looks for duplicate item ids. `find_duplicates_slow` returns the values that appear more than once, in order of their **second** appearance. Write `find_duplicates(values)` with the same result in O(n) time.
 
 ```python
 find_duplicates([3, 1, 3, 2, 1, 3])   # [3, 1]

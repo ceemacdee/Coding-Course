@@ -16,7 +16,7 @@ A **stack** is LIFO — the last item pushed is the first popped. Python lists m
 
 Stacks naturally match **nesting**: every opening bracket is pushed; each closing bracket must match the most recent unmatched opener — the top of the stack. Compilers, JSON parsers and HTML validators all do this.
 --- task
-Write `check_brackets(text)` returning `None` if `()`, `[]` and `{}` are balanced and correctly nested, otherwise the **index** of the first problem: a closing bracket that doesn't match, or (if openers are left over) the index of the first unclosed opener. Other characters are ignored.
+Your game's mod scripting language needs a syntax check. Write `check_brackets(text)` returning `None` if `()`, `[]` and `{}` are balanced and correctly nested, otherwise the **index** of the first problem: a closing bracket that doesn't match, or (if openers are left over) the index of the first unclosed opener. Other characters are ignored.
 
 ```python
 check_brackets("f(a[1]) {x}")   # None
@@ -71,7 +71,7 @@ In **postfix notation** operators come after operands: `3 4 + 2 *` means `(3 + 4
 
 Calculators (and the bytecode Python runs!) work on this principle.
 --- task
-Write `eval_rpn(expression)` for space-separated tokens supporting `+ - * /` (true division) and numbers (ints or decimals, possibly negative). Raise `ValueError` for malformed expressions (not enough operands, or leftover values).
+Your dev console has a tiny calculator. Write `eval_rpn(expression)` for space-separated tokens supporting `+ - * /` (true division) and numbers (ints or decimals, possibly negative). Raise `ValueError` for malformed expressions (not enough operands, or leftover values).
 --- starter
 def eval_rpn(expression):
     return eval(expression)
@@ -119,7 +119,7 @@ Each operator consumes the two most recent values and produces one, so a well-fo
 - Using `eval` — unsafe on untrusted input, and it doesn't understand postfix anyway.
 
 === lesson py-40-03
-title: A fair print queue
+title: Round-robin turns
 type: code
 difficulty: 3
 minutes: 9
@@ -131,7 +131,7 @@ A **queue** is FIFO — first in, first out. Use `collections.deque` (`append` /
 
 **Round-robin scheduling** gives each job a fixed time slice: process a job for up to `slice` units; if it isn't finished, it goes to the back of the queue. Operating systems schedule processes this way so no job hogs the CPU.
 --- task
-Write `round_robin(jobs, time_slice)` where `jobs` is a list of `(name, units_needed)`. Return the list of job names in the order they **finish**.
+A strategy game's server shares CPU time between AI players in turns. Write `round_robin(jobs, time_slice)` where `jobs` is a list of `(name, units_needed)`. Return the list of job names in the order they **finish**.
 
 ```python
 round_robin([("A", 3), ("B", 5), ("C", 1)], 2)   # ["C", "A", "B"]

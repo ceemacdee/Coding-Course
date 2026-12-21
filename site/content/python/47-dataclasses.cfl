@@ -18,16 +18,16 @@ Classes that mainly hold data need a lot of boilerplate. `@dataclass` generates 
 from dataclasses import dataclass, field
 
 @dataclass
-class Sensor:
+class Player:
     name: str
-    unit: str = "C"
-    readings: list[float] = field(default_factory=list)   # a NEW list per instance
+    level: int = 1
+    scores: list[int] = field(default_factory=list)   # a NEW list per instance
 
-    def latest(self):
-        return self.readings[-1] if self.readings else None
+    def best(self):
+        return max(self.scores) if self.scores else None
 ```
 
-You get `__init__`, a readable `__repr__` and value-based `__eq__` automatically. Never use a mutable default like `readings: list = []` — all instances would share it; `field(default_factory=list)` creates a fresh one each time.
+You get `__init__`, a readable `__repr__` and value-based `__eq__` automatically. Never use a mutable default like `scores: list = []` — all instances would share it; `field(default_factory=list)` creates a fresh one each time.
 --- task
 Write `@dataclass class InventoryItem` with fields `name: str`, `unit_price: float`, `quantity: int = 0` and `tags: list[str]` defaulting to a new empty list. Add methods `total_value()` (rounded to 2 decimals) and `restock(n)`.
 --- starter
@@ -59,9 +59,9 @@ import dataclasses
 @cf.test("generated init, repr and eq")
 def _():
     I = cf.cls("InventoryItem")
-    a = cf.guard(I, "bolt", 0.1, 40)
-    cf.equal("InventoryItem(name='bolt', unit_price=0.1, quantity=40, tags=[])", repr(a))
-    cf.true(a == cf.guard(I, "bolt", 0.1, 40), "equal items compare equal")
+    a = cf.guard(I, "arrow", 0.1, 40)
+    cf.equal("InventoryItem(name='arrow', unit_price=0.1, quantity=40, tags=[])", repr(a))
+    cf.true(a == cf.guard(I, "arrow", 0.1, 40), "equal items compare equal")
     cf.equal(4.0, cf.guard(a.total_value))
 
 @cf.test("tags are not shared between instances")
@@ -109,19 +109,19 @@ class Version:
 
 `dataclasses.asdict(obj)` converts to a dict (handy for JSON) and `dataclasses.replace(obj, field=new)` makes a modified copy of a frozen instance.
 --- task
-Write `@dataclass(frozen=True, order=True) class Reading` with fields `timestamp: int`, `sensor: str`, `value: float`. Validate in `__post_init__`: timestamp ≥ 0 and sensor not empty (`ValueError`). Then write `to_json(readings)` returning a JSON array of the readings **sorted**, using `asdict`.
+Write `@dataclass(frozen=True, order=True) class ScoreEvent` (one scoring event in a match replay) with fields `timestamp: int`, `player: str` (the player), `value: float`. Validate in `__post_init__`: timestamp ≥ 0 and player not empty (`ValueError`). Then write `to_json(events)` returning a JSON array of the events **sorted**, using `asdict`.
 --- starter
 from dataclasses import dataclass
 
 
 @dataclass
-class Reading:
+class ScoreEvent:
     timestamp: int
-    sensor: str
+    player: str
     value: float
 
 
-def to_json(readings):
+def to_json(events):
     return "[]"
 --- solution
 import json
@@ -129,43 +129,43 @@ from dataclasses import dataclass, asdict
 
 
 @dataclass(frozen=True, order=True)
-class Reading:
+class ScoreEvent:
     timestamp: int
-    sensor: str
+    player: str
     value: float
 
     def __post_init__(self):
         if self.timestamp < 0:
             raise ValueError("timestamp must be >= 0")
-        if not self.sensor:
-            raise ValueError("sensor name required")
+        if not self.player:
+            raise ValueError("player name required")
 
 
-def to_json(readings):
-    return json.dumps([asdict(r) for r in sorted(readings)])
+def to_json(events):
+    return json.dumps([asdict(r) for r in sorted(events)])
 --- tests
 import dataclasses
 
 @cf.test("sorted JSON")
 def _():
-    R = cf.cls("Reading")
-    rs = [cf.guard(R, 20, "T1", 21.5), cf.guard(R, 10, "T2", 19.0), cf.guard(R, 10, "T1", 18.5)]
-    cf.equal('[{"timestamp": 10, "sensor": "T1", "value": 18.5}, {"timestamp": 10, "sensor": "T2", "value": 19.0}, {"timestamp": 20, "sensor": "T1", "value": 21.5}]', cf.call("to_json", rs))
+    R = cf.cls("ScoreEvent")
+    rs = [cf.guard(R, 20, "P1", 21.5), cf.guard(R, 10, "P2", 19.0), cf.guard(R, 10, "P1", 18.5)]
+    cf.equal('[{"timestamp": 10, "player": "P1", "value": 18.5}, {"timestamp": 10, "player": "P2", "value": 19.0}, {"timestamp": 20, "player": "P1", "value": 21.5}]', cf.call("to_json", rs))
 
 @cf.test("frozen and validated")
 def _():
-    R = cf.cls("Reading")
-    r = cf.guard(R, 1, "T1", 2.0)
+    R = cf.cls("ScoreEvent")
+    r = cf.guard(R, 1, "P1", 2.0)
     cf.raises(dataclasses.FrozenInstanceError, setattr, r, "value", 3.0, what="assigning to a frozen field")
-    cf.raises(ValueError, R, -1, "T1", 0.0, what="negative timestamp")
-    cf.raises(ValueError, R, 1, "", 0.0, what="empty sensor")
-    cf.equal(1, len({r, cf.guard(R, 1, "T1", 2.0)}), "frozen readings are hashable")
+    cf.raises(ValueError, R, -1, "P1", 0.0, what="negative timestamp")
+    cf.raises(ValueError, R, 1, "", 0.0, what="empty player")
+    cf.equal(1, len({r, cf.guard(R, 1, "P1", 2.0)}), "frozen events are hashable")
 --- hints
 - `@dataclass(frozen=True, order=True)`.
 - Raise `ValueError` inside `__post_init__(self)`.
-- `json.dumps([asdict(r) for r in sorted(readings)])`.
+- `json.dumps([asdict(r) for r in sorted(events)])`.
 --- why
-`order=True` compares `(timestamp, sensor, value)` tuples, so sorting orders by time then sensor. Frozen instances can't be modified after validation, so they always stay valid — and they're hashable.
+`order=True` compares `(timestamp, player, value)` tuples, so sorting orders by time then player. Frozen instances can't be modified after validation, so they always stay valid — and they're hashable.
 --- mistakes
 - Trying to "fix" values inside `__post_init__` of a frozen dataclass with normal assignment (it raises).
 - Declaring fields in a different order, which changes the sort order.

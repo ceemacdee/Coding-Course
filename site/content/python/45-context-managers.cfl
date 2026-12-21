@@ -34,14 +34,14 @@ class Timer:
 
 `__exit__` receives the exception details (or `None`s). Returning `True` suppresses the exception — use that sparingly.
 --- task
-Write `class PowerRail(name, log)` modelling a lab power supply: `__enter__` appends `"<name> ON"` to the `log` list and returns `self`; `__exit__` appends `"<name> OFF"` (always — even after an error) and, if an exception occurred, first appends `"<name> FAULT: <ExceptionType>"`. Exceptions must **not** be suppressed.
+Write `class PowerUp(name, log)` modelling a timed power-up: `__enter__` appends `"<name> ON"` to the `log` list and returns `self`; `__exit__` appends `"<name> OFF"` (always — even after an error) and, if an exception occurred, first appends `"<name> FAULT: <ExceptionType>"`. Exceptions must **not** be suppressed.
 --- starter
-class PowerRail:
+class PowerUp:
     def __init__(self, name, log):
         self.name = name
         self.log = log
 --- solution
-class PowerRail:
+class PowerUp:
     def __init__(self, name, log):
         self.name = name
         self.log = log
@@ -59,28 +59,28 @@ class PowerRail:
 @cf.test("normal use")
 def _():
     log = []
-    P = cf.cls("PowerRail")
-    with P("5V", log) as rail:
+    P = cf.cls("PowerUp")
+    with P("Shield", log) as power:
         log.append("work")
-        cf.true(rail is not None and rail.name == "5V", "__enter__ should return self")
-    cf.equal(["5V ON", "work", "5V OFF"], log)
+        cf.true(power is not None and power.name == "Shield", "__enter__ should return self")
+    cf.equal(["Shield ON", "work", "Shield OFF"], log)
 
 @cf.test("errors are logged and re-raised")
 def _():
     log = []
-    P = cf.cls("PowerRail")
+    P = cf.cls("PowerUp")
     try:
-        with P("12V", log):
+        with P("Haste", log):
             raise ZeroDivisionError()
         cf.true(False, "The exception should not be suppressed.")
     except ZeroDivisionError:
         pass
-    cf.equal(["12V ON", "12V FAULT: ZeroDivisionError", "12V OFF"], log)
+    cf.equal(["Haste ON", "Haste FAULT: ZeroDivisionError", "Haste OFF"], log)
 
-@cf.test("nested rails", hidden=True)
+@cf.test("nested power-ups", hidden=True)
 def _():
     log = []
-    P = cf.cls("PowerRail")
+    P = cf.cls("PowerUp")
     with P("A", log), P("B", log):
         pass
     cf.equal(["A ON", "B ON", "B OFF", "A OFF"], log)

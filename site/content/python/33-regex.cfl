@@ -1,7 +1,7 @@
 chapter: py-33
 title: Regular expressions
 level: intermediate
-summary: Search, validate, extract and replace text with patterns using the re module — character classes, quantifiers, groups and flags.
+summary: Search, validate, extract and replace text with the re module: combat logs, item codes, server logs and a chat filter.
 
 === lesson py-33-01
 title: Searching with patterns
@@ -29,15 +29,15 @@ Always write patterns as **raw strings** (`r"\d+"`) so backslashes reach `re` un
 
 ```python
 import re
-re.findall(r"\d+", "R2 moved 15 m in 3 s")   # ['2', '15', '3']
-m = re.search(r"\d+ m", "moved 15 m")
+re.findall(r"\d+", "P2 dashed 15 m in 3 s")  # ['2', '15', '3']
+m = re.search(r"\d+ m", "dashed 15 m")
 m.group()                                     # '15 m'
 ```
 --- task
-Write `extract_numbers(text)` returning all numbers in a log line as **floats**, including decimals and negative numbers (`-3.5`). Use `re.findall`.
+Write `extract_numbers(text)` returning all numbers in a combat log line as **floats**, including decimals and negative numbers (`-3.5`). Use `re.findall`.
 
 ```python
-extract_numbers("temp -3.5C at 14:05, humidity 61%")   # [-3.5, 14.0, 5.0, 61.0]
+extract_numbers("hp -3.5 at 14:05, crit 61%")   # [-3.5, 14.0, 5.0, 61.0]
 ```
 --- starter
 import re
@@ -54,12 +54,12 @@ def extract_numbers(text):
 --- tests
 @cf.test("example")
 def _():
-    cf.equal([-3.5, 14.0, 5.0, 61.0], cf.call("extract_numbers", "temp -3.5C at 14:05, humidity 61%"))
+    cf.equal([-3.5, 14.0, 5.0, 61.0], cf.call("extract_numbers", "hp -3.5 at 14:05, crit 61%"))
 
 @cf.test("more cases", hidden=True)
 def _():
     cf.equal([], cf.call("extract_numbers", "no numbers here"), "no numbers")
-    cf.equal([12.25, 7.0, -0.5], cf.call("extract_numbers", "12.25 V, 7 A, -0.5 W"))
+    cf.equal([12.25, 7.0, -0.5], cf.call("extract_numbers", "12.25 dmg, 7 hits, -0.5 hp"))
 --- hints
 - `\d+` matches one or more digits; prefix `-?` for an optional minus sign.
 - An optional decimal part is `(?:\.\d+)?` — a non-capturing group that may or may not appear.
@@ -88,18 +88,18 @@ bool(re.fullmatch(r"[A-Z]{2}\d{4}", "AB12345"))  # False
 
 (`re.match` only anchors at the start; `re.search` finds a match anywhere.)
 
-Use `|` for alternatives and groups to repeat parts: `(\d{1,3}\.){3}\d{1,3}` matches the shape of an IPv4 address.
+Use `|` for alternatives and groups to repeat parts: `(\d{1,3}\.){3}\d{1,3}` matches the shape of a game server's IPv4 address.
 --- task
 Write three validators returning `True`/`False`:
 
-- `is_part_number(s)` — two uppercase letters, a hyphen, then exactly 4 digits (`AB-1234`)
-- `is_hex_color(s)` — `#` followed by exactly 3 or 6 hex digits, case-insensitive (`#1a2B3c`, `#FFF`)
-- `is_time_24h(s)` — `HH:MM` with hours 00–23 and minutes 00–59
+- `is_item_code(s)` — an item code: two uppercase letters, a hyphen, then exactly 4 digits (`AB-1234`)
+- `is_hex_color(s)` — a sprite tint: `#` followed by exactly 3 or 6 hex digits, case-insensitive (`#1a2B3c`, `#FFF`)
+- `is_time_24h(s)` — an in-game event time: `HH:MM` with hours 00–23 and minutes 00–59
 --- starter
 import re
 
 
-def is_part_number(s):
+def is_item_code(s):
     return bool(re.search(r"\d", s))
 
 
@@ -113,7 +113,7 @@ def is_time_24h(s):
 import re
 
 
-def is_part_number(s):
+def is_item_code(s):
     return bool(re.fullmatch(r"[A-Z]{2}-\d{4}", s))
 
 
@@ -124,10 +124,10 @@ def is_hex_color(s):
 def is_time_24h(s):
     return bool(re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", s))
 --- tests
-@cf.test("part numbers")
+@cf.test("item codes")
 def _():
     for s, ok in [("AB-1234", True), ("ab-1234", False), ("AB-123", False), ("AB-12345", False), ("ABC-1234", False)]:
-        cf.equal(ok, cf.call("is_part_number", s), f"is_part_number({s!r})")
+        cf.equal(ok, cf.call("is_item_code", s), f"is_item_code({s!r})")
 
 @cf.test("hex colours")
 def _():
@@ -171,9 +171,9 @@ m.groupdict()                        # {'key': 'speed', 'value': '12.5'}
 re.sub(r"(\d+)-(\d+)", r"\2-\1", "10-20")    # '20-10'
 ```
 --- task
-Write `parse_log(line)` for lines like `2026-12-18 14:05:33 [WARN] battery low (12%)` returning a dict with keys `date`, `time`, `level`, `message` using **named groups** — or `None` if the line doesn't match.
+Write `parse_log(line)` for game server log lines like `2026-12-18 14:05:33 [WARN] player health low (12%)` returning a dict with keys `date`, `time`, `level`, `message` using **named groups** — or `None` if the line doesn't match.
 
-Write `redact(text)` that replaces every email address with `[email]` and every run of 4+ digits with `****`.
+For your chat filter, write `redact(text)` that replaces every email address with `[email]` and every run of 4+ digits with `****`.
 --- starter
 import re
 
@@ -201,13 +201,13 @@ def redact(text):
 --- tests
 @cf.test("parses a log line")
 def _():
-    cf.equal({"date": "2026-12-18", "time": "14:05:33", "level": "WARN", "message": "battery low (12%)"},
-             cf.call("parse_log", "2026-12-18 14:05:33 [WARN] battery low (12%)"))
+    cf.equal({"date": "2026-12-18", "time": "14:05:33", "level": "WARN", "message": "player health low (12%)"},
+             cf.call("parse_log", "2026-12-18 14:05:33 [WARN] player health low (12%)"))
     cf.equal(None, cf.call("parse_log", "garbage"), "non-matching line")
 
 @cf.test("redacts emails and long numbers")
 def _():
-    cf.equal("Contact [email], card ****, room 101", cf.call("redact", "Contact ada.l@engine.org, card 4111222233334444, room 101"))
+    cf.equal("Add me [email], code ****, lobby 101", cf.call("redact", "Add me zed.k@arena.gg, code 4111222233334444, lobby 101"))
 
 @cf.test("uses named groups", hidden=True)
 def _():
@@ -231,7 +231,7 @@ skills: regex
 What does this print?
 ```python
 import re
-print(re.findall(r"[A-Z]\w*", "Mars and Venus orbit the Sun"))
+print(re.findall(r"[A-Z]\w*", "Zed and Mira fight the Dragon"))
 ```
 > Words starting with an uppercase letter.
 --- question
@@ -244,7 +244,7 @@ Why write regex patterns as raw strings (`r"..."`)?
 What does this print?
 ```python
 import re
-print(re.sub(r"(\w+)@(\w+)", r"\2 at \1", "ada@lab grace@navy"))
+print(re.sub(r"(\w+)@(\w+)", r"\2 at \1", "zed@eu mira@us"))
 ```
 > Each match swaps its two groups.
 --- question

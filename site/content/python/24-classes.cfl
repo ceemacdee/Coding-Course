@@ -1,7 +1,7 @@
 chapter: py-24
 title: Classes and objects
 level: intermediate
-summary: Go deeper with classes — class vs instance attributes, special methods like __str__, __repr__ and __eq__, class methods and static methods.
+summary: Go deeper with classes: game vectors with __str__ and __repr__, mod versions with __eq__ and __lt__, class methods, and enemy ids with class attributes and static methods.
 
 === lesson py-24-01
 title: __str__ and __repr__
@@ -29,7 +29,7 @@ class Point:
 
 If only `__repr__` is defined, `str()` falls back to it.
 --- task
-Write a class `Vector(x, y)` with `__repr__` returning `Vector(3, 4)` and `__str__` returning `<3, 4>`, plus a method `length()` returning the Euclidean length.
+Games store positions and velocities as 2D vectors. Write a class `Vector(x, y)` with `__repr__` returning `Vector(3, 4)` and `__str__` returning `<3, 4>`, plus a method `length()` returning the Euclidean length.
 
 ```python
 v = Vector(3, 4)
@@ -93,22 +93,22 @@ Define what equality means for your objects with `__eq__` (and ordering with `__
 By default `a == b` is only true if `a` and `b` are the **same object**. Usually you want *value* equality:
 
 ```python
-class Money:
-    def __init__(self, cents):
-        self.cents = cents
+class Gold:
+    def __init__(self, coins):
+        self.coins = coins
     def __eq__(self, other):
-        if not isinstance(other, Money):
+        if not isinstance(other, Gold):
             return NotImplemented
-        return self.cents == other.cents
+        return self.coins == other.coins
     def __lt__(self, other):
-        return self.cents < other.cents
+        return self.coins < other.coins
 ```
 
 Returning `NotImplemented` (not `False`) for unknown types lets Python try the other operand's method. With `__lt__` defined, `sorted()` and `min()` work on your objects.
 
 Note: defining `__eq__` makes instances unhashable unless you also define `__hash__` — fine for mutable objects, which shouldn't be dict keys anyway.
 --- task
-Write `Version(major, minor, patch)` supporting `==` and `<` (compare major, then minor, then patch), a `__repr__` like `Version(1, 4, 2)`, and a class method `parse(text)` that creates a Version from `"1.4.2"`.
+Mods say which game version they need, like `1.4.2`. Write `Version(major, minor, patch)` supporting `==` and `<` (compare major, then minor, then patch), a `__repr__` like `Version(1, 4, 2)`, and a class method `parse(text)` that creates a Version from `"1.4.2"`.
 
 ```python
 sorted([Version(1, 10, 0), Version(1, 2, 5)])   # [Version(1, 2, 5), Version(1, 10, 0)]
@@ -197,26 +197,26 @@ Share data between all instances with class attributes, and add utility static m
 Attributes assigned in the **class body** belong to the class and are shared by all instances:
 
 ```python
-class Sensor:
+class Enemy:
     count = 0                 # class attribute
-    UNITS = ("C", "F", "K")   # shared constant
+    TYPES = ("melee", "ranged", "magic")   # shared constant
 
     def __init__(self, name):
         self.name = name      # instance attribute
-        Sensor.count += 1
+        Enemy.count += 1
 ```
 
 A **static method** doesn't need the instance or the class — it's just a function that logically belongs with the class:
 
 ```python
     @staticmethod
-    def c_to_f(c):
-        return c * 9 / 5 + 32
+    def is_boss(hp):
+        return hp >= 1000
 ```
 
 Beware: assigning `self.count = …` would create an **instance** attribute that hides the class attribute — update shared state through the class name.
 --- task
-Write `class Sensor` with:
+Every enemy your spawner creates needs a unique id. Write `class Enemy` with:
 
 - a class attribute `next_id = 1`
 - `__init__(self, name)` that assigns `self.id` from `next_id` and increments the class counter
@@ -224,23 +224,23 @@ Write `class Sensor` with:
 - `__init__` should raise `ValueError` for invalid names (and **not** use up an id)
 
 ```python
-a = Sensor("temp-1"); b = Sensor("gps")
+a = Enemy("goblin-1"); b = Enemy("bat")
 a.id, b.id      # 1, 2
 ```
 --- starter
-class Sensor:
+class Enemy:
     def __init__(self, name):
         self.name = name
 --- solution
-class Sensor:
+class Enemy:
     next_id = 1
 
     def __init__(self, name):
-        if not Sensor.validate_name(name):
-            raise ValueError(f"invalid sensor name: {name!r}")
+        if not Enemy.validate_name(name):
+            raise ValueError(f"invalid enemy name: {name!r}")
         self.name = name
-        self.id = Sensor.next_id
-        Sensor.next_id += 1
+        self.id = Enemy.next_id
+        Enemy.next_id += 1
 
     @staticmethod
     def validate_name(name):
@@ -253,32 +253,32 @@ class Sensor:
 --- tests
 @cf.test("ids increase")
 def _():
-    S = cf.cls("Sensor")
+    S = cf.cls("Enemy")
     start = S.next_id
-    a = cf.guard(S, "temp-1")
-    b = cf.guard(S, "gps")
+    a = cf.guard(S, "goblin-1")
+    b = cf.guard(S, "bat")
     cf.equal(start, a.id, "first id")
     cf.equal(start + 1, b.id, "second id")
 
 @cf.test("validate_name")
 def _():
-    v = cf.cls("Sensor").validate_name
-    cf.equal(True, cf.guard(v, "lidar-2"), "lidar-2")
+    v = cf.cls("Enemy").validate_name
+    cf.equal(True, cf.guard(v, "orc-2"), "orc-2")
     cf.equal(False, cf.guard(v, "ab"), "too short")
     cf.equal(False, cf.guard(v, "bad name"), "contains a space")
 
 @cf.test("invalid names are rejected without using an id", hidden=True)
 def _():
-    S = cf.cls("Sensor")
+    S = cf.cls("Enemy")
     before = S.next_id
     cf.raises(ValueError, S, "x")
     cf.equal(before, S.next_id, "next_id after a failed creation")
 --- hints
 - `next_id = 1` goes directly in the class body.
-- In `__init__`, validate first, then use and increment `Sensor.next_id`.
+- In `__init__`, validate first, then use and increment `Enemy.next_id`.
 - Decorate `validate_name` with `@staticmethod` (it has no `self`).
 --- why
-The class attribute is shared, so every new sensor gets the next number. Validating before touching the counter means failed creations don't skip ids. The static method is reusable without creating a sensor.
+The class attribute is shared, so every new enemy gets the next number. Validating before touching the counter means failed creations don't skip ids. The static method is reusable without creating an enemy.
 --- mistakes
 - Writing `self.next_id += 1`, which creates a per-instance copy and never advances the shared counter.
 - Incrementing the counter before validating.

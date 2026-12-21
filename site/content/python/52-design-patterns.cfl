@@ -27,7 +27,7 @@ class RoutePlanner:
 
 New strategies don't require changing `RoutePlanner` — it's open for extension, closed for modification.
 --- task
-Write strategies `fifo(jobs)`, `shortest_first(jobs)` and `priority(jobs)` returning the job **names** in processing order (jobs are dicts with `name`, `minutes`, `priority` where a lower number is more urgent; ties keep input order). Write `class Scheduler(strategy)` with `order(jobs)` and `set_strategy(strategy)`.
+A strategy game's build queue can be ordered in different ways. Write strategies `fifo(jobs)`, `shortest_first(jobs)` and `priority(jobs)` returning the job **names** in processing order (jobs are dicts with `name`, `minutes`, `priority` where a lower number is more urgent; ties keep input order). Write `class Scheduler(strategy)` with `order(jobs)` and `set_strategy(strategy)`.
 --- starter
 class Scheduler:
     def __init__(self, mode):
@@ -108,9 +108,9 @@ class EventBus:
             cb(data)
 ```
 
-GUIs, games and IoT systems use it constantly: a door sensor publishes "opened"; the alarm, the logger and the lights each subscribe.
+Games use it constantly: when an enemy dies, the game publishes "enemy_died"; the score counter, the sound system and the achievements tracker each subscribe.
 --- task
-Write `class EventBus` with `subscribe(event, callback)` returning an **unsubscribe function**, and `publish(event, data)` calling subscribers in subscription order and returning how many were notified. A subscriber that raises an exception must not stop the others (count only successful calls).
+Games announce events like "enemy_died" or "coin_collected" to many systems (score, sound, achievements). Write `class EventBus` with `subscribe(event, callback)` returning an **unsubscribe function**, and `publish(event, data)` calling subscribers in subscription order and returning how many were notified. A subscriber that raises an exception must not stop the others (count only successful calls).
 --- starter
 class EventBus:
     def __init__(self):
@@ -189,7 +189,7 @@ skills: design-patterns, dictionaries
 --- objective
 Model behaviour that depends on state with an explicit state machine.
 --- explain
-Many devices behave differently depending on their **state**: a traffic light, a vending machine, a robot's motion controller. A **finite state machine** lists the states and the allowed **transitions** between them:
+Many devices behave differently depending on their **state**: a traffic light, a vending machine, an enemy's AI (patrol, chase, attack). A **finite state machine** lists the states and the allowed **transitions** between them:
 
 ```python
 TRANSITIONS = {
@@ -201,7 +201,7 @@ TRANSITIONS = {
 
 Invalid events are rejected instead of silently doing something odd. The **State** pattern implements each state as an object; a transition table is the lightweight Python version.
 --- task
-Write `class Elevator` with states `"idle"`, `"moving"`, `"doors_open"`, `"maintenance"` and events `call`, `arrive`, `close`, `fault`, `repair`:
+A level has a lift that players ride between floors. Write `class Elevator` with states `"idle"`, `"moving"`, `"doors_open"`, `"maintenance"` and events `call`, `arrive`, `close`, `fault`, `repair`:
 
 - idle + call → moving; moving + arrive → doors_open; doors_open + close → idle
 - **any** state except maintenance + fault → maintenance; maintenance + repair → idle
