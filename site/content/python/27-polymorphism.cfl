@@ -1,7 +1,7 @@
 chapter: py-27
 title: Polymorphism
 level: intermediate
-summary: Write code that works with many types through a shared interface — method overriding, duck typing, abstract base classes and operator overloading.
+summary: Write game code that works with many kinds of object through a shared interface: dungeon props, abilities as abstract base classes, and vector maths with operator overloading.
 
 === lesson py-27-01
 title: One interface, many behaviours
@@ -21,10 +21,10 @@ for shape in [Circle(1), Square(2)]:
 
 The calling code depends only on the **interface** (`area()`), not the implementation. Adding a new shape class needs **no changes** to the loop — this is the "open for extension, closed for modification" idea you'll meet again in design principles.
 --- task
-A smart home has devices that respond to `report()` differently. Write classes `Light(name, brightness)`, `Thermostat(name, target_c)` and `Door(name, locked)`, each with a `report()` method:
+A dungeon has interactive props that respond to `report()` differently. Write classes `Torch(name, brightness)`, `Forge(name, target_c)` (a blacksmith's forge) and `Door(name, locked)`, each with a `report()` method:
 
-- Light → `"<name>: light at <brightness>%"`
-- Thermostat → `"<name>: heating to <target>°C"`
+- Torch → `"<name>: torch at <brightness>%"`
+- Forge → `"<name>: heating to <target>°C"`
 - Door → `"<name>: locked"` or `"<name>: UNLOCKED"`
 
 Then write `status_report(devices)` returning all reports joined with `"\n"`, **without** any `isinstance` or type checks.
@@ -32,20 +32,20 @@ Then write `status_report(devices)` returning all reports joined with `"\n"`, **
 def status_report(devices):
     lines = []
     for d in devices:
-        if type(d).__name__ == "Light":
+        if type(d).__name__ == "Torch":
             lines.append(d.name + ": light")
     return "\n".join(lines)
 --- solution
-class Light:
+class Torch:
     def __init__(self, name, brightness):
         self.name = name
         self.brightness = brightness
 
     def report(self):
-        return f"{self.name}: light at {self.brightness}%"
+        return f"{self.name}: torch at {self.brightness}%"
 
 
-class Thermostat:
+class Forge:
     def __init__(self, name, target_c):
         self.name = name
         self.target_c = target_c
@@ -66,17 +66,17 @@ class Door:
 def status_report(devices):
     return "\n".join(d.report() for d in devices)
 --- tests
-@cf.test("reports from each device")
+@cf.test("reports from each prop")
 def _():
-    devs = [cf.guard(cf.cls("Light"), "Hall", 80), cf.guard(cf.cls("Thermostat"), "Lounge", 21), cf.guard(cf.cls("Door"), "Front", False)]
-    cf.equal("Hall: light at 80%\nLounge: heating to 21°C\nFront: UNLOCKED", cf.call("status_report", devs))
+    devs = [cf.guard(cf.cls("Torch"), "Hall", 80), cf.guard(cf.cls("Forge"), "Smithy", 1200), cf.guard(cf.cls("Door"), "Gate", False)]
+    cf.equal("Hall: torch at 80%\nSmithy: heating to 1200°C\nGate: UNLOCKED", cf.call("status_report", devs))
 
 @cf.test("works with any object that has report()")
 def _():
-    class Fan:
+    class Lever:
         def report(self):
-            return "Fan: spinning"
-    cf.equal("Fan: spinning", cf.call("status_report", [Fan()]), "a new device type")
+            return "Lever: pulled"
+    cf.equal("Lever: pulled", cf.call("status_report", [Lever()]), "a new prop type")
 
 @cf.test("no type checks", hidden=True)
 def _():
@@ -101,89 +101,89 @@ skills: polymorphism, abstraction
 --- objective
 Define a required interface with `abc.ABC` and `@abstractmethod`.
 --- explain
-Duck typing ("if it has `report()`, it's a device") is flexible, but sometimes you want to **guarantee** that subclasses implement certain methods. An **abstract base class** does that:
+Duck typing ("if it has `report()`, it's a prop") is flexible, but sometimes you want to **guarantee** that subclasses implement certain methods. An **abstract base class** does that:
 
 ```python
 from abc import ABC, abstractmethod
 
-class Sensor(ABC):
+class Ability(ABC):
     @abstractmethod
-    def read(self):
-        """Return the current measurement."""
+    def use(self):
+        """Perform the ability and describe what happened."""
 
     def describe(self):                 # concrete method shared by all
-        return f"{type(self).__name__}: {self.read()}"
+        return f"{type(self).__name__}: {self.use()}"
 ```
 
-- You **can't** instantiate `Sensor` itself (`TypeError`).
-- A subclass that doesn't implement `read` also can't be instantiated — the mistake is caught immediately, not later at runtime.
+- You **can't** instantiate `Ability` itself (`TypeError`).
+- A subclass that doesn't implement `use` also can't be instantiated — the mistake is caught immediately, not later at runtime.
 --- task
-Using the abstract `Sensor` above, implement `TemperatureSensor(value)` whose `read()` returns `"<value>°C"` and `DistanceSensor(cm)` whose `read()` returns `"<cm> cm"`. Write `read_all(sensors)` returning a list of `describe()` results.
+Every ability in your game must have a `use()` method. Using the abstract `Ability` above, implement `Fireball(damage)` whose `use()` returns `"<damage> fire damage"` and `Dash(tiles)` whose `use()` returns `"<tiles> tiles"`. Write `use_all(abilities)` returning a list of `describe()` results.
 --- starter
 from abc import ABC, abstractmethod
 
 
-class Sensor(ABC):
+class Ability(ABC):
     @abstractmethod
-    def read(self):
-        """Return the current measurement."""
+    def use(self):
+        """Perform the ability and describe what happened."""
 
     def describe(self):
-        return f"{type(self).__name__}: {self.read()}"
+        return f"{type(self).__name__}: {self.use()}"
 --- solution
 from abc import ABC, abstractmethod
 
 
-class Sensor(ABC):
+class Ability(ABC):
     @abstractmethod
-    def read(self):
-        """Return the current measurement."""
+    def use(self):
+        """Perform the ability and describe what happened."""
 
     def describe(self):
-        return f"{type(self).__name__}: {self.read()}"
+        return f"{type(self).__name__}: {self.use()}"
 
 
-class TemperatureSensor(Sensor):
-    def __init__(self, value):
-        self.value = value
+class Fireball(Ability):
+    def __init__(self, damage):
+        self.damage = damage
 
-    def read(self):
-        return f"{self.value}°C"
-
-
-class DistanceSensor(Sensor):
-    def __init__(self, cm):
-        self.cm = cm
-
-    def read(self):
-        return f"{self.cm} cm"
+    def use(self):
+        return f"{self.damage} fire damage"
 
 
-def read_all(sensors):
-    return [s.describe() for s in sensors]
+class Dash(Ability):
+    def __init__(self, tiles):
+        self.tiles = tiles
+
+    def use(self):
+        return f"{self.tiles} tiles"
+
+
+def use_all(abilities):
+    return [s.describe() for s in abilities]
 --- tests
-@cf.test("concrete sensors")
+@cf.test("concrete abilities")
 def _():
-    ss = [cf.guard(cf.cls("TemperatureSensor"), 21.5), cf.guard(cf.cls("DistanceSensor"), 40)]
-    cf.equal(["TemperatureSensor: 21.5°C", "DistanceSensor: 40 cm"], cf.call("read_all", ss))
+    ss = [cf.guard(cf.cls("Fireball"), 21.5), cf.guard(cf.cls("Dash"), 40)]
+    cf.equal(["Fireball: 21.5 fire damage", "Dash: 40 tiles"], cf.call("use_all", ss))
 
-@cf.test("Sensor is abstract")
+@cf.test("Ability is abstract")
 def _():
-    cf.raises(TypeError, cf.cls("Sensor"), what="Sensor()")
+    cf.raises(TypeError, cf.cls("Ability"), what="Ability()")
 
-@cf.test("subclasses inherit from Sensor", hidden=True)
+@cf.test("subclasses inherit from Ability", hidden=True)
 def _():
-    S = cf.cls("Sensor")
-    for name in ("TemperatureSensor", "DistanceSensor"):
-        cf.true(issubclass(cf.cls(name), S), f"{name} should inherit from Sensor")
+    S = cf.cls("Ability")
+    for name in ("Fireball", "Dash"):
+        cf.true(issubclass(cf.cls(name), S), f"{name} should inherit from Ability")
 --- hints
-- `class TemperatureSensor(Sensor):` with an `__init__` and a `read()`.
-- The inherited `describe()` calls your `read()` automatically.
-- `read_all` is a one-line list comprehension.
+- `class Fireball(Ability):` with an `__init__` and a `use()`.
+- The inherited `describe()` calls your `use()` automatically.
+- `use_all` is a one-line list comprehension.
 --- why
-The abstract method forces each subclass to provide `read()`, and the shared `describe()` works for all of them through polymorphism.
+The abstract method forces each subclass to provide `use()`, and the shared `describe()` works for all of them through polymorphism.
 --- mistakes
-- Forgetting to implement `read` in a subclass → `TypeError: Can't instantiate abstract class`.
+- Forgetting to implement `use` in a subclass → `TypeError: Can't instantiate abstract class`.
 - Overriding `describe` in each subclass, duplicating code.
 
 === lesson py-27-03
@@ -214,7 +214,7 @@ class Vector:
 
 This is polymorphism too: `+` means different things for numbers, strings, lists and now vectors.
 --- task
-Write `Vector(x, y)` supporting `+`, `-`, multiplication by a number on **either** side (`v * 2` and `2 * v`), `abs(v)` (the length), `==`, and `__repr__` as `Vector(x, y)`.
+Game physics adds velocities and scales them by speed. Write `Vector(x, y)` supporting `+`, `-`, multiplication by a number on **either** side (`v * 2` and `2 * v`), `abs(v)` (the length), `==`, and `__repr__` as `Vector(x, y)`.
 --- starter
 class Vector:
     def __init__(self, x, y):
@@ -292,11 +292,11 @@ class Duck:
     def speak(self):
         return "Quack"
 
-class Robot:
+class Slime:
     def speak(self):
-        return "Beep"
+        return "Blub"
 
-for thing in [Duck(), Robot()]:
+for thing in [Duck(), Slime()]:
     print(thing.speak())
 ```
 > Duck typing: anything with speak() works in the loop.

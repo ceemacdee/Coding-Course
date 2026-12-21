@@ -34,39 +34,39 @@ evens = [n for n in range(10) if n % 2 == 0]
 
 The structure is `[expression for item in iterable if condition]`.
 --- task
-Write `normalize(readings)` that returns a new list containing each reading **converted to Kelvin** (`celsius + 273.15`, rounded to 2 decimals), **skipping** readings below −273.15 (impossible values). Use a single list comprehension.
+Hard mode multiplies all damage by 1.5. Write `hard_mode(hits)` that takes a list of hit damages and returns a new list with each hit **multiplied by 1.5** (rounded to 2 decimals), **skipping** negative values (those are heals, not hits). Use a single list comprehension.
 --- starter
-def normalize(readings):
+def hard_mode(hits):
     result = []
-    for r in readings:
+    for r in hits:
         result.append(r)
     return result
 --- solution
-def normalize(readings):
-    return [round(r + 273.15, 2) for r in readings if r >= -273.15]
+def hard_mode(hits):
+    return [round(r * 1.5, 2) for r in hits if r >= 0]
 --- tests
 import ast
 
 @cf.test("converts and filters")
 def _():
-    cf.equal([273.15, 294.65, 0.0], cf.call("normalize", [0, 21.5, -300, -273.15]))
+    cf.equal([0.0, 32.25, 15.0], cf.call("hard_mode", [0, 21.5, -300, 10]))
 
 @cf.test("empty list", hidden=True)
 def _():
-    cf.equal([], cf.call("normalize", []))
+    cf.equal([], cf.call("hard_mode", []))
 
 @cf.test("uses a list comprehension")
 def _():
-    cf.require(cf.uses(ast.ListComp), "Use a list comprehension: [expr for r in readings if ...].")
+    cf.require(cf.uses(ast.ListComp), "Use a list comprehension: [expr for r in hits if ...].")
 --- hints
-- Start with `[... for r in readings]`.
-- The expression is `round(r + 273.15, 2)`.
-- Add `if r >= -273.15` at the end to filter.
+- Start with `[... for r in hits]`.
+- The expression is `round(r * 1.5, 2)`.
+- Add `if r >= 0` at the end to filter.
 --- why
 The comprehension combines transformation and filtering in one readable line, and builds the list faster than repeated `append` calls.
 --- mistakes
 - Putting the `if` before the `for` (that syntax is for conditional expressions, a different feature).
-- Filtering with `>` and dropping absolute zero itself.
+- Filtering with `>` and dropping hits of exactly 0 (a blocked hit still counts).
 
 === lesson py-22-02
 title: Dictionary and set comprehensions
@@ -80,18 +80,18 @@ Build dictionaries and sets with comprehensions.
 The same idea works for dicts and sets:
 
 ```python
-lengths = {word: len(word) for word in ["bolt", "gear"]}   # {'bolt': 4, 'gear': 4}
-initials = {name[0] for name in ["Ada", "Alan", "Grace"]}  # {'A', 'G'}
+lengths = {word: len(word) for word in ["bow", "sword"]}   # {'bow': 3, 'sword': 5}
+initials = {name[0] for name in ["Aria", "Axel", "Zed"]}   # {'A', 'Z'}
 ```
 
 A handy trick: **inverting** a dictionary:
 
 ```python
-codes = {"H": "Hydrogen", "O": "Oxygen"}
-by_name = {name: symbol for symbol, name in codes.items()}
+codes = {"HP": "Health potion", "MP": "Mana potion"}
+by_name = {name: code for code, name in codes.items()}
 ```
 --- task
-Write `inventory_value(stock, prices)` returning a dict mapping each item in `stock` (item → quantity) to `quantity × price`, **only for items that have a price**. Also write `out_of_stock(stock)` returning a **set** of items with quantity 0. Use comprehensions for both.
+For the shopkeeper's screen, write `inventory_value(stock, prices)` returning a dict mapping each item in `stock` (item → quantity) to `quantity × price`, **only for items that have a price**. Also write `out_of_stock(stock)` returning a **set** of items with quantity 0. Use comprehensions for both.
 --- starter
 def inventory_value(stock, prices):
     pass
@@ -109,19 +109,19 @@ def out_of_stock(stock):
 --- tests
 import ast
 
-STOCK = {"bolt": 40, "gear": 0, "servo": 3, "mystery": 7}
-PRICES = {"bolt": 0.1, "gear": 4.0, "servo": 12.5}
+STOCK = {"arrow": 40, "shield": 0, "potion": 3, "mystery": 7}
+PRICES = {"arrow": 0.1, "shield": 4.0, "potion": 12.5}
 
 @cf.test("values per item")
 def _():
     result = cf.call("inventory_value", STOCK, PRICES)
-    cf.equal(["bolt", "gear", "servo"], sorted(result), "items in the result")
-    cf.near(4.0, result["bolt"], what="bolt value")
-    cf.near(37.5, result["servo"], what="servo value")
+    cf.equal(["arrow", "potion", "shield"], sorted(result), "items in the result")
+    cf.near(4.0, result["arrow"], what="arrow value")
+    cf.near(37.5, result["potion"], what="potion value")
 
 @cf.test("out of stock set")
 def _():
-    cf.equal({"gear"}, cf.call("out_of_stock", STOCK))
+    cf.equal({"shield"}, cf.call("out_of_stock", STOCK))
 
 @cf.test("uses comprehensions", hidden=True)
 def _():
@@ -145,7 +145,7 @@ skills: comprehensions, lists
 --- objective
 Use nested comprehensions for grids — and recognise when a loop is clearer.
 --- explain
-Comprehensions can contain several `for` clauses, read left to right like nested loops:
+Tile maps are lists of lists, and comprehensions can build them. Comprehensions can contain several `for` clauses, read left to right like nested loops:
 
 ```python
 pairs = [(x, y) for x in range(2) for y in range(3)]
@@ -157,9 +157,9 @@ They're powerful, but **readability matters most**. If a comprehension needs sev
 --- task
 Write:
 
-- `transpose(matrix)` — swaps rows and columns of a rectangular list of lists.
-- `flatten(matrix)` — returns all values in row order as one list.
-- `multiplication_table(n)` — returns an n × n list of lists where cell `[r][c]` is `(r + 1) * (c + 1)`.
+- `transpose(matrix)` — swaps rows and columns of a rectangular tile map (handy for flipping a level diagonally).
+- `flatten(matrix)` — returns all tiles in row order as one list (the way many level files store them).
+- `multiplication_table(n)` — a test grid for your tile renderer: returns an n × n list of lists where cell `[r][c]` is `(r + 1) * (c + 1)`.
 
 Use comprehensions.
 --- starter
@@ -228,7 +228,7 @@ print([x * 2 for x in range(5) if x % 2])
 --- predict
 What does this print?
 ```python
-words = ["bolt", "nut", "gear", "nut"]
+words = ["axe", "bow", "club", "bow"]
 print({w: len(w) for w in words})
 print(sorted({len(w) for w in words}))
 ```

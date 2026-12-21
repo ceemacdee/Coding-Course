@@ -12,7 +12,7 @@ skills: async
 --- objective
 Write coroutines and run several concurrently with `asyncio.gather`.
 --- explain
-Many programs spend most of their time **waiting** — for a network reply, a sensor, a disk. `asyncio` lets one thread juggle many waits:
+Many programs spend most of their time **waiting** — for a network reply, a game server, a disk. `asyncio` lets one thread juggle many waits:
 
 ```python
 import asyncio
@@ -35,19 +35,19 @@ asyncio.run(main())
 
 (In CodeForge, `asyncio` runs on the standard library's own event loop inside the browser — real coroutines, real scheduling.)
 --- task
-Write `async def read_sensor(name, delay, value)` that waits `delay` seconds then returns `(name, value)`, and `async def read_all(specs)` that reads every `(name, delay, value)` spec **concurrently** and returns a dict `name → value`. Also write a normal function `collect(specs)` that runs `read_all` with `asyncio.run` and returns its result.
+Your game loads several assets at start-up. Write `async def load_asset(name, delay, value)` that waits `delay` seconds (the download) then returns `(name, value)`, and `async def read_all(specs)` that reads every `(name, delay, value)` spec **concurrently** and returns a dict `name → value`. Also write a normal function `collect(specs)` that runs `read_all` with `asyncio.run` and returns its result.
 --- starter
 import asyncio
 
 
-def read_sensor(name, delay, value):
+def load_asset(name, delay, value):
     import time
     time.sleep(delay)
     return name, value
 
 
 def read_all(specs):
-    return {name: read_sensor(name, d, v)[1] for name, d, v in specs}
+    return {name: load_asset(name, d, v)[1] for name, d, v in specs}
 
 
 def collect(specs):
@@ -56,13 +56,13 @@ def collect(specs):
 import asyncio
 
 
-async def read_sensor(name, delay, value):
+async def load_asset(name, delay, value):
     await asyncio.sleep(delay)
     return name, value
 
 
 async def read_all(specs):
-    results = await asyncio.gather(*(read_sensor(n, d, v) for n, d, v in specs))
+    results = await asyncio.gather(*(load_asset(n, d, v) for n, d, v in specs))
     return dict(results)
 
 
@@ -71,19 +71,19 @@ def collect(specs):
 --- tests
 import asyncio, inspect, time
 
-@cf.test("reads all sensors")
+@cf.test("loads every asset")
 def _():
-    specs = [("temp", 0.05, 21.5), ("gps", 0.02, (1, 2)), ("batt", 0.01, 88)]
-    cf.equal({"temp": 21.5, "gps": (1, 2), "batt": 88}, cf.call("collect", specs))
+    specs = [("music", 0.05, 21.5), ("map", 0.02, (1, 2)), ("sprites", 0.01, 88)]
+    cf.equal({"music": 21.5, "map": (1, 2), "sprites": 88}, cf.call("collect", specs))
 
 @cf.test("runs concurrently")
 def _():
-    cf.true(inspect.iscoroutinefunction(cf.fn("read_sensor")), "read_sensor should be declared with async def.")
+    cf.true(inspect.iscoroutinefunction(cf.fn("load_asset")), "load_asset should be declared with async def.")
     specs = [(f"s{i}", 0.2, i) for i in range(5)]
     start = time.perf_counter()
     cf.call("collect", specs)
     elapsed = time.perf_counter() - start
-    cf.true(elapsed < 0.6, f"Five 0.2 s reads took {elapsed:.2f}s — run them concurrently with asyncio.gather.")
+    cf.true(elapsed < 0.6, f"Five 0.2 s loads took {elapsed:.2f}s — run them concurrently with asyncio.gather.")
 --- hints
 - Use `async def` and `await asyncio.sleep(delay)`.
 - `await asyncio.gather(*coroutines)` runs them together; unpack a generator of coroutines with `*`.
@@ -114,7 +114,7 @@ except TimeoutError:          # asyncio.TimeoutError in Python < 3.11
 
 When the timeout expires, the inner coroutine is **cancelled** (it receives `CancelledError` at its current `await`). `asyncio.gather(..., return_exceptions=True)` collects exceptions as results instead of failing the whole group.
 --- task
-Write `async def query(name, delay)` returning `f"{name}: ok"` after `delay` seconds, and `async def poll_all(devices, timeout)` taking `(name, delay)` pairs and returning a list of `f"{name}: ok"` or `f"{name}: timeout"` **in input order**, querying all devices concurrently, each with its own timeout.
+Your server browser pings every game server. Write `async def query(name, delay)` returning `f"{name}: ok"` after `delay` seconds, and `async def poll_all(devices, timeout)` taking `(name, delay)` pairs and returning a list of `f"{name}: ok"` or `f"{name}: timeout"` **in input order**, querying all servers concurrently, each with its own timeout.
 --- starter
 import asyncio
 
@@ -152,15 +152,15 @@ import asyncio, time
 
 @cf.test("timeouts reported in order")
 def _():
-    devices = [("cam", 0.05), ("lidar", 1.0), ("gps", 0.02)]
+    devices = [("eu-1", 0.05), ("us-1", 1.0), ("asia-1", 0.02)]
     result = asyncio.run(cf.call("poll_all", devices, 0.2))
-    cf.equal(["cam: ok", "lidar: timeout", "gps: ok"], result)
+    cf.equal(["eu-1: ok", "us-1: timeout", "asia-1: ok"], result)
 
-@cf.test("doesn't wait for slow devices")
+@cf.test("doesn't wait for slow servers")
 def _():
     start = time.perf_counter()
     asyncio.run(cf.call("poll_all", [("a", 2.0), ("b", 2.0)], 0.1))
-    cf.true(time.perf_counter() - start < 0.8, "Slow devices should be cut off by the timeout, concurrently.")
+    cf.true(time.perf_counter() - start < 0.8, "Slow servers should be cut off by the timeout, concurrently.")
 --- hints
 - Write a helper coroutine that wraps one query in `asyncio.wait_for(..., timeout)` and catches `TimeoutError`.
 - Run all helpers with `asyncio.gather` — results keep the input order.
@@ -180,7 +180,7 @@ skills: async, queues
 --- objective
 Coordinate concurrent tasks with `asyncio.Queue`.
 --- explain
-An `asyncio.Queue` connects **producers** (which `await queue.put(item)`) and **consumers** (which `await queue.get()`). Several consumers can share the work — a classic pattern for processing sensor data or jobs:
+An `asyncio.Queue` connects **producers** (which `await queue.put(item)`) and **consumers** (which `await queue.get()`). Several consumers can share the work — a classic pattern for processing game events or jobs:
 
 ```python
 async def worker(name, queue, results):

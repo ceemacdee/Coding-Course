@@ -17,7 +17,7 @@ A **recursive** function calls itself on a smaller version of the problem:
 ```python
 def countdown(n):
     if n == 0:              # base case: stop here
-        print("Liftoff!")
+        print("GO!")
         return
     print(n)
     countdown(n - 1)        # recursive case: a smaller problem
@@ -30,7 +30,7 @@ Every recursive function needs:
 
 Each call gets its own frame on the **call stack**. Without a reachable base case, calls pile up until Python raises `RecursionError` (the default limit is about 1000 frames).
 --- task
-Write `factorial(n)` recursively (`n! = n × (n−1)!`, `0! = 1`) and `digit_sum(n)` that adds the digits of a non-negative integer recursively (`digit_sum(1234)` → 10). Don't use loops.
+Two classic game-maths helpers: the number of possible turn orders for `n` players is `n!`, and some games award bonuses by the sum of a score's digits. Write `factorial(n)` recursively (`n! = n × (n−1)!`, `0! = 1`) and `digit_sum(n)` that adds the digits of a non-negative integer recursively (`digit_sum(1234)` → 10). Don't use loops.
 --- starter
 def factorial(n):
     return n * factorial(n - 1)
@@ -100,7 +100,7 @@ A loop can't easily handle "any depth", but recursion naturally mirrors the stru
 --- task
 Write `flatten(items)` that flattens arbitrarily nested lists: `flatten([1, [2, [3, 4]], 5])` → `[1, 2, 3, 4, 5]`.
 
-Write `total_size(node)` for a file tree where each node is a dict `{"name": ..., "size": int}` for files or `{"name": ..., "children": [...]}` for folders. Return the total size of all files.
+Write `total_size(node)` for your game's assets folder: a file tree where each node is a dict `{"name": ..., "size": int}` for files or `{"name": ..., "children": [...]}` for folders. Return the total size of all files.
 --- starter
 def flatten(items):
     pass
@@ -124,9 +124,9 @@ def total_size(node):
         return node["size"]
     return sum(total_size(child) for child in node.get("children", []))
 --- tests
-TREE = {"name": "root", "children": [
-    {"name": "a.txt", "size": 10},
-    {"name": "src", "children": [{"name": "main.py", "size": 200}, {"name": "lib", "children": [{"name": "x.py", "size": 5}]}]},
+TREE = {"name": "assets", "children": [
+    {"name": "title.png", "size": 10},
+    {"name": "sprites", "children": [{"name": "hero.png", "size": 200}, {"name": "enemies", "children": [{"name": "bat.png", "size": 5}]}]},
     {"name": "empty", "children": []},
 ]}
 
@@ -142,7 +142,7 @@ def _():
 @cf.test("total_size")
 def _():
     cf.equal(215, cf.call("total_size", TREE))
-    cf.equal(7, cf.call("total_size", {"name": "f", "size": 7}), "a single file")
+    cf.equal(7, cf.call("total_size", {"name": "jump.ogg", "size": 7}), "a single file")
 --- hints
 - In `flatten`, recurse when an item is a list, otherwise append it.
 - `result.extend(flatten(item))` adds all items from the recursive result.
@@ -183,7 +183,7 @@ def fib(n):
 
 Now each `n` is computed once — linear time. Python provides this as a decorator: `@functools.lru_cache(maxsize=None)` (or `@functools.cache`).
 --- task
-Count the number of ways a robot can climb a staircase of `n` steps taking **1, 2 or 3 steps** at a time: `stair_ways(0) = 1`, `stair_ways(4) = 7`. Implement it recursively **with memoisation** so `stair_ways(60)` returns instantly.
+A platformer hero can climb a staircase by hopping **1, 2 or 3 steps** at a time (jump, double jump, triple jump). Count the number of ways to climb a staircase of `n` steps: `stair_ways(0) = 1`, `stair_ways(4) = 7`. Implement it recursively **with memoisation** so `stair_ways(60)` returns instantly.
 --- starter
 def stair_ways(n):
     if n < 0:

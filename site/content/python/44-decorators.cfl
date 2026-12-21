@@ -31,7 +31,7 @@ def greet(name):
 
 `*args, **kwargs` let the wrapper accept any arguments and pass them through unchanged.
 --- task
-Write a decorator `count_calls` that records how many times the decorated function has been called in an attribute `calls` on the wrapper (starting at 0). Use `functools.wraps`. Decorate the provided `scan` function with it.
+Write a decorator `count_calls` that records how many times the decorated function has been called in an attribute `calls` on the wrapper (starting at 0). Use `functools.wraps`. Decorate the provided `explore` function with it.
 --- starter
 import functools
 
@@ -40,9 +40,9 @@ def count_calls(func):
     return func
 
 
-def scan(sector):
-    """Scan one sector."""
-    return f"scanned {sector}"
+def explore(room):
+    """Explore one room."""
+    return f"explored {room}"
 --- solution
 import functools
 
@@ -57,23 +57,23 @@ def count_calls(func):
 
 
 @count_calls
-def scan(sector):
-    """Scan one sector."""
-    return f"scanned {sector}"
+def explore(room):
+    """Explore one room."""
+    return f"explored {room}"
 --- tests
 @cf.test("counts calls and passes results through")
 def _():
-    scan = cf.fn("scan")
-    cf.equal(0, getattr(scan, "calls", None), "scan.calls before calling")
-    cf.equal("scanned 4", cf.guard(scan, 4))
-    cf.guard(scan, sector=5)
-    cf.equal(2, scan.calls, "scan.calls after two calls")
+    explore = cf.fn("explore")
+    cf.equal(0, getattr(explore, "calls", None), "explore.calls before calling")
+    cf.equal("explored 4", cf.guard(explore, 4))
+    cf.guard(explore, room=5)
+    cf.equal(2, explore.calls, "explore.calls after two calls")
 
 @cf.test("preserves the function's identity")
 def _():
-    scan = cf.fn("scan")
-    cf.equal("scan", scan.__name__, "__name__")
-    cf.equal("Scan one sector.", scan.__doc__, "__doc__")
+    explore = cf.fn("explore")
+    cf.equal("explore", explore.__name__, "__name__")
+    cf.equal("Explore one room.", explore.__doc__, "__doc__")
 
 @cf.test("works on any function", hidden=True)
 def _():
@@ -86,12 +86,12 @@ def _():
 --- hints
 - Define `wrapper(*args, **kwargs)` inside `count_calls`; increment `wrapper.calls` then call `func`.
 - Set `wrapper.calls = 0` before returning `wrapper`.
-- Put `@count_calls` above `def scan`.
+- Put `@count_calls` above `def explore`.
 --- why
-The decorator replaces `scan` with a wrapper that updates a counter and then delegates to the original. `functools.wraps` copies the name and docstring so the wrapped function still looks like `scan`.
+The decorator replaces `explore` with a wrapper that updates a counter and then delegates to the original. `functools.wraps` copies the name and docstring so the wrapped function still looks like `explore`.
 --- mistakes
 - Forgetting to `return func(...)`, so the wrapped function returns `None`.
-- Omitting `@functools.wraps`, so `scan.__name__` becomes `"wrapper"`.
+- Omitting `@functools.wraps`, so `explore.__name__` becomes `"wrapper"`.
 
 === lesson py-44-02
 title: Decorators with arguments — retry
@@ -116,7 +116,7 @@ def repeat(n):
     return decorator
 ```
 
-Retrying flaky operations (network calls, sensor reads) is a real-world use.
+Retrying flaky operations (connecting to a game server, downloading a patch) is a real-world use.
 --- task
 Write `retry(times, exceptions=(Exception,))`: the decorated function is called up to `times` times; if it raises one of `exceptions`, try again; if all attempts fail, re-raise the **last** exception. Other exception types propagate immediately. Record the number of attempts used in the last call as `wrapper.attempts`.
 --- starter

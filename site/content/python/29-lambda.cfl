@@ -24,12 +24,12 @@ speak("hi")              # 'HI!'
 def apply(func, value):
     return func(value)
 
-apply(len, "robot")      # 5
+apply(len, "dragon")     # 6
 ```
 
 A function that takes or returns other functions is called a **higher-order function**.
 --- task
-Write `apply_pipeline(value, steps)` that passes `value` through each function in the list `steps`, in order, and returns the result. Then write `make_operations()` returning a dict mapping the strings `"double"`, `"negate"` and `"square"` to functions that do those things.
+Damage in your game passes through several modifiers. Write `apply_pipeline(value, steps)` that passes `value` through each function in the list `steps`, in order, and returns the result. Then write `make_operations()` returning a dict mapping the strings `"double"`, `"negate"` and `"square"` to functions that do those things.
 
 ```python
 ops = make_operations()
@@ -103,68 +103,68 @@ add = lambda a, b: a + b
 Lambdas can contain only a **single expression** (no statements). They're most useful as quick arguments:
 
 ```python
-crew = [("Ada", 36), ("Grace", 45), ("Alan", 41)]
-sorted(crew, key=lambda person: person[1])      # by age
-max(crew, key=lambda person: len(person[0]))    # longest name
+players = [("Zed", 36), ("Mira", 45), ("Kai", 41)]
+sorted(players, key=lambda p: p[1])      # by level
+max(players, key=lambda p: len(p[0]))   # longest name
 ```
 
 If a lambda grows complicated, give it a proper name with `def`.
 --- task
-`sensors` is a list of dicts like `{"id": "S1", "temp": 41.5, "online": True}`. Using lambdas with `sorted`, `max` and `min`, write:
+Your multiplayer lobby lists game servers. `servers` is a list of dicts like `{"id": "S1", "ping": 41.5, "online": True}`, where `ping` is in ms. Using lambdas with `sorted`, `max` and `min`, write:
 
-- `by_temperature(sensors)` — sorted hottest first
-- `coolest_online(sensors)` — the id of the coolest **online** sensor (or `None`)
-- `sort_by_id_number(sensors)` — sorted by the numeric part of the id (`"S10"` after `"S9"`)
+- `by_ping(servers)` — sorted highest ping (worst) first
+- `best_online(servers)` — the id of the **online** server with the lowest ping (or `None`)
+- `sort_by_id_number(servers)` — sorted by the numeric part of the id (`"S10"` after `"S9"`)
 --- starter
-def by_temperature(sensors):
-    return sensors
+def by_ping(servers):
+    return servers
 
 
-def coolest_online(sensors):
+def best_online(servers):
     return None
 
 
-def sort_by_id_number(sensors):
-    return sorted(sensors, key=lambda s: s["id"])
+def sort_by_id_number(servers):
+    return sorted(servers, key=lambda s: s["id"])
 --- solution
-def by_temperature(sensors):
-    return sorted(sensors, key=lambda s: s["temp"], reverse=True)
+def by_ping(servers):
+    return sorted(servers, key=lambda s: s["ping"], reverse=True)
 
 
-def coolest_online(sensors):
-    online = [s for s in sensors if s["online"]]
+def best_online(servers):
+    online = [s for s in servers if s["online"]]
     if not online:
         return None
-    return min(online, key=lambda s: s["temp"])["id"]
+    return min(online, key=lambda s: s["ping"])["id"]
 
 
-def sort_by_id_number(sensors):
-    return sorted(sensors, key=lambda s: int(s["id"][1:]))
+def sort_by_id_number(servers):
+    return sorted(servers, key=lambda s: int(s["id"][1:]))
 --- tests
 DATA = [
-    {"id": "S10", "temp": 41.5, "online": True},
-    {"id": "S9", "temp": 22.0, "online": False},
-    {"id": "S2", "temp": 30.1, "online": True},
+    {"id": "S10", "ping": 41.5, "online": True},
+    {"id": "S9", "ping": 22.0, "online": False},
+    {"id": "S2", "ping": 30.1, "online": True},
 ]
 
 def ids(lst):
     return [s["id"] for s in lst]
 
-@cf.test("by temperature")
+@cf.test("by ping")
 def _():
-    cf.equal(["S10", "S2", "S9"], ids(cf.call("by_temperature", DATA)))
+    cf.equal(["S10", "S2", "S9"], ids(cf.call("by_ping", DATA)))
 
-@cf.test("coolest online")
+@cf.test("best online")
 def _():
-    cf.equal("S2", cf.call("coolest_online", DATA))
-    cf.equal(None, cf.call("coolest_online", [DATA[1]]), "no online sensors")
+    cf.equal("S2", cf.call("best_online", DATA))
+    cf.equal(None, cf.call("best_online", [DATA[1]]), "no online servers")
 
 @cf.test("numeric id order", hidden=True)
 def _():
     cf.equal(["S2", "S9", "S10"], ids(cf.call("sort_by_id_number", DATA)))
 --- hints
-- `sorted(sensors, key=lambda s: s["temp"], reverse=True)`.
-- Filter online sensors first, then `min(..., key=lambda s: s["temp"])`.
+- `sorted(servers, key=lambda s: s["ping"], reverse=True)`.
+- Filter online servers first, then `min(..., key=lambda s: s["ping"])`.
 - For numeric ids, the key is `int(s["id"][1:])` — strip the leading `S`.
 --- why
 The `key` function tells sorting and min/max what to compare. Comparing `int` parts fixes the "S10 before S9" problem caused by comparing strings character by character.

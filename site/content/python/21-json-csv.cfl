@@ -1,7 +1,7 @@
 chapter: py-21
 title: JSON and CSV
 level: intermediate
-summary: Exchange structured data — serialise and parse JSON, read and write CSV with the csv module, and convert between the two.
+summary: Save and load game data: serialise save files to JSON, read and write shop tables and match stats as CSV, and convert between the two.
 
 === lesson py-21-01
 title: JSON basics
@@ -24,64 +24,64 @@ Convert between Python objects and JSON text with `json.dumps` and `json.loads`.
 
 ```python
 import json
-text = json.dumps({"name": "Atlas", "online": True})   # '{"name": "Atlas", "online": true}'
-data = json.loads('{"battery": 87, "tags": ["rover"]}') # {'battery': 87, 'tags': ['rover']}
+text = json.dumps({"name": "Aria", "alive": True})   # '{"name": "Aria", "alive": true}'
+data = json.loads('{"hp": 87, "tags": ["boss"]}')    # {'hp': 87, 'tags': ['boss']}
 ```
 
 `json.dumps(obj, indent=2)` pretty-prints; `sort_keys=True` sorts keys for stable output. Invalid JSON raises `json.JSONDecodeError` (a subclass of `ValueError`).
 --- task
-Write `robot_to_json(name, battery, sensors)` returning a JSON string with keys `name`, `battery`, `sensors` and `ok` (True when battery ≥ 20), with **sorted keys** and no indentation. Write `battery_from_json(text)` returning the `battery` value, or `None` if the text isn't valid JSON or has no battery.
+For your save files, write `hero_to_json(name, hp, items)` returning a JSON string with keys `name`, `hp`, `items` and `alive` (True when hp > 0), with **sorted keys** and no indentation. Write `hp_from_json(text)` returning the `hp` value, or `None` if the text isn't valid JSON or has no hp.
 
 ```python
-robot_to_json("R1", 87, ["temp", "gps"])
-# '{"battery": 87, "name": "R1", "ok": true, "sensors": ["temp", "gps"]}'
+hero_to_json("Aria", 87, ["sword", "bow"])
+# '{"alive": true, "hp": 87, "items": ["sword", "bow"], "name": "Aria"}'
 ```
 --- starter
 import json
 
 
-def robot_to_json(name, battery, sensors):
+def hero_to_json(name, hp, items):
     pass
 
 
-def battery_from_json(text):
+def hp_from_json(text):
     pass
 --- solution
 import json
 
 
-def robot_to_json(name, battery, sensors):
-    data = {"name": name, "battery": battery, "sensors": sensors, "ok": battery >= 20}
+def hero_to_json(name, hp, items):
+    data = {"name": name, "hp": hp, "items": items, "alive": hp > 0}
     return json.dumps(data, sort_keys=True)
 
 
-def battery_from_json(text):
+def hp_from_json(text):
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
         return None
     if not isinstance(data, dict):
         return None
-    return data.get("battery")
+    return data.get("hp")
 --- tests
-@cf.test("serialises a robot")
+@cf.test("serialises a hero")
 def _():
-    cf.equal('{"battery": 87, "name": "R1", "ok": true, "sensors": ["temp", "gps"]}', cf.call("robot_to_json", "R1", 87, ["temp", "gps"]))
+    cf.equal('{"alive": true, "hp": 87, "items": ["sword", "bow"], "name": "Aria"}', cf.call("hero_to_json", "Aria", 87, ["sword", "bow"]))
 
-@cf.test("reads the battery")
+@cf.test("reads the hp")
 def _():
-    cf.equal(42, cf.call("battery_from_json", '{"name": "x", "battery": 42}'))
+    cf.equal(42, cf.call("hp_from_json", '{"name": "x", "hp": 42}'))
 
 @cf.test("bad JSON and missing fields", hidden=True)
 def _():
-    cf.equal(None, cf.call("battery_from_json", "{not json"), "invalid JSON")
-    cf.equal(None, cf.call("battery_from_json", '{"name": "x"}'), "no battery key")
-    cf.equal(None, cf.call("battery_from_json", "[1, 2]"), "a JSON array")
-    cf.equal('{"battery": 5, "name": "L", "ok": false, "sensors": []}', cf.call("robot_to_json", "L", 5, []), "low battery")
+    cf.equal(None, cf.call("hp_from_json", "{not json"), "invalid JSON")
+    cf.equal(None, cf.call("hp_from_json", '{"name": "x"}'), "no hp key")
+    cf.equal(None, cf.call("hp_from_json", "[1, 2]"), "a JSON array")
+    cf.equal('{"alive": false, "hp": 0, "items": [], "name": "Ghost"}', cf.call("hero_to_json", "Ghost", 0, []), "a dead hero")
 --- hints
 - Build a dict and pass it to `json.dumps(data, sort_keys=True)`.
 - Python's `True` becomes JSON's `true` automatically.
-- Wrap `json.loads` in `try`/`except json.JSONDecodeError`, then use `.get("battery")` on dicts.
+- Wrap `json.loads` in `try`/`except json.JSONDecodeError`, then use `.get("hp")` on dicts.
 --- why
 `json.dumps` handles quoting, escaping and the `True` → `true` conversion; `sort_keys` gives deterministic output. Catching `JSONDecodeError` and checking the type makes the reader robust to unexpected input.
 --- mistakes
@@ -102,19 +102,19 @@ Use the `csv` module to read and write spreadsheet-style data correctly.
 ```python
 import csv
 
-with open("parts.csv", newline="") as f:
+with open("shop.csv", newline="") as f:
     for row in csv.DictReader(f):        # each row is a dict keyed by the header
         print(row["name"], row["qty"])
 
 with open("out.csv", "w", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=["name", "qty"])
     writer.writeheader()
-    writer.writerow({"name": "bolt", "qty": 40})
+    writer.writerow({"name": "arrow", "qty": 40})
 ```
 
 Every value read from CSV is a **string** — convert numbers yourself. Pass `newline=""` when opening CSV files, as the csv docs recommend.
 --- task
-Write `low_stock(csv_path, out_path, threshold)` that reads a parts CSV with columns `name,qty,price`, writes a new CSV to `out_path` containing only rows with `qty < threshold` plus a new column `value` = `qty × price` (2 decimals), and returns how many rows it wrote.
+Write `low_stock(csv_path, out_path, threshold)` that reads your shop's stock CSV with columns `name,qty,price`, writes a new CSV to `out_path` containing only rows with `qty < threshold` plus a new column `value` = `qty × price` (2 decimals), and returns how many rows it wrote.
 --- starter
 import csv
 
@@ -140,30 +140,30 @@ def low_stock(csv_path, out_path, threshold):
 --- tests
 import csv
 
-SAMPLE = 'name,qty,price\nbolt,40,0.10\n"servo, small",3,12.50\nfuse,0,0.75\n'
+SAMPLE = 'name,qty,price\narrow,40,0.10\n"potion, small",3,12.50\nbomb,0,0.75\n'
 
 def setup():
-    with open("parts.csv", "w", newline="") as f:
+    with open("shop.csv", "w", newline="") as f:
         f.write(SAMPLE)
 
 @cf.test("returns the number of low-stock rows")
 def _():
     setup()
-    cf.equal(2, cf.call("low_stock", "parts.csv", "low.csv", 5))
+    cf.equal(2, cf.call("low_stock", "shop.csv", "low.csv", 5))
 
 @cf.test("writes a correct CSV")
 def _():
     setup()
-    cf.call("low_stock", "parts.csv", "low.csv", 5)
+    cf.call("low_stock", "shop.csv", "low.csv", 5)
     with open("low.csv", newline="") as f:
         rows = list(csv.DictReader(f))
-    cf.equal([{"name": "servo, small", "qty": "3", "price": "12.50", "value": "37.50"},
-              {"name": "fuse", "qty": "0", "price": "0.75", "value": "0.00"}], rows)
+    cf.equal([{"name": "potion, small", "qty": "3", "price": "12.50", "value": "37.50"},
+              {"name": "bomb", "qty": "0", "price": "0.75", "value": "0.00"}], rows)
 
 @cf.test("nothing below threshold", hidden=True)
 def _():
     setup()
-    cf.equal(0, cf.call("low_stock", "parts.csv", "none.csv", 0))
+    cf.equal(0, cf.call("low_stock", "shop.csv", "none.csv", 0))
     with open("none.csv") as f:
         cf.equal("name,qty,price,value", f.read().strip(), "header-only file")
 --- hints
@@ -171,7 +171,7 @@ def _():
 - Use `csv.DictReader` for input and `csv.DictWriter` with the extra `"value"` field for output.
 - Convert `row["qty"]` and `row["price"]` before comparing and multiplying.
 --- why
-The csv module handles quoted fields such as `"servo, small"` correctly, which `split(",")` would break. `DictReader`/`DictWriter` refer to columns by name, so the code survives column reordering.
+The csv module handles quoted fields such as `"potion, small"` correctly, which `split(",")` would break. `DictReader`/`DictWriter` refer to columns by name, so the code survives column reordering.
 --- mistakes
 - Splitting lines on commas manually.
 - Comparing `row["qty"] < threshold` without converting (str vs int → `TypeError`).
@@ -187,36 +187,36 @@ Transform tabular data into a nested JSON summary.
 --- explain
 Data pipelines constantly convert formats: read rows, group and aggregate them, write a structured report. You'll combine `csv`, dictionaries and `json`.
 --- task
-Write `weather_report(csv_path)` that reads a CSV with columns `city,date,temp_c` and returns a **JSON string** (sorted keys, `indent=None`) mapping each city to `{"days": n, "avg": average_temp_rounded_1dp, "max": max_temp}`.
+Your game exports one CSV row per match. Write `match_report(csv_path)` that reads a CSV with columns `player,match,score` (player, match id, score; penalties make scores negative) and returns a **JSON string** (sorted keys, `indent=None`) mapping each player to `{"matches": n, "avg": average_score_rounded_1dp, "max": best_score}`.
 
 ```
-city,date,temp_c
-Oslo,2026-01-01,-3.5
-Cairo,2026-01-01,19.0
-Oslo,2026-01-02,-1.5
+player,match,score
+Zed,m1,-3.5
+Mira,m1,19.0
+Zed,m2,-1.5
 ```
 
-→ `'{"Cairo": {"avg": 19.0, "days": 1, "max": 19.0}, "Oslo": {"avg": -2.5, "days": 2, "max": -1.5}}'`
+→ `'{"Mira": {"avg": 19.0, "matches": 1, "max": 19.0}, "Zed": {"avg": -2.5, "matches": 2, "max": -1.5}}'`
 --- starter
 import csv
 import json
 
 
-def weather_report(csv_path):
+def match_report(csv_path):
     pass
 --- solution
 import csv
 import json
 
 
-def weather_report(csv_path):
-    temps = {}
+def match_report(csv_path):
+    scores = {}
     with open(csv_path, newline="") as f:
         for row in csv.DictReader(f):
-            temps.setdefault(row["city"], []).append(float(row["temp_c"]))
+            scores.setdefault(row["player"], []).append(float(row["score"]))
     report = {}
-    for city, values in temps.items():
-        report[city] = {"days": len(values), "avg": round(sum(values) / len(values), 1), "max": max(values)}
+    for player, values in scores.items():
+        report[player] = {"matches": len(values), "avg": round(sum(values) / len(values), 1), "max": max(values)}
     return json.dumps(report, sort_keys=True)
 --- tests
 import json
@@ -227,22 +227,22 @@ def write(text):
 
 @cf.test("example")
 def _():
-    write("city,date,temp_c\nOslo,2026-01-01,-3.5\nCairo,2026-01-01,19.0\nOslo,2026-01-02,-1.5\n")
-    cf.equal('{"Cairo": {"avg": 19.0, "days": 1, "max": 19.0}, "Oslo": {"avg": -2.5, "days": 2, "max": -1.5}}', cf.call("weather_report", "w.csv"))
+    write("player,match,score\nZed,m1,-3.5\nMira,m1,19.0\nZed,m2,-1.5\n")
+    cf.equal('{"Mira": {"avg": 19.0, "matches": 1, "max": 19.0}, "Zed": {"avg": -2.5, "matches": 2, "max": -1.5}}', cf.call("match_report", "w.csv"))
 
 @cf.test("valid JSON for larger data", hidden=True)
 def _():
-    write("city,date,temp_c\nA,d1,10\nA,d2,20\nA,d3,21\nB,d1,0\n")
-    data = json.loads(cf.call("weather_report", "w.csv"))
-    cf.equal({"A": {"days": 3, "avg": 17.0, "max": 21.0}, "B": {"days": 1, "avg": 0.0, "max": 0.0}}, data)
+    write("player,match,score\nA,d1,10\nA,d2,20\nA,d3,21\nB,d1,0\n")
+    data = json.loads(cf.call("match_report", "w.csv"))
+    cf.equal({"A": {"matches": 3, "avg": 17.0, "max": 21.0}, "B": {"matches": 1, "avg": 0.0, "max": 0.0}}, data)
 --- hints
-- Group temperatures per city in a dict of lists (`setdefault(city, []).append(...)`).
+- Group scores per player in a dict of lists (`setdefault(player, []).append(...)`).
 - Build the summary dict from those lists: `len`, `sum / len`, `max`.
 - Finish with `json.dumps(report, sort_keys=True)`.
 --- why
-Grouping first and aggregating second keeps each step simple. `sort_keys=True` sorts both the city keys and the inner keys, giving stable, comparable JSON.
+Grouping first and aggregating second keeps each step simple. `sort_keys=True` sorts both the player keys and the inner keys, giving stable, comparable JSON.
 --- mistakes
-- Forgetting to convert `temp_c` to float (max of strings compares alphabetically!).
+- Forgetting to convert the score in `score` to float (max of strings compares alphabetically!).
 - Rounding the max — the task only rounds the average.
 
 === lesson py-21-04

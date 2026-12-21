@@ -108,21 +108,21 @@ from itertools import islice
 list(islice(fibonacci(), 8))   # [0, 1, 1, 2, 3, 5, 8, 13]
 ```
 
-Generators use almost no memory however many values they produce, so they can model endless streams like sensor feeds.
+Generators use almost no memory however many values they produce, so they can model endless streams like live match events.
 --- task
 Write generator functions:
 
-- `sensor_stream(readings)` — yields each reading from the list, but **skips** `None` values and stops completely at the first negative reading (a sensor fault).
+- `hit_stream(readings)` — yields each hit from a match's damage feed, but **skips** `None` values (frames with no hit) and stops completely at the first negative value (the end-of-match marker).
 - `running_max(values)` — yields the maximum seen so far after each value.
 --- starter
-def sensor_stream(readings):
+def hit_stream(readings):
     return [r for r in readings if r is not None]
 
 
 def running_max(values):
     return values
 --- solution
-def sensor_stream(readings):
+def hit_stream(readings):
     for r in readings:
         if r is None:
             continue
@@ -140,10 +140,10 @@ def running_max(values):
 --- tests
 import types
 
-@cf.test("sensor_stream")
+@cf.test("hit_stream")
 def _():
-    g = cf.call("sensor_stream", [3, None, 5, -1, 7])
-    cf.true(isinstance(g, types.GeneratorType), "sensor_stream should be a generator function (use yield).")
+    g = cf.call("hit_stream", [3, None, 5, -1, 7])
+    cf.true(isinstance(g, types.GeneratorType), "hit_stream should be a generator function (use yield).")
     cf.equal([3, 5], list(g))
 
 @cf.test("running_max")
@@ -158,7 +158,7 @@ def _():
     cf.equal([0, 1, 2], list(islice(cf.call("running_max", count()), 3)), "running_max on an endless stream")
 --- hints
 - Use `yield value` instead of building and returning a list.
-- In `sensor_stream`, `continue` past `None`, and `return` (which ends a generator) on a negative reading.
+- In `hit_stream`, `continue` past `None`, and `return` (which ends a generator) on a negative value.
 - In `running_max`, keep the best value so far and yield it every iteration.
 --- why
 Because generators produce values one at a time, `running_max` works even on an infinite stream — something a list-returning function could never do.
@@ -192,10 +192,10 @@ total = sum(parse(read_lines("data.txt")))   # one line in memory at a time
 
 **Generator expressions** are the lazy cousin of list comprehensions: `(x * x for x in values)` (round brackets).
 --- task
-A log file has lines like `2026-12-18T14:05:00 R7 TEMP 41.5`. Write three generator stages and a function that connects them:
+A match log has lines like `2026-12-18T14:05:00 P7 PING 41.5`. Write three generator stages and a function that connects them:
 
 - `read_lines(path)` — yields stripped, non-empty lines
-- `parse(lines)` — yields `(robot, metric, value)` tuples, skipping malformed lines
+- `parse(lines)` — yields `(player, metric, value)` tuples, skipping malformed lines
 - `only(records, metric)` — yields records for one metric
 
 and `average_metric(path, metric)` returning the average value rounded to 2 decimals (or `None`), built from the pipeline.
@@ -248,31 +248,31 @@ def average_metric(path, metric):
 --- tests
 import types
 
-LOG = """2026-12-18T14:05:00 R7 TEMP 41.5
-2026-12-18T14:05:01 R7 BATT 88
+LOG = """2026-12-18T14:05:00 P7 PING 41.5
+2026-12-18T14:05:01 P7 SCORE 88
 
 garbage line
-2026-12-18T14:05:02 R2 TEMP 38.5
-2026-12-18T14:05:03 R2 TEMP oops
+2026-12-18T14:05:02 P2 PING 38.5
+2026-12-18T14:05:03 P2 PING oops
 """
 
 @cf.test("average from the pipeline")
 def _():
-    with open("robots.log", "w") as f:
+    with open("match.log", "w") as f:
         f.write(LOG)
-    cf.equal(40.0, cf.call("average_metric", "robots.log", "TEMP"))
-    cf.equal(88.0, cf.call("average_metric", "robots.log", "BATT"))
-    cf.equal(None, cf.call("average_metric", "robots.log", "GPS"), "missing metric")
+    cf.equal(40.0, cf.call("average_metric", "match.log", "PING"))
+    cf.equal(88.0, cf.call("average_metric", "match.log", "SCORE"))
+    cf.equal(None, cf.call("average_metric", "match.log", "KILLS"), "missing metric")
 
 @cf.test("stages are lazy generators")
 def _():
-    with open("robots.log", "w") as f:
+    with open("match.log", "w") as f:
         f.write(LOG)
-    lines = cf.call("read_lines", "robots.log")
+    lines = cf.call("read_lines", "match.log")
     cf.true(isinstance(lines, types.GeneratorType), "read_lines should yield lines.")
-    parsed = cf.call("parse", iter(["a R1 X 1", "bad"]))
+    parsed = cf.call("parse", iter(["a P1 X 1", "bad"]))
     cf.true(isinstance(parsed, types.GeneratorType), "parse should yield records.")
-    cf.equal([("R1", "X", 1.0)], list(parsed), "parse output")
+    cf.equal([("P1", "X", 1.0)], list(parsed), "parse output")
 --- hints
 - `read_lines` opens the file in a `with` block and yields each stripped non-empty line.
 - `parse` splits on whitespace and skips lines without 4 parts or with a non-numeric value.

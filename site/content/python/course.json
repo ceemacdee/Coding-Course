@@ -19,11 +19,11 @@
   },
   {
    "id": "intermediate",
-   "title": "Intermediate"
+   "title": "Python for bigger games"
   },
   {
    "id": "advanced",
-   "title": "Advanced"
+   "title": "Advanced Python for games"
   },
   {
    "id": "gamesadv",
@@ -196,10 +196,6 @@
    "n": 33
   },
   {
-   "file": "34-apis.cfl",
-   "n": 34
-  },
-  {
    "file": "35-data-structures.cfl",
    "n": 35
   },
@@ -274,22 +270,6 @@
   {
    "file": "53-performance.cfl",
    "n": 53
-  },
-  {
-   "file": "54-databases.cfl",
-   "n": 54
-  },
-  {
-   "file": "55-backend.cfl",
-   "n": 55
-  },
-  {
-   "file": "56-professional.cfl",
-   "n": 56
-  },
-  {
-   "file": "57-capstone.cfl",
-   "n": 57
   },
   {
    "file": "60-game-architecture-ai.cfl",
@@ -511,11 +491,6 @@
    "level": "intermediate"
   },
   {
-   "n": 34,
-   "title": "Working with APIs (mock data)",
-   "level": "intermediate"
-  },
-  {
    "n": 35,
    "title": "Advanced data structures",
    "level": "advanced"
@@ -608,26 +583,6 @@
   {
    "n": 53,
    "title": "Performance optimization",
-   "level": "advanced"
-  },
-  {
-   "n": 54,
-   "title": "Database fundamentals (sqlite3)",
-   "level": "advanced"
-  },
-  {
-   "n": 55,
-   "title": "Backend development concepts",
-   "level": "advanced"
-  },
-  {
-   "n": 56,
-   "title": "Professional software development practices",
-   "level": "advanced"
-  },
-  {
-   "n": 57,
-   "title": "Final capstone project",
    "level": "advanced"
   },
   {
@@ -724,7 +679,7 @@
     "robotics",
     "graphs"
    ],
-   "description": "Plan a robot's shortest route across a grid map with obstacles using breadth-first search, and draw it.",
+   "description": "Plan a game character's shortest route across a tile map with walls using breadth-first search, and draw it.",
    "lessons": [
     "py-41-03"
    ]
@@ -759,131 +714,16 @@
   },
   {
    "id": "py-csv-json",
-   "title": "CSV to JSON converter",
+   "title": "Match stats report",
    "kind": "independent",
    "tags": [
     "files",
     "json",
     "csv"
    ],
-   "description": "Convert a sensor CSV export into a structured JSON report.",
+   "description": "Turn a CSV export of match results into a per-player JSON summary.",
    "lessons": [
     "py-21-03"
-   ]
-  },
-  {
-   "id": "py-api-client",
-   "title": "Resilient API client",
-   "kind": "independent",
-   "tags": [
-    "apis",
-    "exceptions"
-   ],
-   "description": "Page through an API and retry failed requests with backoff.",
-   "lessons": [
-    "py-34-03"
-   ]
-  },
-  {
-   "id": "py-weather",
-   "title": "Weather station analyser",
-   "kind": "independent",
-   "tags": [
-    "engineering",
-    "databases",
-    "data"
-   ],
-   "description": "Load hourly weather readings into SQLite and compute daily extremes and the wettest day.",
-   "lessons": [
-    "py-54-05"
-   ]
-  },
-  {
-   "id": "py-tasks",
-   "title": "Task manager",
-   "kind": "independent",
-   "tags": [
-    "databases",
-    "classes"
-   ],
-   "description": "A persistent, validated task manager backed by SQLite.",
-   "lessons": [
-    "py-54-06"
-   ]
-  },
-  {
-   "id": "py-rest-api",
-   "title": "REST API simulator",
-   "kind": "guided",
-   "tags": [
-    "backend",
-    "json",
-    "http"
-   ],
-   "description": "Routing, validation and storage combined into a complete in-memory REST API.",
-   "lessons": [
-    "py-55-02",
-    "py-55-03",
-    "py-55-05"
-   ]
-  },
-  {
-   "id": "py-file-organizer",
-   "title": "File organizer CLI",
-   "kind": "independent",
-   "tags": [
-    "files",
-    "cli",
-    "pathlib"
-   ],
-   "description": "A command-line tool that sorts files into folders by type, with dry-run mode.",
-   "lessons": [
-    "py-56-05"
-   ]
-  },
-  {
-   "id": "py-ground-station",
-   "title": "Telemetry ground station (capstone)",
-   "kind": "guided",
-   "tags": [
-    "robotics",
-    "engineering",
-    "databases",
-    "capstone"
-   ],
-   "description": "Parse rover telemetry, analyse it in real time and produce database-backed mission reports.",
-   "lessons": [
-    "py-57-01",
-    "py-57-02",
-    "py-57-03"
-   ]
-  },
-  {
-   "id": "py-circuits",
-   "title": "Electronics circuit simulator",
-   "kind": "independent",
-   "tags": [
-    "electronics",
-    "classes",
-    "recursion"
-   ],
-   "description": "Model nested series/parallel resistor networks and compute resistance, current and power.",
-   "lessons": [
-    "py-57-04"
-   ]
-  },
-  {
-   "id": "py-pid",
-   "title": "PID heater control simulation",
-   "kind": "independent",
-   "tags": [
-    "engineering",
-    "control",
-    "simulation"
-   ],
-   "description": "Implement a PID controller with anti-windup and tune a simulated heater to its setpoint.",
-   "lessons": [
-    "py-57-05"
    ]
   },
   {

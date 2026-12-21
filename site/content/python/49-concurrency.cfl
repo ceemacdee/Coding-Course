@@ -59,7 +59,7 @@ That's a **race condition**. A **lock** (mutex) makes a section exclusive: only 
 
 This lesson simulates threads deterministically: each "thread" is a generator that yields between steps, and a scheduler runs them in a given interleaving — so you can see the race every time.
 --- task
-The simulator runs `worker` generators using a schedule like `"ABAB..."` (which thread takes the next step). `unsafe_worker` performs read → add → write in separate steps and loses updates. Write `safe_worker(state, n)` that uses `state["lock"]` (a simple `SimLock` provided) so the final counter is always correct: acquire the lock (yield while it's held by someone else), do the read-modify-write, release.
+Two game-server threads add points to the same shared score. The simulator runs `worker` generators using a schedule like `"ABAB..."` (which thread takes the next step). `unsafe_worker` performs read → add → write in separate steps and loses updates. Write `safe_worker(state, n)` that uses `state["lock"]` (a simple `SimLock` provided) so the final counter is always correct: acquire the lock (yield while it's held by someone else), do the read-modify-write, release.
 --- starter
 class SimLock:
     def __init__(self):

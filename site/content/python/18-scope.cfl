@@ -97,7 +97,7 @@ def make_counter():
 
 `global` couples functions to module state and makes code harder to test — prefer passing values in and returning results. `nonlocal` is used inside closures, which you'll explore next.
 --- task
-Write `make_counter(start=0, step=1)` that returns a function. Each call of the returned function advances an internal count by `step` and returns the new value. Counters must be **independent** of each other.
+Your arcade game needs combo counters and score tickers. Write `make_counter(start=0, step=1)` that returns a function. Each call of the returned function advances an internal count by `step` and returns the new value. Counters must be **independent** of each other.
 
 ```python
 c = make_counter(10, 5)
@@ -173,41 +173,41 @@ triple(10)   # 30
 
 `multiply` "closes over" `factor`. Closures are a lightweight way to create configured functions — they power decorators, callbacks and many functional-programming patterns.
 --- task
-Write `make_converter(scale, offset, unit)` returning a function that converts a number with `value * scale + offset` and returns a string with 1 decimal and the unit:
+An RPG applies **stat modifiers** (crits, buffs, shop taxes). Write `make_modifier(scale, offset, unit)` returning a function that applies a modifier with `value * scale + offset` and returns a string with 1 decimal and the unit:
 
 ```python
-to_f = make_converter(9 / 5, 32, "°F")
-to_f(100)   # "212.0 °F"
-to_k = make_converter(1, 273.15, "K")
-to_k(0)     # "273.1 K"   (273.15 rounded to 1 decimal is 273.1 because of binary floats)
+crit = make_modifier(1.5, 10, "dmg")
+crit(100)   # "160.0 dmg"
+tax = make_modifier(0.9, 0, "gold")
+tax(50)     # "45.0 gold"
 ```
 --- starter
-def make_converter(scale, offset, unit):
+def make_modifier(scale, offset, unit):
     pass
 --- solution
-def make_converter(scale, offset, unit):
+def make_modifier(scale, offset, unit):
     def convert(value):
         return f"{value * scale + offset:.1f} {unit}"
     return convert
 --- tests
-@cf.test("Celsius to Fahrenheit")
+@cf.test("critical hits")
 def _():
-    to_f = cf.call("make_converter", 9 / 5, 32, "°F")
-    cf.equal("212.0 °F", cf.guard(to_f, 100), "to_f(100)")
-    cf.equal("-40.0 °F", cf.guard(to_f, -40), "to_f(-40)")
+    crit = cf.call("make_modifier", 1.5, 10, "dmg")
+    cf.equal("160.0 dmg", cf.guard(crit, 100), "crit(100)")
+    cf.equal("10.0 dmg", cf.guard(crit, 0), "crit(0)")
 
 @cf.test("converters are independent", hidden=True)
 def _():
-    km = cf.call("make_converter", 1.609, 0, "km")
-    k = cf.call("make_converter", 1, 273.15, "K")
-    cf.equal("16.1 km", cf.guard(km, 10), "miles to km")
-    cf.equal(f"{273.15:.1f} K", cf.guard(k, 0), "Celsius to Kelvin")
+    tax = cf.call("make_modifier", 0.9, 0, "gold")
+    haste = cf.call("make_modifier", 0.75, 0.05, "s")
+    cf.equal("9.0 gold", cf.guard(tax, 10), "shop tax")
+    cf.equal(f"{2 * 0.75 + 0.05:.1f} s", cf.guard(haste, 2), "haste buff on a 2 s cooldown")
 --- hints
-- Define an inner function `convert(value)` inside `make_converter`.
+- Define an inner function `convert(value)` inside `make_modifier`.
 - It uses `scale`, `offset` and `unit` from the enclosing scope.
 - Return `convert` itself (no brackets).
 --- why
-Each call to `make_converter` creates a new scope; the inner function keeps references to that scope's `scale`, `offset` and `unit`, so every converter is independently configured.
+Each call to `make_modifier` creates a new scope; the inner function keeps references to that scope's `scale`, `offset` and `unit`, so every converter is independently configured.
 --- mistakes
 - Returning `convert()` — that calls it immediately (and fails without an argument).
 - Using global variables for the configuration, so creating a second converter breaks the first.

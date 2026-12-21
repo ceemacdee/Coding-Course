@@ -1,7 +1,7 @@
 chapter: py-41
 title: Trees and graphs
 level: advanced
-summary: Binary search trees, tree traversals, graphs as adjacency lists, breadth- and depth-first search, and grid pathfinding for robots.
+summary: Binary search trees, tree traversals, graphs as adjacency lists, breadth- and depth-first search, and grid pathfinding for game characters.
 
 === lesson py-41-01
 title: Binary search trees
@@ -27,7 +27,7 @@ class TreeNode:
         self.right = None
 ```
 --- task
-Write `class BST` with `insert(value)` (ignore duplicates), `contains(value)`, `in_order()` (sorted list of values), and `height()` (number of levels; empty tree = 0). Use recursion or loops as you prefer.
+A leaderboard can keep scores in a binary search tree. Write `class BST` with `insert(value)` (ignore duplicates), `contains(value)`, `in_order()` (sorted list of values), and `height()` (number of levels; empty tree = 0). Use recursion or loops as you prefer.
 --- starter
 class TreeNode:
     def __init__(self, value):
@@ -137,7 +137,7 @@ skills: graphs, queues, algorithms
 --- objective
 Represent a graph as an adjacency list and find shortest paths with BFS.
 --- explain
-A **graph** is a set of nodes connected by edges — road networks, social networks, circuit connections. An **adjacency list** maps each node to its neighbours:
+A **graph** is a set of nodes connected by edges — dungeon rooms and doors, road maps, friend lists. An **adjacency list** maps each node to its neighbours:
 
 ```python
 graph = {"A": ["B", "C"], "B": ["D"], "C": ["D"], "D": []}
@@ -145,7 +145,7 @@ graph = {"A": ["B", "C"], "B": ["D"], "C": ["D"], "D": []}
 
 **Breadth-first search (BFS)** explores nodes in order of distance using a queue. In an unweighted graph, the first time BFS reaches a node is along a **shortest path**. Remember each node's *parent* to rebuild the path.
 --- task
-Write `shortest_path(graph, start, goal)` returning the list of nodes on a shortest path (including both ends), or `None` if `goal` is unreachable. Explore neighbours in the order they appear.
+Dungeon rooms and their doors form a graph. Write `shortest_path(graph, start, goal)` returning the list of nodes on a shortest path (including both ends), or `None` if `goal` is unreachable. Explore neighbours in the order they appear.
 --- starter
 def shortest_path(graph, start, goal):
     return [start, goal]
@@ -199,12 +199,12 @@ title: Pathfinding visualizer
 type: project
 difficulty: 4
 minutes: 15
-skills: graphs, algorithms, robotics
+skills: graphs, algorithms, games
 project: py-pathfinding
 --- objective
-Find a robot's shortest route across a grid map with obstacles and draw it.
+Find a character's shortest route across a tile map with walls and draw it.
 --- explain
-Grids are graphs too: each open cell connects to its up/down/left/right neighbours. Warehouse robots, game characters and Mars rovers plan routes this way. (Production systems often use **A\***, which adds a heuristic to BFS to explore fewer cells; on an unweighted grid, BFS already finds the shortest route.)
+Grids are graphs too: each open cell connects to its up/down/left/right neighbours. Game characters, enemies chasing the player and strategy-game units plan routes this way. (Production systems often use **A\***, which adds a heuristic to BFS to explore fewer cells; on an unweighted grid, BFS already finds the shortest route.)
 
 The map uses `#` for walls, `.` for open floor, `S` for the start and `G` for the goal.
 --- task
@@ -327,7 +327,7 @@ Use DFS to find connected components.
 --- explain
 **Depth-first search (DFS)** goes as deep as possible before backtracking — naturally written with recursion or an explicit stack. It's ideal for questions like "which nodes can reach each other?" (connected components), cycle detection and topological sorting.
 --- task
-In an electrical network, `wires` is a list of `(a, b)` connections between terminal names (undirected). Write `components(terminals, wires)` returning a list of connected groups, each a **sorted** list, with the groups sorted by their first element.
+A procedurally generated dungeon has rooms joined by tunnels: `wires` is a list of `(a, b)` tunnels between room names (undirected), and `terminals` lists every room. Write `components(terminals, wires)` returning a list of connected groups, each a **sorted** list, with the groups sorted by their first element.
 --- starter
 def components(terminals, wires):
     return [sorted(terminals)]
@@ -367,10 +367,10 @@ def _():
     cf.equal([], cf.call("components", [], []))
 --- hints
 - Build an undirected adjacency list (add each wire in both directions).
-- For every unvisited terminal, run DFS with a stack to collect its whole group.
+- For every unvisited room, run DFS with a stack to collect its whole group.
 - Sort each group, then sort the list of groups.
 --- why
-Each DFS collects every terminal reachable from its starting point, and the shared `seen` set guarantees every terminal lands in exactly one group.
+Each DFS collects every room reachable from its starting point, and the shared `seen` set guarantees every room lands in exactly one group.
 --- mistakes
 - Adding edges in only one direction.
 - Marking nodes visited when popped instead of when pushed (duplicates can enter the stack).

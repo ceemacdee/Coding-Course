@@ -24,9 +24,9 @@ d.rotate(1)        # move the last item to the front
 recent = deque(maxlen=3)   # keeps only the 3 newest items
 ```
 
-A deque with `maxlen` is perfect for **sliding windows** of sensor readings.
+A deque with `maxlen` is perfect for **sliding windows**, like the last few frame times or ping measurements.
 --- task
-Write `class MovingAverage` with `__init__(self, window)` and `add(self, value)` that stores the value and returns the average of the **last `window` values** (rounded to 2 decimals). Use a `deque(maxlen=window)` and keep a running sum so `add` is O(1).
+Your HUD shows a smoothed ping. Write `class MovingAverage` with `__init__(self, window)` and `add(self, value)` that stores the value and returns the average of the **last `window` values** (rounded to 2 decimals). Use a `deque(maxlen=window)` and keep a running sum so `add` is O(1).
 --- starter
 class MovingAverage:
     def __init__(self, window):
@@ -95,16 +95,16 @@ A **heap** keeps the smallest item at index 0 and supports push/pop in O(log n).
 ```python
 import heapq
 tasks = []
-heapq.heappush(tasks, (2, "charge"))
-heapq.heappush(tasks, (1, "avoid obstacle"))
-heapq.heappush(tasks, (3, "log data"))
-heapq.heappop(tasks)       # (1, 'avoid obstacle') — lowest number = highest priority
+heapq.heappush(tasks, (2, "heal"))
+heapq.heappush(tasks, (1, "dodge"))
+heapq.heappush(tasks, (3, "loot"))
+heapq.heappop(tasks)       # (1, 'dodge') — lowest number = highest priority
 heapq.nsmallest(2, data)   # quick top-k
 ```
 
 Tuples compare item by item, so `(priority, ...)` orders by priority. Add a counter as a tie-breaker to keep insertion order for equal priorities.
 --- task
-Write `class TaskScheduler` with `add(name, priority)` and `next()` returning the name of the highest-priority task (**lowest number**), ties in insertion order; `next()` returns `None` when empty. Add `__len__`.
+An enemy AI keeps a queue of actions to take. Write `class TaskScheduler` with `add(name, priority)` and `next()` returning the name of the highest-priority task (**lowest number**), ties in insertion order; `next()` returns `None` when empty. Add `__len__`.
 --- starter
 class TaskScheduler:
     def __init__(self):
@@ -139,9 +139,9 @@ class TaskScheduler:
 @cf.test("highest priority first, ties in order")
 def _():
     s = cf.guard(cf.cls("TaskScheduler"))
-    for name, p in [("log", 3), ("avoid", 1), ("charge", 2), ("brake", 1)]:
+    for name, p in [("loot", 3), ("dodge", 1), ("heal", 2), ("block", 1)]:
         cf.guard(s.add, name, p)
-    cf.equal(["avoid", "brake", "charge", "log"], [cf.guard(s.next) for _ in range(4)])
+    cf.equal(["dodge", "block", "heal", "loot"], [cf.guard(s.next) for _ in range(4)])
 
 @cf.test("empty scheduler")
 def _():
@@ -172,9 +172,9 @@ Keep lists sorted with `bisect` and give tuples field names with `namedtuple`.
 
 ```python
 import bisect
-grades = [60, 70, 80, 90]
-bisect.bisect_right(grades, 85)   # 3 — 85 would go after 80
-bisect.insort(grades, 75)         # insert keeping order
+xp_levels = [60, 70, 80, 90]
+bisect.bisect_right(xp_levels, 85)   # 3 — 85 would go after 80
+bisect.insort(xp_levels, 75)         # insert keeping order
 ```
 
 A classic use: mapping a score to a band. `namedtuple` creates lightweight immutable records:
@@ -185,9 +185,9 @@ Point = namedtuple("Point", "x y")
 p = Point(3, 4); p.x   # 3
 ```
 --- task
-Write `classify(value, thresholds, labels)` using `bisect` — e.g. with thresholds `[0, 18.5, 25, 30]` and labels `["invalid", "under", "normal", "over", "obese"]`, `classify(22, ...)` → `"normal"` (values exactly on a threshold belong to the higher band).
+Your game gives each player a rank from their rating. Write `classify(value, thresholds, labels)` using `bisect` — e.g. with thresholds `[0, 18.5, 25, 30]` and labels `["invalid", "bronze", "silver", "gold", "platinum"]`, `classify(22, ...)` → `"silver"` (values exactly on a threshold belong to the higher band).
 
-Also define `Reading = namedtuple("Reading", "sensor value unit")` and write `summarize(readings)` returning the `Reading` with the largest value.
+Also define `Hit = namedtuple("Hit", "attacker value element")` and write `summarize(hits)` returning the `Hit` with the largest value.
 --- starter
 from collections import namedtuple
 
@@ -196,40 +196,40 @@ def classify(value, thresholds, labels):
     pass
 
 
-def summarize(readings):
+def summarize(hits):
     pass
 --- solution
 import bisect
 from collections import namedtuple
 
-Reading = namedtuple("Reading", "sensor value unit")
+Hit = namedtuple("Hit", "attacker value element")
 
 
 def classify(value, thresholds, labels):
     return labels[bisect.bisect_right(thresholds, value)]
 
 
-def summarize(readings):
-    return max(readings, key=lambda r: r.value)
+def summarize(hits):
+    return max(hits, key=lambda h: h.value)
 --- tests
 T = [0, 18.5, 25, 30]
-L = ["invalid", "under", "normal", "over", "obese"]
+L = ["invalid", "bronze", "silver", "gold", "platinum"]
 
 @cf.test("classify")
 def _():
-    for v, label in [(22, "normal"), (-1, "invalid"), (18.5, "normal"), (29.9, "over"), (40, "obese"), (10, "under")]:
+    for v, label in [(22, "silver"), (-1, "invalid"), (18.5, "silver"), (29.9, "gold"), (40, "platinum"), (10, "bronze")]:
         cf.equal(label, cf.call("classify", v, T, L), f"classify({v})")
 
-@cf.test("namedtuple readings")
+@cf.test("namedtuple hits")
 def _():
-    R = cf.var("Reading")
-    rs = [R("a", 3.0, "V"), R("b", 7.5, "V"), R("c", 1.0, "V")]
+    R = cf.var("Hit")
+    rs = [R("a", 3.0, "fire"), R("b", 7.5, "ice"), R("c", 1.0, "fire")]
     best = cf.call("summarize", rs)
-    cf.equal("b", best.sensor, "sensor of the largest reading")
+    cf.equal("b", best.attacker, "attacker of the biggest hit")
 --- hints
 - `bisect.bisect_right(thresholds, value)` returns how many thresholds are ≤ value.
 - That number is exactly the index into `labels`.
-- `max(readings, key=lambda r: r.value)` uses the named field.
+- `max(hits, key=lambda h: h.value)` uses the named field.
 --- why
 `bisect_right` performs a binary search and returns the band index directly, replacing a chain of `if/elif` comparisons with one O(log n) lookup.
 --- mistakes

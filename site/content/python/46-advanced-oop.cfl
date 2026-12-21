@@ -25,7 +25,7 @@ Python's built-in functions and syntax call **special methods**, so your classes
 
 Implementing these is called following a **protocol** — duck typing at the language level.
 --- task
-Write `class Playlist` storing track names internally. Support `len()`, indexing (including **negative** indexes and **slices**, where a slice returns a new `Playlist`), `in` (case-insensitive), iteration, and `add(track)`. Provide `__repr__` → `Playlist(['a', 'b'])`.
+Your game's music player needs a playlist. Write `class Playlist` storing track names internally. Support `len()`, indexing (including **negative** indexes and **slices**, where a slice returns a new `Playlist`), `in` (case-insensitive), iteration, and `add(track)`. Provide `__repr__` → `Playlist(['a', 'b'])`.
 --- starter
 class Playlist:
     def __init__(self, tracks=None):
@@ -60,11 +60,11 @@ class Playlist:
 --- tests
 @cf.test("len, indexing and in")
 def _():
-    p = cf.guard(cf.cls("Playlist"), ["Intro", "Launch", "Orbit"])
+    p = cf.guard(cf.cls("Playlist"), ["Title", "Battle", "Boss"])
     cf.equal(3, len(p), "len")
-    cf.equal("Orbit", p[-1], "p[-1]")
-    cf.true("launch" in p, "'launch' in p (case-insensitive)")
-    cf.true("Landing" not in p, "'Landing' not in p")
+    cf.equal("Boss", p[-1], "p[-1]")
+    cf.true("battle" in p, "'battle' in p (case-insensitive)")
+    cf.true("Credits" not in p, "'Credits' not in p")
 
 @cf.test("slicing and iteration")
 def _():
@@ -188,13 +188,13 @@ class JsonMixin:
     def to_json(self):
         return json.dumps(self.to_dict())
 
-class Robot(JsonMixin, Device):
+class Hero(JsonMixin, Entity):
     ...
 ```
 
 When several bases define the same method, Python follows the **MRO** (method resolution order) — left to right, depth-first with shared bases last (C3 linearisation). See it with `Robot.__mro__`. `super()` follows the MRO too, which lets cooperating mixins each add their part.
 --- task
-Write mixins `DictMixin` (`to_dict()` returning the instance's `__dict__` copy, excluding keys starting with `_`) and `ReprMixin` (`__repr__` like `Rover(name='R1', battery=80)` built from `to_dict()`). Then write `class Rover(ReprMixin, DictMixin)` with `__init__(name, battery)` and a private `_log` list.
+Write mixins `DictMixin` (`to_dict()` returning the instance's `__dict__` copy, excluding keys starting with `_`) and `ReprMixin` (`__repr__` like `Unit(name='Zed', hp=80)` built from `to_dict()`). Then write `class Unit(ReprMixin, DictMixin)` with `__init__(name, hp)` and a private `_log` list.
 --- starter
 class DictMixin:
     pass
@@ -204,10 +204,10 @@ class ReprMixin:
     pass
 
 
-class Rover:
-    def __init__(self, name, battery):
+class Unit:
+    def __init__(self, name, hp):
         self.name = name
-        self.battery = battery
+        self.hp = hp
         self._log = []
 --- solution
 class DictMixin:
@@ -221,17 +221,17 @@ class ReprMixin:
         return f"{type(self).__name__}({fields})"
 
 
-class Rover(ReprMixin, DictMixin):
-    def __init__(self, name, battery):
+class Unit(ReprMixin, DictMixin):
+    def __init__(self, name, hp):
         self.name = name
-        self.battery = battery
+        self.hp = hp
         self._log = []
 --- tests
 @cf.test("to_dict and repr")
 def _():
-    r = cf.guard(cf.cls("Rover"), "R1", 80)
-    cf.equal({"name": "R1", "battery": 80}, cf.guard(r.to_dict))
-    cf.equal("Rover(name='R1', battery=80)", repr(r))
+    r = cf.guard(cf.cls("Unit"), "Zed", 80)
+    cf.equal({"name": "Zed", "hp": 80}, cf.guard(r.to_dict))
+    cf.equal("Unit(name='Zed', hp=80)", repr(r))
 
 @cf.test("mixins are reusable", hidden=True)
 def _():
@@ -241,7 +241,7 @@ def _():
             self.x = 1
             self._secret = 2
     cf.equal("Point(x=1)", repr(Point()))
-    cf.true(cf.cls("Rover").__mro__.index(R) < cf.cls("Rover").__mro__.index(D), "Rover should list ReprMixin before DictMixin.")
+    cf.true(cf.cls("Unit").__mro__.index(R) < cf.cls("Unit").__mro__.index(D), "Unit should list ReprMixin before DictMixin.")
 --- hints
 - `vars(self)` returns the instance's attributes as a dict.
 - `ReprMixin.__repr__` calls `self.to_dict()` — provided by the other mixin at runtime.
@@ -249,5 +249,5 @@ def _():
 --- why
 Each mixin contributes one behaviour and relies only on the methods it documents (`to_dict`). Any class can combine them, as the hidden `Point` test shows.
 --- mistakes
-- Hard-coding `"Rover"` in the repr.
+- Hard-coding `"Unit"` in the repr.
 - Including private attributes like `_log` in `to_dict`.

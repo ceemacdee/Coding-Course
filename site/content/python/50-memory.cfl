@@ -165,7 +165,7 @@ self._parent = weakref.ref(parent)   # call self._parent() to get the object (or
 
 Caches use `weakref.WeakValueDictionary` so cached objects disappear when nothing else uses them.
 --- task
-Write `class Node(name, parent=None)` where children are stored in a normal list but the parent link is a **weak reference**. Provide a `parent` property returning the parent node (or `None`), `add_child(name)` returning the new child, and `path()` returning names from the root, e.g. `"root/sensors/temp"`.
+A game's scene tree has nodes with children and a link back to their parent, which creates reference cycles. Write `class Node(name, parent=None)` where children are stored in a normal list but the parent link is a **weak reference**. Provide a `parent` property returning the parent node (or `None`), `add_child(name)` returning the new child, and `path()` returning names from the root, e.g. `"root/sensors/temp"`.
 --- starter
 class Node:
     def __init__(self, name, parent=None):
@@ -205,8 +205,8 @@ import gc, weakref
 def _():
     N = cf.cls("Node")
     root = cf.guard(N, "root")
-    temp = cf.guard(cf.guard(root.add_child, "sensors").add_child, "temp")
-    cf.equal("root/sensors/temp", cf.guard(temp.path))
+    temp = cf.guard(cf.guard(root.add_child, "enemies").add_child, "bat")
+    cf.equal("root/enemies/bat", cf.guard(temp.path))
     cf.true(temp.parent.parent is root, "parent links should lead back to the root")
 
 @cf.test("children don't keep parents alive")

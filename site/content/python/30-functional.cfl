@@ -17,19 +17,19 @@ Transform and filter data with `map` and `filter`, and write pure functions.
 Two classic tools:
 
 ```python
-list(map(lambda c: c * 9 / 5 + 32, [0, 100]))   # [32.0, 212.0]
+list(map(lambda d: d * 2, [10, 25]))           # [20, 50]
 list(filter(lambda x: x > 0, [3, -1, 5]))       # [3, 5]
 ```
 
 `map` and `filter` return **lazy iterators** — wrap them in `list()` to see the values. Comprehensions often do the same job more readably; both styles are common.
 --- task
-Write a **pure** function `process(readings)` that, using `filter` and `map`:
+Your reflex game records reaction times in milliseconds, with `None` for missed prompts. Write a **pure** function `process(readings)` that, using `filter` and `map`:
 
 1. removes `None` values,
-2. converts each remaining reading from millivolts to volts (÷ 1000),
-3. keeps only readings between 0 and 5 V inclusive,
+2. converts each remaining time from milliseconds to seconds (÷ 1000),
+3. keeps only times between 0 and 5 seconds inclusive (anything else is a glitch),
 
-and returns a list of volts rounded to 3 decimals. It must **not** modify the input list.
+and returns a list of seconds rounded to 3 decimals. It must **not** modify the input list.
 --- starter
 def process(readings):
     for i in range(len(readings)):
@@ -39,10 +39,10 @@ def process(readings):
 --- solution
 def process(readings):
     present = filter(lambda r: r is not None, readings)
-    volts = map(lambda mv: round(mv / 1000, 3), present)
-    return list(filter(lambda v: 0 <= v <= 5, volts))
+    seconds = map(lambda ms: round(ms / 1000, 3), present)
+    return list(filter(lambda s: 0 <= s <= 5, seconds))
 --- tests
-@cf.test("processes readings")
+@cf.test("processes reaction times")
 def _():
     cf.equal([3.3, 0.0, 5.0, 1.234], cf.call("process", [3300, None, 0, 5000, 7200, -100, 1234]))
 
@@ -57,8 +57,8 @@ def _():
     cf.require(cf.calls("map") and cf.calls("filter"), "Use map() and filter().")
 --- hints
 - `filter(lambda r: r is not None, readings)` drops the Nones.
-- `map(lambda mv: round(mv / 1000, 3), ...)` converts to volts.
-- A final `filter` keeps 0–5 V, and `list(...)` produces the result.
+- `map(lambda ms: round(ms / 1000, 3), ...)` converts to seconds.
+- A final `filter` keeps 0–5 s, and `list(...)` produces the result.
 --- why
 Each stage is a small pure transformation chained lazily; nothing is modified in place, so callers' data is safe.
 --- mistakes
@@ -78,18 +78,18 @@ Aggregate with `reduce`, test with `any`/`all`, and combine sequences with `zip`
 from functools import reduce
 reduce(lambda acc, x: acc * x, [1, 2, 3, 4], 1)   # 24 — folds a sequence into one value
 
-any(t > 90 for t in temps)    # True if at least one is true
-all(s.online for s in sensors) # True if every one is true
+any(hp <= 0 for hp in party)  # True if at least one is true
+all(p.ready for p in players) # True if every one is true
 
 list(zip(["a", "b"], [1, 2]))  # [('a', 1), ('b', 2)]
 ```
 
 `sum`, `min` and `max` are specialised reductions — prefer them when they fit. `reduce` is for custom combinations.
 --- task
-Resistors in **series** add (`R = R1 + R2 + …`); in **parallel**, `1/R = 1/R1 + 1/R2 + …`. Write:
+In your base-building game, builders who work **one after another** (`series`) add their times: `T = T1 + T2 + …`. Builders working **together** (`parallel`) combine like `1/T = 1/T1 + 1/T2 + …`. Write:
 
 - `series(rs)` and `parallel(rs)` using `functools.reduce` (round parallel to 2 decimals)
-- `all_within_tolerance(nominal, measured, pct)` returning `True` if every measured value is within `pct`% of its nominal value (use `zip` and `all`)
+- `all_within_tolerance(nominal, measured, pct)` returning `True` if every measured speedrun split is within `pct`% of the expected (nominal) split (use `zip` and `all`)
 --- starter
 from functools import reduce
 
@@ -124,7 +124,7 @@ def all_within_tolerance(nominal, measured, pct):
 def _():
     cf.equal(600, cf.call("series", [100, 200, 300]), "series")
     cf.near(54.55, cf.call("parallel", [100, 200, 300]), what="parallel([100, 200, 300])")
-    cf.near(50.0, cf.call("parallel", [100, 100]), what="two equal resistors")
+    cf.near(50.0, cf.call("parallel", [100, 100]), what="two equal builders")
 
 @cf.test("tolerance check")
 def _():
@@ -142,7 +142,7 @@ def _():
 `reduce` folds the list into a single total; providing the initial value `0` makes it work for any length. `zip` pairs each nominal value with its measurement and `all` checks every pair.
 --- mistakes
 - Forgetting the initial value, so an empty list raises `TypeError`.
-- Averaging resistances for parallel circuits (the reciprocals add, not the values).
+- Averaging the times for builders working together (the reciprocals add, not the values).
 
 === lesson py-30-03
 title: itertools and partial
@@ -172,9 +172,9 @@ to_hex("ff")    # 255
 --- task
 Write:
 
-- `truth_table(n)` returning a list of all `n`-bit tuples of 0/1 in counting order (use `itertools.product`).
-- `pairs_summing_to(values, target)` returning a sorted list of unique 2-element tuples (sorted ascending) of values whose sum is `target` (use `combinations`).
-- `running_balance(transactions)` returning running totals (use `accumulate`).
+- `truth_table(n)` (every setting of `n` puzzle switches) returning a list of all `n`-bit tuples of 0/1 in counting order (use `itertools.product`).
+- `pairs_summing_to(values, target)` (pairs of cards that add up to `target`) returning a sorted list of unique 2-element tuples (sorted ascending) of values whose sum is `target` (use `combinations`).
+- `running_balance(transactions)` returning a player's running gold total after each purchase or reward (use `accumulate`).
 --- starter
 from itertools import product, combinations, accumulate
 

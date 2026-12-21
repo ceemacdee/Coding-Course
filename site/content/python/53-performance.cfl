@@ -100,7 +100,7 @@ Typical costs worth memorising:
 | insert at front | O(n) | — |
 | `deque.appendleft` | O(1) | — |
 --- task
-Write `missing_parts(required, in_stock)` returning the part numbers in `required` that aren't in `in_stock`, in the order they appear in `required`, without duplicates. It must handle 50,000 items in each list quickly — the tests count how many times your code searches the lists directly.
+A crafting recipe lists the item ids it needs. Write `missing_parts(required, in_stock)` returning the item ids in `required` that aren't in `in_stock`, in the order they appear in `required`, without duplicates. It must handle 50,000 items in each list quickly — the tests count how many times your code searches the lists directly.
 --- starter
 def missing_parts(required, in_stock):
     result = []
@@ -177,7 +177,7 @@ The arguments must be **hashable** (numbers, strings, tuples, frozensets — not
 
 Recursive grid problems are a classic case: the same sub-problem is reached by many paths.
 --- task
-A robot moves only **right** or **down** on a grid from `(0, 0)` to `(rows - 1, cols - 1)`, and can't enter blocked cells. Write `count_paths(rows, cols, blocked)` (blocked is a `frozenset` of `(r, c)` tuples) returning the number of distinct paths. It must handle an 18 × 18 grid instantly.
+A hero moves only **right** or **down** on a grid from `(0, 0)` to `(rows - 1, cols - 1)`, and can't enter blocked cells. Write `count_paths(rows, cols, blocked)` (blocked is a `frozenset` of `(r, c)` tuples) returning the number of distinct paths. It must handle an 18 × 18 grid instantly.
 --- starter
 def count_paths(rows, cols, blocked, r=0, c=0):
     if r >= rows or c >= cols or (r, c) in blocked:
