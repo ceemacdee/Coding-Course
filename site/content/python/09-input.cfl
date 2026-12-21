@@ -1,7 +1,7 @@
 chapter: py-09
 title: User input
 level: beginner
-summary: Read what the user types with input(), convert text into numbers, validate it, and build your first interactive program — a calculator.
+summary: Read what the user types with input(), convert text into numbers, validate it, and build your first interactive program — a calculator for your game's developer console.
 
 === lesson py-09-01
 title: Asking the user
@@ -25,7 +25,7 @@ Notice the space at the end of the prompt: without it, the user's typing would b
 
 In the automated tests, the "user" is simulated: the tests feed lines of input to your program and check what it prints — **including the prompts**.
 --- task
-Ask for a call sign with the prompt `Call sign: ` and then print `Welcome aboard, <call sign>!`
+Your space shooter greets each pilot. Ask for a call sign with the prompt `Call sign: ` and then print `Welcome aboard, <call sign>!`
 
 If the user types `Falcon`, the console shows:
 
@@ -82,45 +82,45 @@ height = float(input("Height in m: "))  # decimals
 
 `int("42")` → `42`, `float("1.75")` → `1.75`. If the text isn't a valid number (`int("hello")`), Python raises a `ValueError` — you'll learn to handle that later in this chapter and in Error Handling.
 --- task
-Ask for the number of solar panels (`Panels: `) and the watts each produces (`Watts per panel: `). Print the total power:
+Ask how many arrows hit the boss (`Arrows: `) and the damage each one does (`Damage per arrow: `). Print the total damage:
 
 ```
-Panels: Watts per panel: Total: 1200 W
+Arrows: Damage per arrow: Total: 1200 damage
 ```
 
-(for inputs `4` and `300`). Panels are whole numbers, but watts may be decimal — so for inputs `3` and `250.5` print `Total: 751.5 W`.
+(for inputs `4` and `300`). Arrows are whole numbers, but damage may be decimal — so for inputs `3` and `250.5` print `Total: 751.5 damage`.
 --- starter
-panels = input("Panels: ")
-watts = input("Watts per panel: ")
-print("Total:", panels * watts, "W")
+arrows = input("Arrows: ")
+damage = input("Damage per arrow: ")
+print("Total:", arrows * damage, "damage")
 --- solution
-panels = int(input("Panels: "))
-watts = float(input("Watts per panel: "))
-total = panels * watts
+arrows = int(input("Arrows: "))
+damage = float(input("Damage per arrow: "))
+total = arrows * damage
 if total == int(total):
     total = int(total)
-print("Total:", total, "W")
+print("Total:", total, "damage")
 --- tests
-@cf.test("4 panels × 300 W")
+@cf.test("4 arrows × 300 damage")
 def _():
-    cf.output("Panels: Watts per panel: Total: 1200 W", cf.run(stdin="4\n300\n"))
+    cf.output("Arrows: Damage per arrow: Total: 1200 damage", cf.run(stdin="4\n300\n"))
 
-@cf.test("3 panels × 250.5 W")
+@cf.test("3 arrows × 250.5 damage")
 def _():
-    cf.output("Panels: Watts per panel: Total: 751.5 W", cf.run(stdin="3\n250.5\n"))
+    cf.output("Arrows: Damage per arrow: Total: 751.5 damage", cf.run(stdin="3\n250.5\n"))
 
-@cf.test("1 panel × 75 W", hidden=True)
+@cf.test("1 arrow × 75 damage", hidden=True)
 def _():
-    cf.output("Panels: Watts per panel: Total: 75 W", cf.run(stdin="1\n75\n"))
+    cf.output("Arrows: Damage per arrow: Total: 75 damage", cf.run(stdin="1\n75\n"))
 --- hints
 - Wrap each `input(...)` with `int(...)` or `float(...)`.
-- Watts can be decimal, so use `float` for them.
+- Damage can be decimal, so use `float` for them.
 - A float result like `1200.0` should print as `1200`: if `total == int(total)`, convert it with `int(total)`.
 --- why
 Converting at the moment of input means every later line works with real numbers. Because `float` × `int` gives a float, the extra check turns whole results like `1200.0` back into `1200` for tidy output.
 --- mistakes
 - Multiplying two strings → `TypeError: can't multiply sequence by non-int of type 'str'`.
-- Using `int()` for the watts, which fails on `250.5` with a `ValueError`.
+- Using `int()` for the damage, which fails on `250.5` with a `ValueError`.
 
 === lesson py-09-03
 title: Checking input before converting
@@ -147,44 +147,44 @@ else:
 
 This pattern — **check, then convert** — prevents crashes. (Error Handling will show another approach with `try`/`except`.)
 --- task
-Ask `Floor (1-50): `. If the (stripped) answer is all digits **and** between 1 and 50, print `Going to floor N`. Otherwise print `Invalid floor`.
+A level-select screen asks `Level (1-50): `. If the (stripped) answer is all digits **and** between 1 and 50, print `Going to level N`. Otherwise print `Invalid level`.
 
 Examples (prompt included):
 
 ```
-Floor (1-50): Going to floor 12
-Floor (1-50): Invalid floor
+Level (1-50): Going to level 12
+Level (1-50): Invalid level
 ```
 --- starter
-floor = input("Floor (1-50): ")
+level = input("Level (1-50): ")
 --- solution
-raw = input("Floor (1-50): ").strip()
+raw = input("Level (1-50): ").strip()
 if raw.isdigit() and 1 <= int(raw) <= 50:
-    print(f"Going to floor {int(raw)}")
+    print(f"Going to level {int(raw)}")
 else:
-    print("Invalid floor")
+    print("Invalid level")
 --- tests
-@cf.test("12 → Going to floor 12")
+@cf.test("12 → Going to level 12")
 def _():
-    cf.output("Floor (1-50): Going to floor 12", cf.run(stdin="12\n"))
+    cf.output("Level (1-50): Going to level 12", cf.run(stdin="12\n"))
 
 @cf.test("text is rejected")
 def _():
-    cf.output("Floor (1-50): Invalid floor", cf.run(stdin="twelve\n"))
+    cf.output("Level (1-50): Invalid level", cf.run(stdin="twelve\n"))
 
 @cf.test("out of range is rejected")
 def _():
     for bad in ("0", "51", "-4"):
-        cf.output("Floor (1-50): Invalid floor", cf.run(stdin=bad + "\n"), f"With input {bad!r}")
+        cf.output("Level (1-50): Invalid level", cf.run(stdin=bad + "\n"), f"With input {bad!r}")
 
 @cf.test("spaces are tolerated", hidden=True)
 def _():
-    cf.output("Floor (1-50): Going to floor 7", cf.run(stdin="  7 \n"))
-    cf.output("Floor (1-50): Going to floor 50", cf.run(stdin="50\n"))
+    cf.output("Level (1-50): Going to level 7", cf.run(stdin="  7 \n"))
+    cf.output("Level (1-50): Going to level 50", cf.run(stdin="50\n"))
 --- hints
-- Strip first: `raw = input("Floor (1-50): ").strip()`.
+- Strip first: `raw = input("Level (1-50): ").strip()`.
 - `and` short-circuits: in `raw.isdigit() and 1 <= int(raw) <= 50`, `int()` only runs if the text is digits.
-- Print `Invalid floor` in the `else` branch.
+- Print `Invalid level` in the `else` branch.
 --- why
 `isdigit()` guarantees `int(raw)` won't crash. Thanks to short-circuiting, the range check only runs on text already known to be numeric.
 --- mistakes
@@ -201,7 +201,7 @@ project: py-calculator
 --- objective
 Start a guided project: read two numbers and print their sum.
 --- explain
-Time to build something! Over the next three steps you'll create an **interactive calculator**. Each step builds on your previous code — it's carried over automatically.
+Time to build something! Over the next three steps you'll create an **interactive calculator**, the kind of tool game developers add to a debug console to check damage formulas while playing. Each step builds on your previous code — it's carried over automatically.
 
 Step 1 is the foundation: read two numbers as floats and print their sum.
 --- task

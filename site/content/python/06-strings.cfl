@@ -1,7 +1,7 @@
 chapter: py-06
 title: Strings and formatting
 level: beginner
-summary: Join, measure, index, slice and transform text, and format output precisely with f-strings.
+summary: Join, measure, index, slice and transform text, and format output precisely with f-strings — for player names, HUD text, save lines and shop menus.
 
 === lesson py-06-01
 title: Joining strings
@@ -86,38 +86,38 @@ print(f"Pilot {name} (level {level})")
 No `str()` needed and no fiddly `+` signs. You can even put expressions inside: `{level * 2}`. Most modern Python code uses f-strings for output.
 --- example
 ```python
-item = "sensor"
+item = "potion"
 count = 3
 price = 4.5
 print(f"{count} x {item} = {count * price} credits")
 ```
 Output:
 ```
-3 x sensor = 13.5 credits
+3 x potion = 13.5 credits
 ```
 --- task
 Using a **single f-string**, print the line below from the variables provided:
 
 ```
-Rover Kestrel has driven 12.4 km in 3 sols (4.13 km per sol)
+Racer Kestrel has driven 12.4 km in 3 laps (4.13 km per lap)
 ```
 
-Calculate the per-sol figure inside the braces and round it to 2 decimals with `round(…, 2)`.
+Calculate the per-lap figure inside the braces and round it to 2 decimals with `round(…, 2)`.
 --- starter
-rover = "Kestrel"
+racer = "Kestrel"
 distance = 12.4
-sols = 3
+laps = 3
 --- solution
-rover = "Kestrel"
+racer = "Kestrel"
 distance = 12.4
-sols = 3
-print(f"Rover {rover} has driven {distance} km in {sols} sols ({round(distance / sols, 2)} km per sol)")
+laps = 3
+print(f"Racer {racer} has driven {distance} km in {laps} laps ({round(distance / laps, 2)} km per lap)")
 --- tests
 import ast
 
 @cf.test("prints the report")
 def _():
-    cf.output("Rover Kestrel has driven 12.4 km in 3 sols (4.13 km per sol)", cf.run())
+    cf.output("Racer Kestrel has driven 12.4 km in 3 laps (4.13 km per lap)", cf.run())
 
 @cf.test("uses an f-string")
 def _():
@@ -125,12 +125,12 @@ def _():
 
 @cf.test("works for other values", hidden=True)
 def _():
-    out = cf.run_with(rover="Osprey", distance=20.0, sols=8)
-    cf.output("Rover Osprey has driven 20.0 km in 8 sols (2.5 km per sol)", out, "Output with different values")
+    out = cf.run_with(racer="Osprey", distance=20.0, laps=8)
+    cf.output("Racer Osprey has driven 20.0 km in 8 laps (2.5 km per lap)", out, "Output with different values")
 --- hints
-- Start the string with `f"` and put each variable in braces: `{rover}`.
-- Expressions work inside braces: `{distance / sols}`.
-- `{round(distance / sols, 2)}` gives `4.13`.
+- Start the string with `f"` and put each variable in braces: `{racer}`.
+- Expressions work inside braces: `{distance / laps}`.
+- `{round(distance / laps, 2)}` gives `4.13`.
 --- why
 Python evaluates each `{...}` and converts the result to text. Calculating inside the f-string keeps the output line readable while still using the real values.
 --- mistakes
@@ -163,7 +163,7 @@ Each character has a position called an **index**. Indexes start at **0**:
 
 `code[0]` is `"X"`. Negative indexes count from the end: `code[-1]` is `"2"`. Asking for `code[5]` raises an `IndexError` — there's no sixth character.
 --- task
-Given `serial = "QX7-2026-ALPHA"`, create these variables using `len()` and indexing (no typing the answers!):
+A game's product key is stored in `serial = "QX7-2026-ALPHA"`. Given it, create these variables using `len()` and indexing (no typing the answers!):
 
 - `length` — the number of characters
 - `first` — the first character
@@ -222,11 +222,11 @@ A third number is the **step**: `word[::2]` takes every second character, and `w
 
 Slicing never raises `IndexError` — out-of-range slices are simply cut short.
 --- task
-A log line always looks like `"2026-12-18 14:05 TEMP=21.5C"`. Using slices on `line`, create:
+A speedrun log line always looks like `"2026-12-18 14:05 BEST=21.5s"`. Using slices on `line`, create:
 
 - `date` — the first 10 characters (`2026-12-18`)
 - `time` — the characters at positions 11 to 15 (`14:05`)
-- `reading` — everything after `TEMP=` but without the final `C` (`21.5`)
+- `reading` — the best time: everything after `BEST=` but without the final `s` (`21.5`)
 
 Then print them, separated by ` | `:
 
@@ -234,9 +234,9 @@ Then print them, separated by ` | `:
 2026-12-18 | 14:05 | 21.5
 ```
 --- starter
-line = "2026-12-18 14:05 TEMP=21.5C"
+line = "2026-12-18 14:05 BEST=21.5s"
 --- solution
-line = "2026-12-18 14:05 TEMP=21.5C"
+line = "2026-12-18 14:05 BEST=21.5s"
 date = line[:10]
 time = line[11:16]
 reading = line[22:-1]
@@ -259,7 +259,7 @@ def _():
 --- hints
 - `line[:10]` is the first ten characters.
 - The time starts at index 11 and is 5 characters long, so the end index is 16.
-- `TEMP=` ends at index 21, so the reading starts at 22; use `-1` as the end to drop the `C`.
+- `BEST=` ends at index 21, so the time starts at 22; use `-1` as the end to drop the `s`.
 --- why
 Slices pick out fixed-position fields. Using `-1` as the end index removes exactly the last character, whatever the length of the reading.
 --- mistakes
@@ -279,7 +279,7 @@ Strings come with built-in **methods** — functions you call with a dot:
 
 | Method | Does | Example → result |
 |---|---|---|
-| `.upper()` / `.lower()` | change case | `"Mars".upper()` → `"MARS"` |
+| `.upper()` / `.lower()` | change case | `"Boss".upper()` → `"BOSS"` |
 | `.strip()` | remove spaces at both ends | `"  hi  ".strip()` → `"hi"` |
 | `.replace(a, b)` | replace text | `"a-b".replace("-", "+")` → `"a+b"` |
 | `.title()` | Capitalise Each Word | `"red dwarf".title()` → `"Red Dwarf"` |
@@ -288,33 +288,33 @@ Strings come with built-in **methods** — functions you call with a dot:
 
 Strings are **immutable**: methods return a **new** string — the original is unchanged. So you must store the result: `name = name.strip()`.
 --- task
-User input is often messy. Clean up `raw = "   mars rover   OPPORTUNITY  "` so that `clean` holds:
+Players type game titles messily into the search box. Clean up `raw = "   star racer   RETURNS  "` so that `clean` holds:
 
 ```
-Mars Rover Opportunity
+Star Racer Returns
 ```
 
-(strip the outer spaces, collapse the three-space gap before OPPORTUNITY into one space, and title-case it). Print `clean`, and on a second line print how many times the letter `r` (lowercase) appears in `clean`:
+(strip the outer spaces, collapse the three-space gap before RETURNS into one space, and title-case it). Print `clean`, and on a second line print how many times the letter `r` (lowercase) appears in `clean`:
 
 ```
-Mars Rover Opportunity
+Star Racer Returns
 3
 ```
 --- starter
-raw = "   mars rover   OPPORTUNITY  "
+raw = "   star racer   RETURNS  "
 --- solution
-raw = "   mars rover   OPPORTUNITY  "
+raw = "   star racer   RETURNS  "
 clean = raw.strip().replace("   ", " ").title()
 print(clean)
 print(clean.count("r"))
 --- tests
 @cf.test("prints the cleaned name and the count")
 def _():
-    cf.output("Mars Rover Opportunity\n3", cf.run())
+    cf.output("Star Racer Returns\n3", cf.run())
 
 @cf.test("clean holds the tidy text")
 def _():
-    cf.equal("Mars Rover Opportunity", cf.var("clean"), "clean")
+    cf.equal("Star Racer Returns", cf.var("clean"), "clean")
 
 @cf.test("uses string methods")
 def _():
@@ -322,10 +322,10 @@ def _():
         cf.require(cf.calls(m), f"Use .{m}() as part of your solution.")
 --- hints
 - Methods can be chained: `raw.strip().title()`.
-- The gap between `rover` and `OPPORTUNITY` is three spaces; `.replace("   ", " ")` turns it into one.
-- Count with `clean.count("r")` — `"R"` in `Rover` is uppercase and doesn't count.
+- The gap between `racer` and `RETURNS` is three spaces; `.replace("   ", " ")` turns it into one.
+- Count with `clean.count("r")` — `"R"` in `Racer` and `Returns` is uppercase and doesn't count.
 --- why
-Each method returns a new string, so chaining applies strip → replace → title in order. `.title()` lower-cases the rest of each word, turning `OPPORTUNITY` into `Opportunity`.
+Each method returns a new string, so chaining applies strip → replace → title in order. `.title()` lower-cases the rest of each word, turning `RETURNS` into `Returns`.
 --- mistakes
 - Calling `raw.strip()` without storing the result — strings never change in place.
 - Counting before title-casing, which gives a different answer.
@@ -354,29 +354,29 @@ Break text into pieces with `split` and combine pieces with `join`.
 
 (You'll study lists properly in a later chapter; here you only need to pass them between `split` and `join`.)
 --- task
-A sensor sends readings as `"temp;humidity;pressure"`. Convert `fields = "temp;humidity;pressure"` into the uppercase, arrow-separated header:
+A leaderboard file stores its columns as `"name;score;level"`. Convert `fields = "name;score;level"` into the uppercase, arrow-separated header:
 
 ```
-TEMP -> HUMIDITY -> PRESSURE
+NAME -> SCORE -> LEVEL
 ```
 
 Use `split` and `join` (and `upper`). Store the result in `header` and print it.
 --- starter
-fields = "temp;humidity;pressure"
+fields = "name;score;level"
 --- solution
-fields = "temp;humidity;pressure"
+fields = "name;score;level"
 parts = fields.upper().split(";")
 header = " -> ".join(parts)
 print(header)
 --- tests
 @cf.test("prints the header")
 def _():
-    cf.output("TEMP -> HUMIDITY -> PRESSURE", cf.run())
+    cf.output("NAME -> SCORE -> LEVEL", cf.run())
 
 @cf.test("uses split and join")
 def _():
     cf.require(cf.calls("split") and cf.calls("join"), "Use .split(\";\") and \" -> \".join(...).")
-    cf.equal("TEMP -> HUMIDITY -> PRESSURE", cf.var("header"), "header")
+    cf.equal("NAME -> SCORE -> LEVEL", cf.var("header"), "header")
 --- hints
 - `fields.split(";")` gives a list of three words.
 - `" -> ".join(list_of_words)` puts ` -> ` between them.
@@ -410,31 +410,31 @@ These are perfect for tables where columns must line up.
 --- example
 ```python
 print(f"{'Item':<10}{'Qty':>5}")
-print(f"{'bolts':<10}{120:>5}")
+print(f"{'arrows':<10}{120:>5}")
 ```
 Output:
 ```
 Item        Qty
-bolts       120
+arrows      120
 ```
 --- task
-Print a two-row parts table. The name column is **10 characters wide, left-aligned**; the price column is **8 characters wide, right-aligned with 2 decimals**:
+Print a two-row item shop table. The name column is **10 characters wide, left-aligned**; the price column is **8 characters wide, right-aligned with 2 decimals**:
 
 ```
-servo        12.50
-battery     149.00
+sword        12.50
+longbow     149.00
 ```
 
 Use the variables provided and f-string format specifiers.
 --- starter
-part1 = "servo"
+part1 = "sword"
 price1 = 12.5
-part2 = "battery"
+part2 = "longbow"
 price2 = 149
 --- solution
-part1 = "servo"
+part1 = "sword"
 price1 = 12.5
-part2 = "battery"
+part2 = "longbow"
 price2 = 149
 print(f"{part1:<10}{price1:>8.2f}")
 print(f"{part2:<10}{price2:>8.2f}")
@@ -442,7 +442,7 @@ print(f"{part2:<10}{price2:>8.2f}")
 @cf.test("prints an aligned table")
 def _():
     out = cf.run()
-    expected = "servo        12.50\nbattery     149.00"
+    expected = "sword        12.50\nlongbow     149.00"
     cf.true(out.rstrip("\n") == expected, f"Your table doesn't line up exactly. Expected:\n{expected}\nGot:\n{out.rstrip()}")
 
 @cf.test("uses format specifiers")
@@ -494,8 +494,8 @@ print(f"{7.5:06.2f}|{'x':^5}|")
 ```
 > `split()` gives `['a', 'b', 'c']`, joined with hyphens. `06.2f` pads with zeros to width 6; `^5` centres `x` in 5 characters.
 --- question
-What does `"robot"[::-1]` produce?
-[ ] `"robot"`
-[x] `"tobor"`
+What does `"boss"[::-1]` produce?
+[ ] `"boss"`
+[x] `"ssob"`
 [ ] An error
 > A step of −1 walks the string backwards, reversing it.

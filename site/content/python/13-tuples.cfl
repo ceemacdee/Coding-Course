@@ -1,7 +1,7 @@
 chapter: py-13
 title: Tuples
 level: beginner
-summary: Group fixed collections of values with tuples, unpack them, and use them as lightweight records and coordinates.
+summary: Group fixed game values with tuples (positions, colours, leaderboard rows), unpack them, and use them as lightweight records.
 
 === lesson py-13-01
 title: Creating tuples
@@ -22,9 +22,9 @@ single = (42,)     # a one-item tuple needs a trailing comma
 
 Tuples support indexing, slicing, `len` and `in`, just like lists. The key difference: tuples are **immutable** — once created, their items can't be changed, added or removed. `point[0] = 5` raises a `TypeError`.
 
-Use a tuple when a group of values belongs together and shouldn't change: coordinates, RGB colours, dates, database rows.
+Use a tuple when a group of values belongs together and shouldn't change: tile coordinates, RGB colours, screen sizes, leaderboard rows.
 --- task
-Write `make_color(r, g, b)` that returns an RGB **tuple**, but **clamps** each component into the range 0–255 (anything below 0 becomes 0, anything above 255 becomes 255).
+Your game lets players tint their character sprite. Write `make_color(r, g, b)` that returns an RGB **tuple**, but **clamps** each component into the range 0–255 (anything below 0 becomes 0, anything above 255 becomes 255).
 
 ```python
 make_color(300, 128, -5)   # (255, 128, 0)
@@ -74,7 +74,7 @@ Unpack tuples into variables, including in loops and swaps.
 
 ```python
 x, y = (3, 4)
-name, age, city = ("Ada", 36, "London")
+name, level, town = ("Zed", 12, "Ironforge")
 ```
 
 The number of names must match the number of items (otherwise `ValueError`). Unpacking works in loops too:
@@ -88,7 +88,7 @@ And it gives the famous one-line swap: `a, b = b, a`.
 
 A starred name collects "the rest": `first, *rest = (1, 2, 3)` gives `first = 1`, `rest = [2, 3]`.
 --- task
-Write `total_distance(points)` that takes a list of `(x, y)` tuples — a robot's path — and returns the total distance travelled between consecutive points, rounded to 2 decimals. Use `math.dist` or the Pythagorean formula `√(dx² + dy²)`.
+Write `total_distance(points)` that takes a list of `(x, y)` tuples — a guard's patrol path — and returns the total distance travelled between consecutive points, rounded to 2 decimals. Use `math.dist` or the Pythagorean formula `√(dx² + dy²)`.
 
 ```python
 total_distance([(0, 0), (3, 4), (3, 0)])   # 5 + 4 = 9.0
@@ -145,54 +145,54 @@ Store records as tuples in a list and sort them by a field.
 A list of tuples is a simple table — each tuple is a **row**:
 
 ```python
-crew = [("Ada", 36), ("Grace", 45), ("Alan", 41)]
+players = [("Zed", 3600), ("Mira", 4500), ("Kai", 4100)]
 ```
 
 `sorted` can sort by any field using a **key** function. A `lambda` is a tiny inline function (you'll study them later):
 
 ```python
-by_age = sorted(crew, key=lambda person: person[1])
+by_score = sorted(players, key=lambda p: p[1])
 ```
 
 Tuples also compare **item by item**, so sorting a list of tuples without a key orders by the first field, then the second for ties, and so on.
 --- task
-Each sensor record is `(sensor_id, temperature)`. Write `top_sensors(records, n)` that returns the IDs of the `n` hottest sensors, hottest first. If two sensors have the same temperature, the one with the smaller ID comes first.
+Each leaderboard row is `(player, score)`. Write `top_players(records, n)` that returns the names of the `n` best players, highest score first. If two players have the same score, the name that comes first alphabetically wins the tie.
 
 ```python
-top_sensors([("S3", 40.1), ("S1", 55.0), ("S2", 55.0)], 2)   # ["S1", "S2"]
+top_players([("Kai", 4010), ("Ana", 5500), ("Bo", 5500)], 2)   # ["Ana", "Bo"]
 ```
 --- starter
-def top_sensors(records, n):
+def top_players(records, n):
     pass
 --- solution
-def top_sensors(records, n):
+def top_players(records, n):
     ordered = sorted(records, key=lambda r: (-r[1], r[0]))
     ids = []
-    for sensor_id, _ in ordered[:n]:
-        ids.append(sensor_id)
+    for player, _ in ordered[:n]:
+        ids.append(player)
     return ids
 --- tests
 @cf.test("example")
 def _():
-    cf.equal(["S1", "S2"], cf.call("top_sensors", [("S3", 40.1), ("S1", 55.0), ("S2", 55.0)], 2))
+    cf.equal(["Ana", "Bo"], cf.call("top_players", [("Kai", 4010), ("Ana", 5500), ("Bo", 5500)], 2))
 
 @cf.test("n larger than the list", hidden=True)
 def _():
-    cf.equal(["B", "A"], cf.call("top_sensors", [("A", 1), ("B", 2)], 5))
-    cf.equal([], cf.call("top_sensors", [], 3), "empty input")
+    cf.equal(["B", "A"], cf.call("top_players", [("A", 1), ("B", 2)], 5))
+    cf.equal([], cf.call("top_players", [], 3), "empty input")
 
-@cf.test("ties broken by id", hidden=True)
+@cf.test("ties broken by name", hidden=True)
 def _():
-    cf.equal(["A", "B", "C"], cf.call("top_sensors", [("C", 9), ("B", 9), ("A", 9)], 3))
+    cf.equal(["A", "B", "C"], cf.call("top_players", [("C", 9), ("B", 9), ("A", 9)], 3))
 --- hints
-- Sort with a key that returns a tuple: hottest first means sorting by `-temperature`.
-- Add the ID as the second item of the key to break ties: `key=lambda r: (-r[1], r[0])`.
-- Take the first `n` records and collect just their IDs.
+- Sort with a key that returns a tuple: best first means sorting by `-score`.
+- Add the name as the second item of the key to break ties: `key=lambda r: (-r[1], r[0])`.
+- Take the first `n` records and collect just their names.
 --- why
-Tuple keys compare element by element: negative temperature puts the hottest first, and the ID decides ties alphabetically. Slicing with `[:n]` safely handles `n` larger than the list.
+Tuple keys compare element by element: negative score puts the best first, and the name decides ties alphabetically. Slicing with `[:n]` safely handles `n` larger than the list.
 --- mistakes
-- Using `reverse=True`, which also reverses the ID tie-break order.
-- Returning the whole tuples instead of only the IDs.
+- Using `reverse=True`, which also reverses the name tie-break order.
+- Returning the whole tuples instead of only the names.
 
 === lesson py-13-04
 title: Immutability in practice
