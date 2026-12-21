@@ -1,0 +1,890 @@
+chapter: cs-78
+title: Unity — input, physics and collisions
+level: unity
+summary: Drive a Rigidbody player with keyboard input and a raycast ground check, collect trigger pickups through a score singleton, fire physics projectiles that hit things, and build a hitscan weapon with a fire-rate cooldown.
+
+=== lesson cs-78-01
+title: A physics-based player
+type: code
+difficulty: 3
+minutes: 16
+skills: unity, rigidbody, input, raycast
+--- objective
+Move a Rigidbody player with WASD or the arrow keys and let it jump only when a raycast finds ground below it.
+--- explain
+A player with a **`Rigidbody`** is moved by the physics engine, so it falls, gets pushed and collides properly. The rules:
+
+- **Read input in `Update`** (it runs every frame, so no key press is missed).
+- **Change physics in `FixedUpdate`**, which runs at a fixed rate (50 times a second by default) in step with the physics engine.
+
+The classic Input Manager gives movement axes. `Input.GetAxisRaw("Horizontal")` is -1 (A or ←), 0 or 1 (D or →); `"Vertical"` is the same for S/W. Combine them into a direction on the ground plane (X and Z), and limit its length so diagonals aren't faster:
+
+```csharp
+Vector3 input = new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical"));
+moveInput = Vector3.ClampMagnitude(input, 1f);
+```
+
+In `FixedUpdate`, set the horizontal velocity and **keep the vertical velocity** so gravity still works. Unity 6 calls it `linearVelocity` (older tutorials say `velocity`):
+
+```csharp
+Vector3 v = rb.linearVelocity;
+rb.linearVelocity = new Vector3(moveInput.x * speed, v.y, moveInput.z * speed);
+```
+
+**Jumping:** `Input.GetButtonDown("Jump")` (Space) is true only on the frame it's pressed, which is why the press is remembered in a field until the next `FixedUpdate`. Jump only when grounded: fire a **raycast** (an invisible line) straight down and see if it hits something within a short distance. With the player's pivot at its centre and a 2-unit-tall body, that's a little over 1 unit:
+
+```csharp
+bool grounded = Physics.Raycast(transform.position, Vector3.down, groundCheckDistance);
+```
+
+An upward impulse (`ForceMode.Impulse`) changes the velocity instantly, like a kick.
+
+> **Unity 6 note:** new projects default to the newer Input System package. The classic `Input` class used here still works when **Project Settings → Player → Active Input Handling** is set to *Both*, and it's what most tutorials use.
+--- task
+Complete `PlayerMovement` (the object also has a Rigidbody and a collider):
+
+- `Awake`: store `GetComponent<Rigidbody>()` in `rb`.
+- `Update`: read both axes into `moveInput` (clamped to length 1), and set `jumpRequested = true` when `"Jump"` is pressed this frame.
+- `FixedUpdate`: set the X and Z velocity from `moveInput * speed`, keeping Y. If a jump was requested and `IsGrounded()`, add `Vector3.up * jumpImpulse` as an impulse. Clear `jumpRequested` either way.
+- `IsGrounded()`: a downward raycast from the player's position, `groundCheckDistance` long.
+--- starter: PlayerMovement.cs
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class PlayerMovement : MonoBehaviour
+{
+    [SerializeField] private float speed = 5f;
+    [SerializeField] private float jumpImpulse = 6f;
+    [SerializeField] private float groundCheckDistance = 1.1f;
+
+    private Rigidbody rb;
+    private Vector3 moveInput;
+    private bool jumpRequested;
+
+    void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+    }
+
+    void Update()
+    {
+        if (Input.GetKey(KeyCode.D)) transform.position += Vector3.right * speed;
+    }
+
+    void FixedUpdate()
+    {
+    }
+
+    public bool IsGrounded()
+    {
+        return true;
+    }
+}
+--- solution: PlayerMovement.cs
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class PlayerMovement : MonoBehaviour
+{
+    [SerializeField] private float speed = 5f;
+    [SerializeField] private float jumpImpulse = 6f;
+    [SerializeField] private float groundCheckDistance = 1.1f;
+
+    private Rigidbody rb;
+    private Vector3 moveInput;
+    private bool jumpRequested;
+
+    void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+    }
+
+    void Update()
+    {
+        Vector3 input = new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical"));
+        moveInput = Vector3.ClampMagnitude(input, 1f);
+        if (Input.GetButtonDown("Jump"))
+        {
+            jumpRequested = true;
+        }
+    }
+
+    void FixedUpdate()
+    {
+        Vector3 v = rb.linearVelocity;
+        rb.linearVelocity = new Vector3(moveInput.x * speed, v.y, moveInput.z * speed);
+
+        if (jumpRequested && IsGrounded())
+        {
+            rb.AddForce(Vector3.up * jumpImpulse, ForceMode.Impulse);
+        }
+        jumpRequested = false;
+    }
+
+    public bool IsGrounded()
+    {
+        return Physics.Raycast(transform.position, Vector3.down, groundCheckDistance);
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static GameObject Level()
+    {
+        var sim = UnitySim.Start();
+        sim.GroundY = 1f;   // the player's centre rests 1 unit above the floor
+        var floor = new GameObject("Floor");
+        floor.AddComponent<BoxCollider>().size = new Vector3(100, 1, 100);
+        floor.transform.position = new Vector3(0, -0.5f, 0);
+        var player = new GameObject("Player");
+        player.transform.position = new Vector3(0, 1, 0);
+        player.AddComponent<CapsuleCollider>();
+        player.AddComponent<PlayerMovement>();   // RequireComponent adds the Rigidbody
+        sim.Frame();
+        return player;
+    }
+
+    [Test("walks with the movement keys")]
+    public static void Walks()
+    {
+        var p = Level();
+        UnitySim.Press(KeyCode.D);
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(5, p.transform.position.x, 0.15, "X after holding D for one second at speed 5");
+        UnitySim.ReleaseAll();
+        UnitySim.Press(KeyCode.W);
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(5, p.transform.position.z, 0.15, "Z after holding W for one second");
+        UnitySim.ReleaseAll();
+        UnitySim.Scene.Frames(2);
+        CF.Near(0, p.GetComponent<Rigidbody>().linearVelocity.x, 0.001, "X velocity after letting go");
+    }
+
+    [Test("diagonals aren't faster")]
+    public static void Diagonal()
+    {
+        var p = Level();
+        UnitySim.Press(KeyCode.A);
+        UnitySim.Press(KeyCode.S);
+        UnitySim.Scene.Seconds(1f);
+        var flat = new Vector3(p.transform.position.x, 0, p.transform.position.z);
+        CF.Near(5, flat.magnitude, 0.15, "Distance after one second moving diagonally");
+    }
+
+    [Test("raycast ground check")]
+    public static void Ground()
+    {
+        var p = Level();
+        CF.True(p.GetComponent<PlayerMovement>().IsGrounded(), "IsGrounded() standing on the floor");
+        p.transform.position = new Vector3(0, 3, 0);
+        CF.False(p.GetComponent<PlayerMovement>().IsGrounded(), "IsGrounded() 3 units above the floor");
+        p.transform.position = new Vector3(80, 1, 0);
+        CF.False(p.GetComponent<PlayerMovement>().IsGrounded(), "IsGrounded() past the edge of the floor");
+    }
+
+    [Test("jumps once from the ground")]
+    public static void Jumps()
+    {
+        var p = Level();
+        UnitySim.PressButton("Jump");
+        UnitySim.Scene.Frame();         // Update sees the press
+        UnitySim.ReleaseAll();
+        UnitySim.Scene.Frame();         // the next FixedUpdate jumps
+        CF.True(p.GetComponent<Rigidbody>().linearVelocity.y > 5, "Upward velocity right after jumping");
+        float top = 0;
+        for (int i = 0; i < 40; i++) { UnitySim.Scene.Frame(); top = Math.Max(top, p.transform.position.y); }
+        CF.Near(2.83, top, 0.15, "Height of a jump with an impulse of 6");
+        UnitySim.Scene.Seconds(1f);
+        CF.Near(1, p.transform.position.y, 0.01, "Back on the ground");
+    }
+
+    [Test("no jumping in mid-air", Hidden = true)]
+    public static void AirJump()
+    {
+        var p = Level();
+        p.transform.position = new Vector3(0, 6, 0);
+        UnitySim.Scene.Frames(5);
+        UnitySim.Press(KeyCode.Space);
+        UnitySim.Scene.Frame();
+        CF.True(p.GetComponent<Rigidbody>().linearVelocity.y < 0, "Pressing jump in the air must not jump");
+    }
+
+    [Test("a press between physics steps isn't lost", Hidden = true)]
+    public static void Buffered()
+    {
+        var p = Level();
+        UnitySim.Press(KeyCode.Space);
+        UnitySim.Scene.Frame(0.005f);   // a short frame: Update runs, FixedUpdate doesn't
+        UnitySim.ReleaseAll();
+        UnitySim.Scene.Frame(0.02f);    // next frame: FixedUpdate runs, GetButtonDown is false again
+        CF.True(p.GetComponent<Rigidbody>().linearVelocity.y > 5, "The jump pressed during a frame without physics should happen at the next physics step");
+    }
+}
+--- hints
+- In `Update`: `moveInput = Vector3.ClampMagnitude(new Vector3(Input.GetAxisRaw("Horizontal"), 0f, Input.GetAxisRaw("Vertical")), 1f);` and `if (Input.GetButtonDown("Jump")) jumpRequested = true;`
+- In `FixedUpdate`, keep `rb.linearVelocity.y` and replace only X and Z; then `rb.AddForce(Vector3.up * jumpImpulse, ForceMode.Impulse)` if `jumpRequested && IsGrounded()`.
+- `return Physics.Raycast(transform.position, Vector3.down, groundCheckDistance);`
+--- why
+Input and physics run at different rates: `Update` every frame, `FixedUpdate` at a fixed step. Reading in `Update` and acting in `FixedUpdate` with a remembered "jump requested" flag means no press is ever missed and physics stays stable. Keeping the vertical velocity lets gravity and jumps work alongside your horizontal control.
+--- mistakes
+- Moving a Rigidbody with `transform.position +=`, which teleports it through walls and fights the physics engine.
+- Overwriting the whole velocity with `new Vector3(x, 0, z)`, which cancels gravity and jumps.
+- Checking `GetButtonDown` inside `FixedUpdate`: on frames without a physics step the press is lost and jumps feel unresponsive.
+
+=== lesson cs-78-02
+title: Trigger pickups and a score singleton
+type: code
+difficulty: 3
+minutes: 14
+skills: unity, triggers, singleton, tags
+--- objective
+Collect coins with trigger colliders and add their value to a single, globally reachable score keeper.
+--- explain
+A collider with **Is Trigger** ticked doesn't block anything; instead Unity calls **`OnTriggerEnter(Collider other)`** on both objects when they start overlapping (as long as at least one of them has a Rigidbody):
+
+```csharp
+void OnTriggerEnter(Collider other)
+{
+    if (other.CompareTag("Player"))
+    {
+        // collected!
+    }
+}
+```
+
+**Tags** label objects ("Player", "Enemy"…). `CompareTag` is the fast, safe way to check one.
+
+Many games have exactly one score keeper, game manager or audio manager. A common Unity pattern is the **singleton**: the component stores itself in a static property in `Awake`, so any script can reach it with `ScoreKeeper.Instance`:
+
+```csharp
+public static ScoreKeeper Instance { get; private set; }
+
+void Awake()
+{
+    if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+    Instance = this;
+}
+```
+
+The `Destroy` line handles a second copy (for example after loading another scene that also has one): only the first survives. Clear `Instance` in `OnDestroy` if it's this object, so a destroyed keeper isn't used.
+--- task
+Complete both scripts:
+
+- `ScoreKeeper`: the singleton pattern in `Awake` (destroy duplicates), clear `Instance` in `OnDestroy` when it's this one, and `Add(int points)` adds to `Score` and raises `ScoreChanged` with the new total.
+- `Coin`: in `OnTriggerEnter`, when the other collider is tagged `"Player"`, add `value` to `ScoreKeeper.Instance` and destroy the coin. Ignore everything else, and only count each coin once.
+--- starter: ScoreKeeper.cs
+using UnityEngine;
+
+public class ScoreKeeper : MonoBehaviour
+{
+    public static ScoreKeeper Instance { get; private set; }
+
+    public int Score { get; private set; }
+    public event System.Action<int> ScoreChanged;
+
+    void Awake()
+    {
+    }
+
+    void OnDestroy()
+    {
+    }
+
+    public void Add(int points)
+    {
+        Score += points;
+    }
+}
+--- starter: Coin.cs
+using UnityEngine;
+
+public class Coin : MonoBehaviour
+{
+    [SerializeField] private int value = 1;
+    private bool collected;
+
+    void OnTriggerEnter(Collider other)
+    {
+        Destroy(gameObject);
+    }
+}
+--- solution: ScoreKeeper.cs
+using UnityEngine;
+
+public class ScoreKeeper : MonoBehaviour
+{
+    public static ScoreKeeper Instance { get; private set; }
+
+    public int Score { get; private set; }
+    public event System.Action<int> ScoreChanged;
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    public void Add(int points)
+    {
+        Score += points;
+        ScoreChanged?.Invoke(Score);
+    }
+}
+--- solution: Coin.cs
+using UnityEngine;
+
+public class Coin : MonoBehaviour
+{
+    [SerializeField] private int value = 1;
+    private bool collected;
+
+    void OnTriggerEnter(Collider other)
+    {
+        if (collected || !other.CompareTag("Player")) return;
+        collected = true;
+        ScoreKeeper.Instance.Add(value);
+        Destroy(gameObject);
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (ScoreKeeper keeper, GameObject player) Level()
+    {
+        var sim = UnitySim.Start();
+        // A fresh play session: Unity resets static fields when you press Play.
+        typeof(ScoreKeeper).GetProperty("Instance")!.SetValue(null, null);
+        var keeper = new GameObject("GameManager").AddComponent<ScoreKeeper>();
+        var player = new GameObject("Player") { tag = "Player" };
+        player.AddComponent<SphereCollider>().radius = 0.5f;
+        player.AddComponent<Rigidbody>().useGravity = false;
+        return (keeper, player);
+    }
+
+    static GameObject Coin(Vector3 at)
+    {
+        var c = new GameObject("Coin");
+        c.transform.position = at;
+        c.AddComponent<SphereCollider>().isTrigger = true;
+        c.AddComponent<Coin>();
+        return c;
+    }
+
+    [Test("one keeper, reachable everywhere")]
+    public static void Singleton()
+    {
+        var (keeper, _) = Level();
+        CF.True(ScoreKeeper.Instance == keeper, "ScoreKeeper.Instance should be the keeper after Awake");
+        var second = new GameObject("Second manager").AddComponent<ScoreKeeper>();
+        UnitySim.Scene.Frame();
+        CF.True(ScoreKeeper.Instance == keeper, "A second ScoreKeeper must not replace the first");
+        CF.True(second == null, "The duplicate ScoreKeeper's GameObject should be destroyed");
+    }
+
+    [Test("walking into a coin collects it")]
+    public static void Collect()
+    {
+        var (keeper, player) = Level();
+        var seen = new List<int>();
+        keeper.ScoreChanged += seen.Add;
+        var coin = Coin(new Vector3(3, 0, 0));
+        player.GetComponent<Rigidbody>().linearVelocity = new Vector3(2, 0, 0);
+        UnitySim.Scene.Seconds(2f);
+        CF.Equal(1, keeper.Score, "Score after walking through a coin");
+        CF.Sequence(new[] { 1 }, seen, "ScoreChanged values");
+        CF.True(coin == null, "The coin should be destroyed");
+    }
+
+    [Test("only the player collects")]
+    public static void OnlyPlayer()
+    {
+        var (keeper, _) = Level();
+        var enemy = new GameObject("Enemy") { tag = "Enemy" };
+        enemy.transform.position = new Vector3(0, 0, 10);
+        enemy.AddComponent<SphereCollider>();
+        enemy.AddComponent<Rigidbody>().useGravity = false;
+        var coin = Coin(new Vector3(0, 0, 10));
+        UnitySim.Scene.Frames(3);
+        CF.Equal(0, keeper.Score, "Score after an enemy touched the coin");
+        CF.True(coin != null, "The coin should still exist");
+    }
+
+    [Test("each coin counts once", Hidden = true)]
+    public static void Once()
+    {
+        var (keeper, player) = Level();
+        var coin = Coin(Vector3.zero);
+        UnitySim.Scene.Trigger(coin, player);
+        UnitySim.Scene.Trigger(coin, player);
+        CF.Equal(1, keeper.Score, "Score after two triggers in the same frame");
+    }
+
+    [Test("Instance is cleared on destroy", Hidden = true)]
+    public static void Cleared()
+    {
+        var (keeper, _) = Level();
+        UnityEngine.Object.Destroy(keeper.gameObject);
+        UnitySim.Scene.Frame();
+        CF.True(ScoreKeeper.Instance is null, "ScoreKeeper.Instance should be set back to null when it's destroyed");
+    }
+}
+--- hints
+- `Awake`: `if (Instance != null && Instance != this) { Destroy(gameObject); return; } Instance = this;`
+- `OnDestroy`: `if (Instance == this) Instance = null;`
+- In the coin: `if (collected || !other.CompareTag("Player")) return;` then set `collected`, call `ScoreKeeper.Instance.Add(value)` and `Destroy(gameObject)`.
+--- why
+Triggers are the standard way to detect "touched but doesn't block". The singleton gives every coin a direct line to the score without dragging references around, while the duplicate check keeps it to one copy. The `collected` flag matters because `Destroy` only takes effect at the end of the frame.
+--- mistakes
+- Forgetting that trigger messages need a Rigidbody on at least one of the two objects.
+- `other.tag == "Player"`: works, but `CompareTag` is faster and reports a misspelt tag in the editor.
+- A singleton without the duplicate check: loading a second scene silently replaces the score keeper and resets the score.
+
+=== lesson cs-78-03
+title: Projectiles that hit things
+type: code
+difficulty: 3
+minutes: 13
+skills: unity, rigidbody, collisions, destroy
+--- objective
+Fire a physics projectile forward, damage what it hits, and clean it up so stray shots don't pile up.
+--- explain
+A projectile is a small object with a Rigidbody (no gravity for a laser, gravity for a grenade). Give it a velocity once, in `Start`, along the direction it faces:
+
+```csharp
+rb.linearVelocity = transform.forward * speed;
+```
+
+Solid colliders (not triggers) call **`OnCollisionEnter(Collision collision)`** on both objects when they hit. `collision.gameObject` is what you hit.
+
+Shots that miss would fly forever, wasting memory and CPU. `Destroy(gameObject, lifetime)` schedules the destruction `lifetime` seconds from now; if the shot hits something first, destroy it straight away.
+
+The `Health` component from the previous chapter is included in this lesson's files, so the projectile can use `TryGetComponent<Health>`.
+--- task
+Complete `Projectile`:
+
+- `Start`: set the Rigidbody's `linearVelocity` to `transform.forward * speed` and schedule `Destroy(gameObject, lifetime)`.
+- `OnCollisionEnter`: if the hit object has a `Health`, deal `damage` to it. Then destroy the projectile, whatever it hit.
+--- starter: Projectile.cs
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class Projectile : MonoBehaviour
+{
+    [SerializeField] private float speed = 20f;
+    [SerializeField] private int damage = 2;
+    [SerializeField] private float lifetime = 3f;
+
+    void Start()
+    {
+    }
+
+    void OnCollisionEnter(Collision collision)
+    {
+    }
+}
+--- starter: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+    public int Current { get; private set; }
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Destroy(gameObject);
+    }
+}
+--- solution: Projectile.cs
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class Projectile : MonoBehaviour
+{
+    [SerializeField] private float speed = 20f;
+    [SerializeField] private int damage = 2;
+    [SerializeField] private float lifetime = 3f;
+
+    void Start()
+    {
+        GetComponent<Rigidbody>().linearVelocity = transform.forward * speed;
+        Destroy(gameObject, lifetime);
+    }
+
+    void OnCollisionEnter(Collision collision)
+    {
+        if (collision.gameObject.TryGetComponent(out Health health))
+        {
+            health.TakeDamage(damage);
+        }
+        Destroy(gameObject);
+    }
+}
+--- solution: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+    public int Current { get; private set; }
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Destroy(gameObject);
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static GameObject Shot(Vector3 at, Vector3 facing)
+    {
+        var shot = new GameObject("Bullet");
+        shot.transform.position = at;
+        shot.transform.forward = facing;
+        shot.AddComponent<SphereCollider>().radius = 0.1f;
+        shot.AddComponent<Projectile>();
+        shot.GetComponent<Rigidbody>().useGravity = false;
+        return shot;
+    }
+
+    [Test("flies forward at its speed")]
+    public static void Flies()
+    {
+        UnitySim.Start();
+        var shot = Shot(Vector3.zero, Vector3.right);
+        UnitySim.Scene.Frames(26);   // the first frame runs Start; then half a second
+        CF.Near(10, shot.transform.position.x, 0.5, "X after half a second at speed 20 facing +X");
+        CF.Near(0, shot.transform.position.z, 0.001, "Z should not change");
+    }
+
+    [Test("damages what it hits, then disappears")]
+    public static void Hits()
+    {
+        UnitySim.Start();
+        var target = new GameObject("Dummy");
+        target.transform.position = new Vector3(0, 0, 5);
+        target.AddComponent<BoxCollider>();
+        var hp = target.AddComponent<Health>();
+        var shot = Shot(Vector3.zero, Vector3.forward);
+        UnitySim.Scene.Seconds(1f);
+        CF.Equal(8, hp.Current, "Target health after one hit for 2 damage");
+        CF.True(shot == null, "The projectile should be destroyed when it hits");
+    }
+
+    [Test("walls stop it too")]
+    public static void Walls()
+    {
+        UnitySim.Start();
+        var wall = new GameObject("Wall");
+        wall.transform.position = new Vector3(-4, 0, 0);
+        wall.AddComponent<BoxCollider>().size = new Vector3(1, 5, 5);
+        var shot = Shot(Vector3.zero, Vector3.left);
+        UnitySim.Scene.Seconds(1f);
+        CF.True(shot == null, "A projectile that hits a wall (no Health) should be destroyed");
+        CF.True(wall != null, "The wall must not be destroyed");
+    }
+
+    [Test("misses are cleaned up after their lifetime", Hidden = true)]
+    public static void Lifetime()
+    {
+        UnitySim.Start();
+        var shot = Shot(Vector3.zero, Vector3.up);
+        UnitySim.Scene.Seconds(2.9f);
+        CF.True(shot != null, "The projectile should still exist after 2.9 seconds");
+        UnitySim.Scene.Seconds(0.2f);
+        CF.True(shot == null, "The projectile should be destroyed after its 3-second lifetime");
+    }
+}
+--- hints
+- `GetComponent<Rigidbody>().linearVelocity = transform.forward * speed;` in `Start`.
+- `Destroy(gameObject, lifetime);` also goes in `Start`.
+- In `OnCollisionEnter`: `if (collision.gameObject.TryGetComponent(out Health health)) health.TakeDamage(damage);` then `Destroy(gameObject);`.
+--- why
+Setting the velocity once lets the physics engine move the projectile, so collisions are detected for you. The delayed `Destroy` guarantees every shot eventually goes away, and the instant `Destroy` on impact stops it from hitting a second thing.
+--- mistakes
+- Using `Vector3.forward` instead of `transform.forward`: every shot flies along world Z, whichever way the gun faces.
+- Moving the projectile with `transform.Translate` in `Update`: fast shots can skip through thin walls between frames.
+- Forgetting the lifetime: missed shots accumulate forever and slow the game down.
+
+=== lesson cs-78-04
+title: A hitscan weapon
+type: code
+difficulty: 4
+minutes: 16
+skills: unity, raycast, cooldown
+--- objective
+Build a raycast ("hitscan") weapon with a fire rate, range and an ammo count.
+--- explain
+Fast weapons (rifles, lasers) usually don't spawn a bullet at all. They fire a **raycast** and hit whatever is first along the line, instantly:
+
+```csharp
+if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, range))
+{
+    Debug.Log("Hit " + hit.collider.name + " at " + hit.distance + " m");
+}
+```
+
+`out RaycastHit hit` fills in details about the hit: `hit.collider`, `hit.point`, `hit.distance`, `hit.normal`.
+
+**Fire rate:** store the earliest time the gun may fire next. When it fires, push that time forward by `1 / fireRate` seconds:
+
+```csharp
+if (Time.time >= nextFireTime)
+{
+    nextFireTime = Time.time + 1f / fireRate;
+    // fire!
+}
+```
+
+`Input.GetButton("Fire1")` (left mouse button) is true **while held**, so holding it gives automatic fire, limited by the fire rate.
+--- task
+Complete `Gun`:
+
+- `TryFire()`: if there's no ammo left or it's too soon since the last shot, return `false`. Otherwise use one bullet, set the next allowed fire time, raycast from the gun's position along its forward direction up to `range`, damage a `Health` on whatever it hits, count the hit in `Hits`, and return `true`.
+- `Update`: while `"Fire1"` is held, call `TryFire()`.
+- `Reload()`: refill `Ammo` to `magazineSize`.
+--- starter: Gun.cs
+using UnityEngine;
+
+public class Gun : MonoBehaviour
+{
+    [SerializeField] private float range = 50f;
+    [SerializeField] private float fireRate = 5f;   // shots per second
+    [SerializeField] private int damage = 1;
+    [SerializeField] private int magazineSize = 10;
+
+    public int Ammo { get; private set; }
+    public int Hits { get; private set; }
+    private float nextFireTime;
+
+    void Awake()
+    {
+        Ammo = magazineSize;
+    }
+
+    void Update()
+    {
+    }
+
+    public bool TryFire()
+    {
+        Ammo--;
+        return true;
+    }
+
+    public void Reload()
+    {
+    }
+}
+--- starter: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+    public int Current { get; private set; }
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Destroy(gameObject);
+    }
+}
+--- solution: Gun.cs
+using UnityEngine;
+
+public class Gun : MonoBehaviour
+{
+    [SerializeField] private float range = 50f;
+    [SerializeField] private float fireRate = 5f;   // shots per second
+    [SerializeField] private int damage = 1;
+    [SerializeField] private int magazineSize = 10;
+
+    public int Ammo { get; private set; }
+    public int Hits { get; private set; }
+    private float nextFireTime;
+
+    void Awake()
+    {
+        Ammo = magazineSize;
+    }
+
+    void Update()
+    {
+        if (Input.GetButton("Fire1"))
+        {
+            TryFire();
+        }
+    }
+
+    public bool TryFire()
+    {
+        if (Ammo <= 0 || Time.time < nextFireTime) return false;
+
+        Ammo--;
+        nextFireTime = Time.time + 1f / fireRate;
+
+        if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, range))
+        {
+            Hits++;
+            if (hit.collider.TryGetComponent(out Health health))
+            {
+                health.TakeDamage(damage);
+            }
+        }
+        return true;
+    }
+
+    public void Reload()
+    {
+        Ammo = magazineSize;
+    }
+}
+--- solution: Health.cs
+using UnityEngine;
+
+public class Health : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 10;
+    public int Current { get; private set; }
+
+    void Awake() => Current = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (amount <= 0 || Current <= 0) return;
+        Current = Mathf.Max(Current - amount, 0);
+        if (Current == 0) Destroy(gameObject);
+    }
+}
+--- tests
+using System;
+using UnityEngine;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static Gun MakeGun(Vector3 facing)
+    {
+        UnitySim.Start();
+        var go = new GameObject("Gun");
+        go.transform.forward = facing;
+        return go.AddComponent<Gun>();
+    }
+
+    static Health Target(Vector3 at, float size = 1f)
+    {
+        var t = new GameObject("Target");
+        t.transform.position = at;
+        t.AddComponent<BoxCollider>().size = Vector3.one * size;
+        return t.AddComponent<Health>();
+    }
+
+    [Test("hits the first thing in line")]
+    public static void FirstInLine()
+    {
+        var gun = MakeGun(Vector3.forward);
+        var near = Target(new Vector3(0, 0, 10));
+        var far = Target(new Vector3(0, 0, 20));
+        CF.True(gun.TryFire(), "TryFire() should fire with a full magazine");
+        CF.Equal(9, near.Current, "Health of the nearer target");
+        CF.Equal(10, far.Current, "Health of the target behind it");
+        CF.Equal(1, gun.Hits, "Hits");
+        CF.Equal(9, gun.Ammo, "Ammo after one shot");
+    }
+
+    [Test("misses and range")]
+    public static void Misses()
+    {
+        var gun = MakeGun(Vector3.forward);
+        var aside = Target(new Vector3(5, 0, 10));
+        var tooFar = Target(new Vector3(0, 0, 80));
+        CF.True(gun.TryFire(), "TryFire() should still fire when nothing is hit");
+        CF.Equal(0, gun.Hits, "Hits when shooting past a target and at one out of range");
+        CF.Equal(10, aside.Current, "Health of a target beside the line of fire");
+        CF.Equal(10, tooFar.Current, "Health of a target beyond the gun's range");
+    }
+
+    [Test("fire rate limits held fire")]
+    public static void FireRate()
+    {
+        var gun = MakeGun(Vector3.forward);
+        Target(new Vector3(0, 0, 10));
+        UnitySim.PressButton("Fire1");
+        UnitySim.Scene.Seconds(1f);
+        CF.Equal(5, gun.Hits, "Hits after holding Fire1 for one second at 5 shots per second");
+        CF.Equal(5, gun.Ammo, "Ammo left");
+    }
+
+    [Test("empty magazine and reload", Hidden = true)]
+    public static void Reload()
+    {
+        var gun = MakeGun(Vector3.forward);
+        UnitySim.PressButton("Fire1");
+        UnitySim.Scene.Seconds(3f);
+        CF.Equal(0, gun.Ammo, "Ammo after emptying the magazine");
+        UnitySim.ReleaseAll();
+        UnitySim.Scene.Seconds(1f);
+        CF.False(gun.TryFire(), "TryFire() with no ammo");
+        gun.Reload();
+        CF.Equal(10, gun.Ammo, "Ammo after Reload()");
+        CF.True(gun.TryFire(), "TryFire() after reloading");
+        CF.False(gun.TryFire(), "TryFire() again straight away (too soon)");
+    }
+
+    [Test("aims where the gun points", Hidden = true)]
+    public static void Aim()
+    {
+        var gun = MakeGun(new Vector3(1, 0, 1));
+        var t = Target(new Vector3(7, 0, 7));
+        gun.TryFire();
+        CF.Equal(9, t.Current, "A gun turned 45° should hit a target along that diagonal");
+    }
+}
+--- hints
+- Start `TryFire` with `if (Ammo <= 0 || Time.time < nextFireTime) return false;`.
+- After using a bullet: `nextFireTime = Time.time + 1f / fireRate;`
+- `if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, range)) { Hits++; if (hit.collider.TryGetComponent(out Health h)) h.TakeDamage(damage); }`
+--- why
+A raycast checks the whole line in one physics query, so hitscan weapons can't miss a fast-moving target between frames and cost almost nothing. Storing the next allowed fire time (rather than counting frames) gives the same fire rate on every computer.
+--- mistakes
+- Comparing with the time of the last shot but never updating it, or updating it even when the gun didn't fire.
+- Using `Vector3.forward` instead of `transform.forward`, so the gun always shoots along world Z.
+- Using `GetButtonDown` for an automatic weapon: holding the button fires only once.

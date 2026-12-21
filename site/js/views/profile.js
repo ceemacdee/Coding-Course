@@ -62,7 +62,7 @@ export function render(root) {
 
   const certs = h('section.card', h('h2', 'Certificates'),
     Object.keys(st.certificates).length
-      ? h('div.col', Object.entries(st.certificates).map(([k, c]) => { const [course, tier] = k.split(':'); return h('a.row', { href: `#/certificate/${course}/${tier}` }, icon('award'), `${LANG_LABEL[course]} — ${tier === 'course' ? 'Complete course' : tier[0].toUpperCase() + tier.slice(1)}`, h('span.faint', new Date(c.issuedAt).toLocaleDateString())); }))
+      ? h('div.col', Object.entries(st.certificates).map(([k, c]) => { const [course, tier] = k.split(':'); const tierTitle = getIndex(course)?.tiers?.find((t) => t.id === tier)?.title; return h('a.row', { href: `#/certificate/${course}/${tier}` }, icon('award'), `${LANG_LABEL[course]} — ${tier === 'course' ? 'Complete course' : tierTitle || tier[0].toUpperCase() + tier.slice(1)}`, h('span.faint', new Date(c.issuedAt).toLocaleDateString())); }))
       : h('p.muted', 'Certificates are awarded when you complete every lesson in a tier (Foundations, Intermediate, Advanced) or a whole course. Find them on the roadmap and in the Workshop.'));
 
   const achGrid = h('div.ach-grid', ACHIEVEMENTS.map((a) => {

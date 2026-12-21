@@ -1,0 +1,530 @@
+chapter: cs-75
+title: Godot — signals, pickups and timers
+level: games
+summary: Make nodes talk to each other with signals — coins that are collected when the player touches them, a health system with invincibility frames on a Timer, and a spawner that instantiates scenes.
+
+=== lesson cs-75-01
+title: Collectable coins with signals
+type: code
+difficulty: 3
+minutes: 14
+skills: godot, signals, area2d, groups
+--- objective
+Make a coin that notices when the player touches it, reports how much it was worth, and removes itself.
+--- explain
+An **`Area2D`** is a region that detects overlaps but doesn't block movement: perfect for coins, checkpoints and damage zones. When a physics body enters it, the area emits its **`BodyEntered` signal**.
+
+A **signal** is Godot's name for an event. In C# you connect a method to it with `+=`, usually in `_Ready`:
+
+```csharp
+public override void _Ready()
+{
+    BodyEntered += OnBodyEntered;
+}
+
+private void OnBodyEntered(Node2D body)
+{
+    GD.Print(body.Name + " touched me");
+}
+```
+
+Enemies and bullets can enter the area too, so check **who** it was. Godot's **groups** are tags you give nodes (in the editor's Node → Groups tab, or with `AddToGroup("player")` in code): `body.IsInGroup("player")`.
+
+A coin then tells the rest of the game it was collected by **emitting its own signal**. In a real Godot project you'd declare it like this, and Godot generates the matching `Collected` event for you:
+
+```csharp
+[Signal] public delegate void CollectedEventHandler(int value);
+// …
+EmitSignal(SignalName.Collected, Value);
+```
+
+CodeForge can't run Godot's code generator in the browser, so in these lessons you write the event that Godot would generate yourself. It's a plain C# event, which Godot also supports, and you raise it with `?.Invoke`:
+
+```csharp
+public event Action<int> Collected;
+// …
+Collected?.Invoke(Value);
+```
+
+Finally, `QueueFree()` deletes a node safely at the end of the current frame.
+--- task
+Complete `Coin`:
+
+- In `_Ready`, connect `OnBodyEntered` to the `BodyEntered` signal.
+- In `OnBodyEntered`, ignore bodies that aren't in the `"player"` group.
+- For the player: raise `Collected` with `Value`, then call `QueueFree()`.
+- A coin must only be collected once, even if the player touches it twice in the same frame. Use the `_taken` field.
+--- starter: Coin.cs
+using Godot;
+using System;
+
+public partial class Coin : Area2D
+{
+    [Export] public int Value = 1;
+    public event Action<int> Collected;
+    private bool _taken;
+
+    public override void _Ready()
+    {
+    }
+
+    private void OnBodyEntered(Node2D body)
+    {
+        QueueFree();
+    }
+}
+--- solution: Coin.cs
+using Godot;
+using System;
+
+public partial class Coin : Area2D
+{
+    [Export] public int Value = 1;
+    public event Action<int> Collected;
+    private bool _taken;
+
+    public override void _Ready()
+    {
+        BodyEntered += OnBodyEntered;
+    }
+
+    private void OnBodyEntered(Node2D body)
+    {
+        if (_taken || !body.IsInGroup("player")) return;
+        _taken = true;
+        Collected?.Invoke(Value);
+        QueueFree();
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (Node2D level, Coin coin, CharacterBody2D player, Func<int> total) Scene(int value = 1)
+    {
+        var level = new Node2D { Name = "Level" };
+        var player = new CharacterBody2D { Name = "Player" };
+        player.AddToGroup("player");
+        var coin = new Coin { Name = "Coin", Value = value };
+        int score = 0;
+        coin.Collected += v => score += v;
+        level.AddChild(player);
+        level.AddChild(coin);
+        GodotSim.Start(level);
+        return (level, coin, player, () => score);
+    }
+
+    [Test("the player collects the coin")]
+    public static void Collect()
+    {
+        var (level, coin, player, total) = Scene(5);
+        GodotSim.Touch(coin, player);
+        CF.Equal(5, total(), "Score after touching a 5-point coin");
+        GodotSim.Frame();
+        CF.Equal(1, level.GetChildCount(), "Children of the level after the coin was collected (only the player should be left)");
+    }
+
+    [Test("other bodies are ignored")]
+    public static void Ignore()
+    {
+        var (level, coin, _, total) = Scene();
+        var enemy = new CharacterBody2D { Name = "Slime" };
+        level.AddChild(enemy);
+        GodotSim.Touch(coin, enemy);
+        GodotSim.Frame();
+        CF.Equal(0, total(), "Score after an enemy touched the coin");
+        CF.True(coin.IsInsideTree() && !coin.IsQueuedForDeletion(), "The coin should still be in the level after an enemy touched it");
+    }
+
+    [Test("collected only once", Hidden = true)]
+    public static void Once()
+    {
+        var (_, coin, player, total) = Scene(3);
+        GodotSim.Touch(coin, player);
+        GodotSim.Untouch(coin, player);
+        GodotSim.Touch(coin, player);
+        CF.Equal(3, total(), "Score after touching the same coin twice in one frame");
+    }
+
+    [Test("connected in _Ready", Hidden = true)]
+    public static void Connected() => CF.SourceMatches(@"BodyEntered\s*\+=", "Connect the signal with `BodyEntered += OnBodyEntered;`.");
+}
+--- hints
+- `BodyEntered += OnBodyEntered;` in `_Ready`.
+- Start `OnBodyEntered` with `if (_taken || !body.IsInGroup("player")) return;`.
+- Then `_taken = true;`, `Collected?.Invoke(Value);` and `QueueFree();`.
+--- why
+Signals keep scenes independent: the coin doesn't need to know about the score, the HUD or the sound player. It only announces "I was collected, worth this much", and whoever cares connects to that. The `_taken` flag matters because `QueueFree` only deletes the node at the end of the frame, so a second overlap in the same frame would otherwise count twice.
+--- mistakes
+- Forgetting to connect the signal in `_Ready`, so nothing happens on contact. In the editor you can also connect signals in the Node → Signals tab.
+- Using `Free()` instead of `QueueFree()` while Godot is still processing the physics callback, which can crash.
+- Checking `body.Name == "Player"`: renaming the node or adding a second player breaks it. Groups are sturdier.
+
+=== lesson cs-75-02
+title: Health and invincibility frames
+type: code
+difficulty: 3
+minutes: 14
+skills: godot, timer, signals
+--- objective
+Give the player health that drops when hit, a short invincibility window after each hit, and a `Died` signal.
+--- explain
+Many action games make you **invincible for a moment** after taking damage ("i-frames"), so one enemy can't drain all your health in a few frames.
+
+Godot's **`Timer`** node counts down and emits `Timeout` when it reaches zero. You can create one in code and add it as a child:
+
+```csharp
+private Timer _invincible;
+
+public override void _Ready()
+{
+    _invincible = new Timer { WaitTime = 1.0, OneShot = true };
+    AddChild(_invincible);
+}
+```
+
+- `Start()` begins the countdown.
+- `IsStopped()` is `true` when it isn't running (never started, or finished).
+- With `OneShot = true` it stops after one countdown instead of repeating.
+
+So "am I invincible?" is just `!_invincible.IsStopped()`.
+--- task
+Complete `Health` (attach it to any node that can be hurt):
+
+- In `_Ready`, set `Current` to `Max` and create a one-shot `Timer` with `WaitTime = InvincibleTime`, added as a child.
+- `TakeDamage(int amount)`: ignore it if already dead or invincible. Otherwise subtract the damage (never below 0), raise `HealthChanged` with the new value and start the timer.
+- When health reaches 0, raise `Died` exactly once.
+- `Heal(int amount)`: add health up to `Max` (not when dead) and raise `HealthChanged`.
+--- starter: Health.cs
+using Godot;
+using System;
+
+public partial class Health : Node
+{
+    [Export] public int Max = 5;
+    [Export] public double InvincibleTime = 1.0;
+
+    public int Current { get; private set; }
+    public event Action<int> HealthChanged;
+    public event Action Died;
+
+    private Timer _invincible;
+
+    public override void _Ready()
+    {
+        Current = Max;
+    }
+
+    public void TakeDamage(int amount)
+    {
+        Current -= amount;
+    }
+
+    public void Heal(int amount)
+    {
+        Current += amount;
+    }
+}
+--- solution: Health.cs
+using Godot;
+using System;
+
+public partial class Health : Node
+{
+    [Export] public int Max = 5;
+    [Export] public double InvincibleTime = 1.0;
+
+    public int Current { get; private set; }
+    public event Action<int> HealthChanged;
+    public event Action Died;
+
+    private Timer _invincible;
+
+    public override void _Ready()
+    {
+        Current = Max;
+        _invincible = new Timer { WaitTime = InvincibleTime, OneShot = true };
+        AddChild(_invincible);
+    }
+
+    public bool IsInvincible => !_invincible.IsStopped();
+
+    public void TakeDamage(int amount)
+    {
+        if (Current <= 0 || IsInvincible) return;
+        Current = Math.Max(Current - amount, 0);
+        HealthChanged?.Invoke(Current);
+        _invincible.Start();
+        if (Current == 0) Died?.Invoke();
+    }
+
+    public void Heal(int amount)
+    {
+        if (Current <= 0) return;
+        Current = Math.Min(Current + amount, Max);
+        HealthChanged?.Invoke(Current);
+    }
+}
+--- tests
+using System;
+using System.Collections.Generic;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (Health h, List<int> changes, Func<int> deaths) Make(int max = 5)
+    {
+        var h = new Health { Max = max };
+        var changes = new List<int>();
+        int deaths = 0;
+        h.HealthChanged += changes.Add;
+        h.Died += () => deaths++;
+        GodotSim.Start(h);
+        return (h, changes, () => deaths);
+    }
+
+    [Test("starts at full health")]
+    public static void Full()
+    {
+        var (h, _, _) = Make(7);
+        CF.Equal(7, h.Current, "Current after _Ready with Max 7");
+    }
+
+    [Test("damage, then invincibility")]
+    public static void IFrames()
+    {
+        var (h, changes, _) = Make();
+        h.TakeDamage(2);
+        h.TakeDamage(2);           // straight away: invincible
+        CF.Equal(3, h.Current, "Current after two hits in the same frame");
+        GodotSim.Frames(30);       // half a second
+        h.TakeDamage(1);
+        CF.Equal(3, h.Current, "Current after a hit 0.5 s later (still invincible)");
+        GodotSim.Frames(31);       // a bit over one second after the first hit
+        h.TakeDamage(1);
+        CF.Equal(2, h.Current, "Current after a hit once invincibility ended");
+        CF.Sequence(new[] { 3, 2 }, changes, "HealthChanged values");
+    }
+
+    [Test("dies once at zero")]
+    public static void Dies()
+    {
+        var (h, _, deaths) = Make(3);
+        h.TakeDamage(10);
+        CF.Equal(0, h.Current, "Current after a huge hit (never below 0)");
+        CF.Equal(1, deaths(), "Died raised");
+        GodotSim.Frames(120);
+        h.TakeDamage(1);
+        CF.Equal(1, deaths(), "Died must only be raised once");
+    }
+
+    [Test("healing", Hidden = true)]
+    public static void Healing()
+    {
+        var (h, changes, _) = Make(5);
+        h.TakeDamage(3);
+        h.Heal(1);
+        CF.Equal(3, h.Current, "Current after taking 3 and healing 1");
+        h.Heal(10);
+        CF.Equal(5, h.Current, "Healing can't go above Max");
+        CF.Sequence(new[] { 2, 3, 5 }, changes, "HealthChanged values");
+        GodotSim.Frames(70);
+        h.TakeDamage(5);
+        h.Heal(2);
+        CF.Equal(0, h.Current, "The dead can't be healed");
+    }
+
+    [Test("uses InvincibleTime", Hidden = true)]
+    public static void Custom()
+    {
+        var h = new Health { Max = 5, InvincibleTime = 0.25 };
+        GodotSim.Start(h);
+        h.TakeDamage(1);
+        GodotSim.Frames(18);   // 0.3 s
+        h.TakeDamage(1);
+        CF.Equal(3, h.Current, "With InvincibleTime 0.25 a hit 0.3 s later should count");
+    }
+}
+--- hints
+- In `_Ready`: `_invincible = new Timer { WaitTime = InvincibleTime, OneShot = true }; AddChild(_invincible);`
+- In `TakeDamage`: return early if `Current <= 0 || !_invincible.IsStopped()`. Use `Math.Max(…, 0)` to stop at zero.
+- Raise `Died` right after the hit that brought `Current` to 0. The early return then stops it from happening twice.
+--- why
+Putting health in its own node means the player, enemies and breakable crates can all reuse it, and the HUD only needs to listen to `HealthChanged`. The Timer does the time-keeping for you: no counters to decrease by hand in `_Process`.
+--- mistakes
+- Starting the timer only when the hit is ignored, or before the invincibility check, so the player is never invincible.
+- Raising `Died` whenever `Current == 0` without guarding against more hits, so the death animation plays again and again.
+- Forgetting `AddChild`: a Timer that isn't in the scene tree never counts down.
+
+=== lesson cs-75-03
+title: Spawning scenes on a timer
+type: code
+difficulty: 3
+minutes: 14
+skills: godot, packedscene, timer, random
+--- objective
+Instantiate a coin scene every few seconds at a random position, without ever having too many on screen.
+--- explain
+A saved scene (`coin.tscn`) is a **`PackedScene`** in code. Export a field for it, drag the scene into the Inspector slot, then create copies:
+
+```csharp
+[Export] public PackedScene CoinScene;
+
+var coin = CoinScene.Instantiate<Node2D>();
+coin.Position = new Vector2(100, 200);
+AddChild(coin);
+```
+
+A repeating `Timer` (`OneShot = false`, the default) emits `Timeout` every `WaitTime` seconds. Connect it to a spawn method.
+
+For random positions Godot has `GD.RandRange(from, to)`; with `double` arguments it returns a `double` between them. Keep coins a `Padding` distance away from the edges of `GetViewportRect().Size`.
+
+To cap the number of coins, put each new coin in a group and count the group with `GetTree().GetNodesInGroup("coins").Count`. Coins that were collected this frame are already left out.
+--- task
+Complete `CoinSpawner`:
+
+- In `_Ready`, create a repeating `Timer` with `WaitTime = Interval`, add it as a child, connect its `Timeout` to `SpawnCoin`, and start it.
+- `SpawnCoin()`: if there are already `MaxCoins` nodes in the `"coins"` group, do nothing. Otherwise instantiate `CoinScene` as a `Node2D`, add it to the `"coins"` group, place it at a random X between `Padding` and width − `Padding` and a random Y between `Padding` and height − `Padding`, and add it as a child.
+--- starter: CoinSpawner.cs
+using Godot;
+
+public partial class CoinSpawner : Node2D
+{
+    [Export] public PackedScene CoinScene;
+    [Export] public double Interval = 2.0;
+    [Export] public int MaxCoins = 3;
+    [Export] public float Padding = 32f;
+
+    public override void _Ready()
+    {
+    }
+
+    public void SpawnCoin()
+    {
+        var coin = CoinScene.Instantiate<Node2D>();
+        AddChild(coin);
+    }
+}
+--- solution: CoinSpawner.cs
+using Godot;
+
+public partial class CoinSpawner : Node2D
+{
+    [Export] public PackedScene CoinScene;
+    [Export] public double Interval = 2.0;
+    [Export] public int MaxCoins = 3;
+    [Export] public float Padding = 32f;
+
+    public override void _Ready()
+    {
+        var timer = new Timer { WaitTime = Interval };
+        AddChild(timer);
+        timer.Timeout += SpawnCoin;
+        timer.Start();
+    }
+
+    public void SpawnCoin()
+    {
+        if (GetTree().GetNodesInGroup("coins").Count >= MaxCoins) return;
+
+        Vector2 size = GetViewportRect().Size;
+        var coin = CoinScene.Instantiate<Node2D>();
+        coin.AddToGroup("coins");
+        coin.Position = new Vector2(
+            (float)GD.RandRange(Padding, size.X - Padding),
+            (float)GD.RandRange(Padding, size.Y - Padding));
+        AddChild(coin);
+    }
+}
+--- tests
+using System;
+using System.Linq;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public partial class TestCoin : Area2D { }
+
+public static class LessonTests
+{
+    static CoinSpawner Make(double interval = 2.0, int max = 3)
+    {
+        var s = new CoinSpawner { CoinScene = GodotSim.Scene(() => new TestCoin()), Interval = interval, MaxCoins = max };
+        return GodotSim.Start(s);
+    }
+
+    static int Coins(Node n) => n.GetChildren().OfType<TestCoin>().Count();
+
+    [Test("spawns a coin every interval")]
+    public static void Timed()
+    {
+        var s = Make(2.0, 10);
+        GodotSim.Frames(110);   // 1.83 s
+        CF.Equal(0, Coins(s), "Coins after 1.8 seconds with Interval 2");
+        GodotSim.Frames(15);    // 2.08 s
+        CF.Equal(1, Coins(s), "Coins after 2.1 seconds");
+        GodotSim.Frames(120);
+        CF.Equal(2, Coins(s), "Coins after 4.1 seconds");
+    }
+
+    [Test("coins go in the group, inside the screen")]
+    public static void Placed()
+    {
+        var s = Make();
+        for (int i = 0; i < 3; i++) s.SpawnCoin();
+        var coins = s.GetChildren().OfType<TestCoin>().ToList();
+        CF.Equal(3, coins.Count, "Coins after three SpawnCoin calls");
+        foreach (var c in coins)
+        {
+            CF.True(c.IsInGroup("coins"), "Every spawned coin should be in the \"coins\" group");
+            CF.True(c.Position.X >= 32 && c.Position.X <= 1120 && c.Position.Y >= 32 && c.Position.Y <= 616,
+                $"Coin position {c.Position} should be at least 32 pixels inside the 1152×648 window");
+        }
+        CF.True(coins.Select(c => c.Position).Distinct().Count() == 3, "Coins should get random, different positions");
+    }
+
+    [Test("never more than MaxCoins")]
+    public static void Cap()
+    {
+        var s = Make(0.5, 3);
+        GodotSim.Frames(600);
+        CF.Equal(3, Coins(s), "Coins after 10 seconds with MaxCoins 3");
+    }
+
+    [Test("collected coins make room", Hidden = true)]
+    public static void Room()
+    {
+        var s = Make(0.5, 2);
+        GodotSim.Frames(120);
+        CF.Equal(2, Coins(s), "Coins with MaxCoins 2");
+        s.GetChildren().OfType<TestCoin>().First().QueueFree();
+        GodotSim.Frames(31);
+        CF.Equal(2, Coins(s), "A new coin should replace one that was collected");
+    }
+
+    [Test("spread over the whole screen", Hidden = true)]
+    public static void Spread()
+    {
+        var s = Make(1, 200);
+        for (int i = 0; i < 200; i++) s.SpawnCoin();
+        var xs = s.GetChildren().OfType<TestCoin>().Select(c => c.Position.X).ToList();
+        var ys = s.GetChildren().OfType<TestCoin>().Select(c => c.Position.Y).ToList();
+        CF.True(xs.Min() < 200 && xs.Max() > 950 && ys.Min() < 150 && ys.Max() > 500, "Coins should be spread across the whole window, not bunched up");
+    }
+}
+--- hints
+- Timer setup: `var timer = new Timer { WaitTime = Interval }; AddChild(timer); timer.Timeout += SpawnCoin; timer.Start();`
+- Cap: `if (GetTree().GetNodesInGroup("coins").Count >= MaxCoins) return;`
+- Random X: `(float)GD.RandRange(Padding, size.X - Padding)`, and the same for Y with `size.Y`.
+--- why
+`PackedScene` lets the level designer decide what gets spawned (coins, gems, power-ups) without touching the spawner's code. Counting a group asks the scene tree what actually exists right now, so coins that were collected free up space automatically.
+--- mistakes
+- Keeping your own counter that only goes up: once coins are collected, the spawner never spawns again.
+- Forgetting `timer.Start()` (or `Autostart = true`): the timer never fires.
+- Calling `new TestCoin()` style constructors instead of `Instantiate`: in real Godot that makes a node without the scene's sprite and collision shape.

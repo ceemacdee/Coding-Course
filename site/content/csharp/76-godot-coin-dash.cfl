@@ -1,0 +1,373 @@
+chapter: cs-76
+title: Godot project — Coin dash
+level: games
+summary: Put the Godot chapters together into a complete 2D game: a 30-second round, coins spawning around the arena, a score and timer HUD, a game-over screen and restarting.
+
+=== lesson cs-76-01
+title: Coin dash
+type: project
+difficulty: 4
+minutes: 30
+skills: godot, signals, timer, packedscene, ui
+project: cs-coin-dash
+--- objective
+Write the main game script that runs a whole round of Coin dash: spawning, scoring, the HUD, the timer and game over.
+--- explain
+**Coin dash:** grab as many coins as you can in 30 seconds. The `Player` and `Coin` scripts are already written (open their tabs above the editor); your job is `Main.cs`, the script on the scene's root node that runs the game.
+
+In Godot the main scene looks like this:
+
+```
+Main (Node2D, Main.cs)
+├── Player (CharacterBody2D, Player.cs, in group "player")
+└── HUD (CanvasLayer)
+    ├── ScoreLabel (Label)
+    ├── TimeLabel (Label)
+    └── Message (Label)
+```
+
+`Main` finds its children with `GetNode<T>("path")`, where the path is relative to `Main`: `GetNode<Label>("HUD/ScoreLabel")`.
+
+Things you'll need from earlier lessons:
+
+- Two timers made in code: a **one-shot** round timer and a **repeating** spawn timer. `TimeLeft` says how many seconds a timer has left.
+- `CoinScene.Instantiate<Coin>()`, then connect to the new coin's `Collected` signal *before* adding it.
+- Labels show text through their `Text` property.
+- `SetPhysicsProcess(false)` stops a node's `_PhysicsProcess`, freezing the player when the round ends.
+- `GetTree().ReloadCurrentScene()` restarts the whole scene, which is the simplest way to play again.
+
+To play it for real: create a Godot 4 .NET project, build the scenes above (give the Player and Coin a sprite and a `CollisionShape2D`), attach the three scripts, drag `coin.tscn` into Main's **Coin Scene** slot and press F5.
+--- task
+Complete `Main.cs`:
+
+1. `_Ready()`: find the player and the three labels, set `Score` to 0, show `Score: 0`, clear `Message`, and create and start both timers (`RoundTime` one-shot, `SpawnInterval` repeating). The spawn timer calls `SpawnCoin`, the round timer calls `GameOver`.
+2. `SpawnCoin()`: instantiate a coin, give it a random position inside the window (at least 40 pixels from each edge), connect its `Collected` signal to `OnCoinCollected`, and add it as a child.
+3. `OnCoinCollected(int value)`: add to `Score` and show `Score: N` in the score label.
+4. `_Process`: show the time left, rounded **up** to a whole second, as `Time: N` (use `Math.Ceiling`). After game over, if `ui_accept` was just pressed, reload the scene.
+5. `GameOver()`: set `IsGameOver`, stop the spawn timer, stop the player's physics processing, remove every coin still on screen, and show `Game over! Score: N` in the message label.
+--- starter: Main.cs
+using Godot;
+using System;
+
+public partial class Main : Node2D
+{
+    [Export] public PackedScene CoinScene;
+    [Export] public double RoundTime = 30.0;
+    [Export] public double SpawnInterval = 1.5;
+
+    public int Score { get; private set; }
+    public bool IsGameOver { get; private set; }
+
+    private Player _player;
+    private Label _scoreLabel, _timeLabel, _message;
+    private Timer _roundTimer, _spawnTimer;
+
+    public override void _Ready()
+    {
+        // TODO: find nodes, set up the HUD and both timers
+    }
+
+    public override void _Process(double delta)
+    {
+        // TODO: show the time left; restart after game over
+    }
+
+    private void SpawnCoin()
+    {
+        // TODO
+    }
+
+    private void OnCoinCollected(int value)
+    {
+        // TODO
+    }
+
+    private void GameOver()
+    {
+        // TODO
+    }
+}
+--- starter: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 300f;
+
+    public override void _Ready()
+    {
+        AddToGroup("player");
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Velocity = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down") * Speed;
+        MoveAndSlide();
+        Vector2 screen = GetViewportRect().Size;
+        Position = Position.Clamp(new Vector2(16, 16), screen - new Vector2(16, 16));
+    }
+}
+--- starter: Coin.cs
+using Godot;
+using System;
+
+public partial class Coin : Area2D
+{
+    [Export] public int Value = 1;
+    public event Action<int> Collected;
+    private bool _taken;
+
+    public override void _Ready()
+    {
+        AddToGroup("coins");
+        BodyEntered += OnBodyEntered;
+    }
+
+    private void OnBodyEntered(Node2D body)
+    {
+        if (_taken || !body.IsInGroup("player")) return;
+        _taken = true;
+        Collected?.Invoke(Value);
+        QueueFree();
+    }
+}
+--- solution: Main.cs
+using Godot;
+using System;
+
+public partial class Main : Node2D
+{
+    [Export] public PackedScene CoinScene;
+    [Export] public double RoundTime = 30.0;
+    [Export] public double SpawnInterval = 1.5;
+
+    public int Score { get; private set; }
+    public bool IsGameOver { get; private set; }
+
+    private Player _player;
+    private Label _scoreLabel, _timeLabel, _message;
+    private Timer _roundTimer, _spawnTimer;
+
+    public override void _Ready()
+    {
+        _player = GetNode<Player>("Player");
+        _scoreLabel = GetNode<Label>("HUD/ScoreLabel");
+        _timeLabel = GetNode<Label>("HUD/TimeLabel");
+        _message = GetNode<Label>("HUD/Message");
+
+        Score = 0;
+        _scoreLabel.Text = "Score: 0";
+        _message.Text = "";
+
+        _roundTimer = new Timer { WaitTime = RoundTime, OneShot = true };
+        AddChild(_roundTimer);
+        _roundTimer.Timeout += GameOver;
+
+        _spawnTimer = new Timer { WaitTime = SpawnInterval };
+        AddChild(_spawnTimer);
+        _spawnTimer.Timeout += SpawnCoin;
+
+        _roundTimer.Start();
+        _spawnTimer.Start();
+    }
+
+    public override void _Process(double delta)
+    {
+        _timeLabel.Text = $"Time: {Math.Ceiling(_roundTimer.TimeLeft)}";
+        if (IsGameOver && Input.IsActionJustPressed("ui_accept"))
+        {
+            GetTree().ReloadCurrentScene();
+        }
+    }
+
+    private void SpawnCoin()
+    {
+        Vector2 size = GetViewportRect().Size;
+        var coin = CoinScene.Instantiate<Coin>();
+        coin.Position = new Vector2((float)GD.RandRange(40.0, size.X - 40), (float)GD.RandRange(40.0, size.Y - 40));
+        coin.Collected += OnCoinCollected;
+        AddChild(coin);
+    }
+
+    private void OnCoinCollected(int value)
+    {
+        Score += value;
+        _scoreLabel.Text = $"Score: {Score}";
+    }
+
+    private void GameOver()
+    {
+        IsGameOver = true;
+        _spawnTimer.Stop();
+        _player.SetPhysicsProcess(false);
+        foreach (Node coin in GetTree().GetNodesInGroup("coins"))
+        {
+            coin.QueueFree();
+        }
+        _message.Text = $"Game over! Score: {Score}";
+    }
+}
+--- solution: Player.cs
+using Godot;
+
+public partial class Player : CharacterBody2D
+{
+    [Export] public float Speed = 300f;
+
+    public override void _Ready()
+    {
+        AddToGroup("player");
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        Velocity = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down") * Speed;
+        MoveAndSlide();
+        Vector2 screen = GetViewportRect().Size;
+        Position = Position.Clamp(new Vector2(16, 16), screen - new Vector2(16, 16));
+    }
+}
+--- solution: Coin.cs
+using Godot;
+using System;
+
+public partial class Coin : Area2D
+{
+    [Export] public int Value = 1;
+    public event Action<int> Collected;
+    private bool _taken;
+
+    public override void _Ready()
+    {
+        AddToGroup("coins");
+        BodyEntered += OnBodyEntered;
+    }
+
+    private void OnBodyEntered(Node2D body)
+    {
+        if (_taken || !body.IsInGroup("player")) return;
+        _taken = true;
+        Collected?.Invoke(Value);
+        QueueFree();
+    }
+}
+--- tests
+using System;
+using System.Linq;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    class Game
+    {
+        public Main Main = null!;
+        public Player Player = null!;
+        public Label Score = null!, Time = null!, Message = null!;
+        public Coin[] Coins => Main.GetChildren().OfType<Coin>().Where(c => !c.IsQueuedForDeletion()).ToArray();
+    }
+
+    static Game Build(int coinValue = 1, double round = 30, double spawn = 1.5)
+    {
+        var g = new Game();
+        g.Main = new Main { Name = "Main", RoundTime = round, SpawnInterval = spawn, CoinScene = GodotSim.Scene(() => new Coin { Value = coinValue }) };
+        g.Player = new Player { Name = "Player", Position = new Vector2(576, 324) };
+        var hud = new CanvasLayer { Name = "HUD" };
+        g.Score = new Label { Name = "ScoreLabel", Text = "Score label" };
+        g.Time = new Label { Name = "TimeLabel" };
+        g.Message = new Label { Name = "Message", Text = "Message label" };
+        hud.AddChild(g.Score); hud.AddChild(g.Time); hud.AddChild(g.Message);
+        g.Main.AddChild(g.Player);
+        g.Main.AddChild(hud);
+        GodotSim.Start(g.Main);
+        return g;
+    }
+
+    [Test("the HUD starts ready")]
+    public static void Hud()
+    {
+        var g = Build();
+        CF.Equal("Score: 0", g.Score.Text, "ScoreLabel text at the start");
+        CF.Equal("", g.Message.Text, "Message text at the start");
+        GodotSim.Frame();
+        CF.Equal("Time: 30", g.Time.Text, "TimeLabel text after the first frame");
+    }
+
+    [Test("coins spawn inside the window")]
+    public static void Spawning()
+    {
+        var g = Build();
+        GodotSim.Frames(95);   // just over 1.5 s
+        CF.Equal(1, g.Coins.Length, "Coins after 1.6 seconds");
+        GodotSim.Frames(90);
+        CF.Equal(2, g.Coins.Length, "Coins after 3.1 seconds");
+        foreach (var c in g.Coins)
+            CF.True(c.Position.X >= 40 && c.Position.X <= 1112 && c.Position.Y >= 40 && c.Position.Y <= 608, $"Coin at {c.Position} should be at least 40 pixels inside the window");
+    }
+
+    [Test("collecting coins scores")]
+    public static void Scoring()
+    {
+        var g = Build(coinValue: 2);
+        GodotSim.Frames(185);
+        foreach (var c in g.Coins) GodotSim.Touch(c, g.Player);
+        GodotSim.Frame();
+        CF.Equal(4, g.Main.Score, "Score after collecting two coins worth 2");
+        CF.Equal("Score: 4", g.Score.Text, "ScoreLabel text");
+        CF.Equal(0, g.Coins.Length, "Collected coins should disappear");
+    }
+
+    [Test("the timer counts down")]
+    public static void Countdown()
+    {
+        var g = Build();
+        GodotSim.Frames(62);    // a little over 1 s gone: 28.98 s left
+        CF.Equal("Time: 29", g.Time.Text, "TimeLabel after one second (rounded up)");
+        GodotSim.Frames(600);
+        CF.Equal("Time: 19", g.Time.Text, "TimeLabel after eleven seconds");
+    }
+
+    [Test("game over when time runs out")]
+    public static void Over()
+    {
+        var g = Build(round: 5, spawn: 1);
+        GodotSim.Frames(200);
+        GodotSim.Touch(g.Coins[0], g.Player);
+        GodotSim.Frames(110);   // past 5 s
+        CF.True(g.Main.IsGameOver, "IsGameOver after the round ended");
+        CF.Equal("Game over! Score: 1", g.Message.Text, "Message text at game over");
+        CF.Equal(0, g.Coins.Length, "Coins left on screen after game over");
+        GodotSim.Frames(120);
+        CF.Equal(0, g.Coins.Length, "No coins should spawn after game over");
+        var at = g.Player.Position;
+        GodotSim.Press("ui_right");
+        GodotSim.Frames(30);
+        CF.Equal(at, g.Player.Position, "The player should be frozen after game over");
+        CF.Equal("Time: 0", g.Time.Text, "TimeLabel after game over");
+    }
+
+    [Test("Enter restarts after game over", Hidden = true)]
+    public static void Restart()
+    {
+        var g = Build(round: 2);
+        GodotSim.Press("ui_accept");
+        GodotSim.Frame();
+        CF.Equal(0, GodotSim.Reloads, "Pressing Enter during the round must not restart");
+        GodotSim.ReleaseAll();
+        GodotSim.Frames(130);
+        GodotSim.Press("ui_accept");
+        GodotSim.Frame();
+        CF.Equal(1, GodotSim.Reloads, "Pressing Enter after game over should reload the scene once");
+    }
+}
+--- hints
+- `_Ready` starts with `GetNode<Player>("Player")` and `GetNode<Label>("HUD/ScoreLabel")` (and the other two labels), then builds the timers exactly like in the Health and spawner lessons.
+- In `SpawnCoin`, connect `coin.Collected += OnCoinCollected;` before `AddChild(coin)`.
+- In `GameOver`, loop over `GetTree().GetNodesInGroup("coins")` and call `QueueFree()` on each, then call `_player.SetPhysicsProcess(false)`.
+--- why
+`Main` is the only script that knows about everything else. Player, Coin and HUD don't know each other: coins announce collections through a signal, timers announce time-outs, and `Main` reacts. That's the usual Godot architecture ("call down, signal up"): parents call methods on their children, children send signals to whoever is listening.
+--- mistakes
+- Connecting `Collected` after the coin could already have been collected, or not at all, so the score never changes.
+- Using `Math.Round` or a cast for the timer: `(int)29.98` shows 29 while there are still almost 30 seconds left. `Math.Ceiling` counts down like a real clock.
+- Forgetting to stop the spawn timer, so coins keep appearing on the game-over screen.

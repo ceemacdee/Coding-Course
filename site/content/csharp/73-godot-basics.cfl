@@ -1,0 +1,443 @@
+chapter: cs-73
+title: Godot basics — nodes, scripts and the game loop
+level: games
+summary: Meet the Godot engine and write your first C# scripts for it — nodes, the scene tree, _Ready and _Process, frame-rate independent movement with delta, and Vector2 maths.
+
+=== lesson cs-73-01
+title: How Godot runs your C# code
+type: quiz
+minutes: 8
+skills: godot, game-loop
+--- explain
+**Godot** is a free, open-source game engine that is great for 2D games. Its **.NET edition** runs scripts written in C#, so everything you learned in the foundations works there.
+
+A Godot game is built from **nodes**. Each node does one job: `Sprite2D` draws a picture, `CollisionShape2D` gives something a shape, `Timer` counts down, `Label` shows text. Nodes are arranged in a tree, and a saved tree is a **scene** (a player, a coin, a level, a whole menu). Scenes can contain other scenes.
+
+You give a node behaviour by attaching a **script**. In C#, a script is a **class** that *extends* a node type:
+
+```csharp
+using Godot;
+
+public partial class Player : Node2D      // "Player is a kind of Node2D"
+{
+    [Export] public float Speed = 200f;  // shows up in the Inspector so designers can tweak it
+
+    public override void _Ready()        // runs once, when the node enters the scene
+    {
+        GD.Print("Player ready!");
+    }
+
+    public override void _Process(double delta)   // runs every frame
+    {
+        Position += new Vector2(Speed * (float)delta, 0);
+    }
+}
+```
+
+A few things to notice:
+
+- **`partial` is required.** Godot generates the other half of every script class. Forget it and the build fails.
+- **`: Node2D`** means your class *inherits* everything a `Node2D` has, such as `Position` and `Rotation`. You'll learn inheritance in detail later; for now, read it as "this script is attached to a Node2D".
+- **`override`** replaces one of the engine's empty methods (`_Ready`, `_Process`, `_PhysicsProcess`…) with yours. Godot calls them for you: you never call `_Process` yourself.
+- **`delta`** is the number of seconds since the last frame (about `0.016` at 60 FPS). It's a `double`, while positions use `float`, hence `(float)delta`.
+- **The Y axis points down** in 2D: `(0, 0)` is the top-left corner and a bigger `Y` is lower on the screen.
+
+> **How CodeForge runs Godot scripts:** a browser can't run the Godot editor, so CodeForge compiles your script with the real C# compiler against a simulated `Godot` API (the same class and method names). When you press **Submit**, the tests build a tiny scene, press keys and run frames, then check what your nodes did. Your code works unchanged in a real Godot 4 project.
+--- question
+Which method does Godot call once, when the node and its children have entered the scene?
+[x] `_Ready()`
+[ ] `_Process(double delta)`
+[ ] `Main()`
+> `_Ready` is for setup. `_Process` runs every frame, and Godot games have no `Main` method of their own.
+--- question
+Your script is `public class Coin : Area2D`. Godot refuses to build it. What is missing?
+[x] The `partial` keyword
+[ ] A `Main` method
+[ ] An `[Export]` attribute
+> Godot's C# scripts must be `partial` classes, because Godot generates code that is merged into them.
+--- question
+A node's `Position` is `(100, 50)`. Which position is **higher up** on the screen?
+[x] `(100, 20)`
+[ ] `(100, 80)`
+[ ] `(130, 50)`
+> In Godot 2D, Y grows downwards, so a smaller Y is higher on the screen.
+--- question
+Why multiply a speed by `delta` in `_Process`?
+[x] So the object moves the same distance per second whatever the frame rate
+[ ] Because Godot only allows float maths
+[ ] To make the game run faster
+> Without `delta`, a player on a 144 Hz screen would move more than twice as fast as one on a 60 Hz screen.
+--- question
+What does `[Export]` do?
+[x] Shows the field in Godot's Inspector, so it can be changed without editing code
+[ ] Makes the field public
+[ ] Saves the field to disk
+> Exported fields and properties appear in the Inspector, where each node in a scene can be given its own value.
+
+=== lesson cs-73-02
+title: Your first Godot script
+type: code
+difficulty: 2
+minutes: 10
+skills: godot, game-loop, delta-time
+--- objective
+Write a Godot script that prints a message when it's ready and spins a node at a steady speed.
+--- explain
+Pickups in games often spin to catch your eye. `Node2D` has a `Rotation` property, in **radians** (a full turn is `Mathf.Tau`, about 6.283). Designers think in degrees, so Godot also has `RotationDegrees`.
+
+To spin at a fixed speed, add *speed × delta* every frame:
+
+```csharp
+public override void _Process(double delta)
+{
+    RotationDegrees += DegreesPerSecond * (float)delta;
+}
+```
+
+After one second (60 frames of about 1/60 s each), the node has turned by exactly `DegreesPerSecond`.
+
+`GD.Print` is Godot's `Console.WriteLine`: its output goes to the **Output** panel at the bottom of the editor.
+--- task
+Complete the `Spinner` script:
+
+- Keep the class `public partial class Spinner : Node2D`.
+- In `_Ready()`, print `Spinner ready` with `GD.Print`.
+- In `_Process(double delta)`, increase `RotationDegrees` by `DegreesPerSecond` × delta.
+--- starter: Spinner.cs
+using Godot;
+
+public partial class Spinner : Node2D
+{
+    [Export] public float DegreesPerSecond = 90f;
+
+    public override void _Ready()
+    {
+    }
+
+    public override void _Process(double delta)
+    {
+        RotationDegrees += DegreesPerSecond;
+    }
+}
+--- solution: Spinner.cs
+using Godot;
+
+public partial class Spinner : Node2D
+{
+    [Export] public float DegreesPerSecond = 90f;
+
+    public override void _Ready()
+    {
+        GD.Print("Spinner ready");
+    }
+
+    public override void _Process(double delta)
+    {
+        RotationDegrees += DegreesPerSecond * (float)delta;
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("the script is a partial class")]
+    public static void Partial() => CF.SourceMatches(@"partial\s+class\s+Spinner", "Godot scripts must be declared `public partial class`.");
+
+    [Test("prints when ready")]
+    public static void ReadyMessage()
+    {
+        var output = CF.Capture(() => GodotSim.Start(new Spinner()));
+        CF.Output("Spinner ready", output, "Output when the node enters the scene");
+    }
+
+    [Test("turns 90 degrees in one second")]
+    public static void OneSecond()
+    {
+        var s = GodotSim.Start(new Spinner());
+        GodotSim.Frames(60);
+        CF.Near(90, s.RotationDegrees, 0.05, "RotationDegrees after 60 frames at 60 FPS");
+    }
+
+    [Test("same speed at any frame rate", Hidden = true)]
+    public static void FrameRate()
+    {
+        var s = GodotSim.Start(new Spinner { DegreesPerSecond = 45 });
+        GodotSim.Frames(30, 1.0 / 30);
+        CF.Near(45, s.RotationDegrees, 0.05, "RotationDegrees after 1 second at 30 FPS");
+    }
+}
+--- hints
+- `GD.Print("Spinner ready");` goes in `_Ready`.
+- `delta` is a `double`; convert it with `(float)delta` before multiplying a `float`.
+- The rotation step is `DegreesPerSecond * (float)delta`.
+--- why
+Godot calls `_Ready` once and `_Process` every frame with the time that frame took. Multiplying by that time turns "degrees per second" into "degrees this frame", so the spin speed is the same on a slow laptop and a fast gaming PC.
+--- mistakes
+- Adding `DegreesPerSecond` every frame: the node spins 60 times too fast (and faster still on high refresh rate screens).
+- Removing `partial`: real Godot refuses to build the project.
+- Calling `_Process` yourself. The engine calls it.
+
+=== lesson cs-73-03
+title: Moving across the screen
+type: code
+difficulty: 2
+minutes: 10
+skills: godot, vector2, delta-time
+--- objective
+Move a node with a velocity vector and wrap it around to the other side of the screen.
+--- explain
+Positions in Godot 2D are `Vector2` values: a pair of floats `X` and `Y`. Vectors can be added and multiplied by numbers:
+
+```csharp
+Vector2 velocity = new Vector2(120, 0);      // 120 pixels per second to the right
+Position += velocity * (float)delta;         // move this frame's share
+```
+
+Classic arcade games (Asteroids, Pac-Man's tunnels) **wrap** objects: leave the right edge and you appear on the left. The size of the game window comes from `GetViewportRect().Size`.
+
+A `Vector2` is a **struct** (a value), so you can't change one coordinate of `Position` in place. Copy it, change the copy, and assign it back:
+
+```csharp
+Vector2 p = Position;
+p.X = 0;
+Position = p;
+```
+--- task
+Complete `Drifter`:
+
+- Each frame, move by `Velocity * delta`.
+- If the node's X goes past the right edge (greater than the viewport width), subtract the width so it reappears on the left. If X becomes less than 0, add the width.
+- Do the same for Y with the viewport height.
+--- starter: Drifter.cs
+using Godot;
+
+public partial class Drifter : Node2D
+{
+    [Export] public Vector2 Velocity = new Vector2(120, 0);
+
+    public override void _Process(double delta)
+    {
+        Position += Velocity;
+    }
+}
+--- solution: Drifter.cs
+using Godot;
+
+public partial class Drifter : Node2D
+{
+    [Export] public Vector2 Velocity = new Vector2(120, 0);
+
+    public override void _Process(double delta)
+    {
+        Vector2 size = GetViewportRect().Size;
+        Vector2 p = Position + Velocity * (float)delta;
+        if (p.X > size.X) p.X -= size.X;
+        if (p.X < 0) p.X += size.X;
+        if (p.Y > size.Y) p.Y -= size.Y;
+        if (p.Y < 0) p.Y += size.Y;
+        Position = p;
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    [Test("moves at its velocity")]
+    public static void Moves()
+    {
+        var d = GodotSim.Start(new Drifter { Position = new Vector2(100, 100) });
+        GodotSim.Frames(60);
+        CF.Near(220, d.Position.X, 0.05, "Position.X after one second");
+        CF.Near(100, d.Position.Y, 0.05, "Position.Y after one second");
+    }
+
+    [Test("wraps from the right edge to the left")]
+    public static void WrapRight()
+    {
+        var d = GodotSim.Start(new Drifter { Position = new Vector2(1100, 300), Velocity = new Vector2(120, 0) });
+        GodotSim.Frames(60);   // 1100 + 120 = 1220, past the 1152-pixel-wide window
+        CF.Near(68, d.Position.X, 0.05, "Position.X after wrapping");
+    }
+
+    [Test("wraps on every side", Hidden = true)]
+    public static void WrapAll()
+    {
+        var d = GodotSim.Start(new Drifter { Position = new Vector2(10, 10), Velocity = new Vector2(-60, -30) });
+        GodotSim.Frames(60);
+        CF.Near(1102, d.Position.X, 0.05, "Position.X after leaving the left edge");
+        CF.Near(628, d.Position.Y, 0.05, "Position.Y after leaving the top edge");
+        GodotSim.ViewportSize = new Vector2(400, 300);
+        var e = GodotSim.Start(new Drifter { Position = new Vector2(390, 295), Velocity = new Vector2(60, 60) });
+        GodotSim.ViewportSize = new Vector2(400, 300);
+        GodotSim.Frames(30);
+        CF.Near(20, e.Position.X, 0.05, "Position.X in a 400×300 window");
+        CF.Near(25, e.Position.Y, 0.05, "Position.Y in a 400×300 window");
+    }
+}
+--- hints
+- Multiply by `(float)delta` so the velocity is in pixels per second.
+- Get the window size with `GetViewportRect().Size`, then compare `p.X` with `size.X`.
+- Copy `Position` into a variable, change it, and assign it back at the end.
+--- why
+Working on a copy and assigning it once keeps the code simple and avoids the "cannot modify the return value" error you get from `Position.X = …`. Wrapping by adding or subtracting the window size keeps the leftover distance, so movement stays smooth across the edge.
+--- mistakes
+- Writing `Position.X = 0;`, which C# rejects because `Position` returns a copy of the struct.
+- Setting X to exactly 0 when wrapping, which makes the object jump slightly.
+- Forgetting `delta`, so the speed depends on the frame rate.
+
+=== lesson cs-73-04
+title: Chasing a target with Vector2
+type: code
+difficulty: 3
+minutes: 12
+skills: godot, vector2, export
+--- objective
+Use `Vector2` maths to make an enemy chase another node and stop when it arrives.
+--- explain
+Enemies, homing missiles and pets all **move towards** something. `Vector2` has the tools built in:
+
+| Method | Gives |
+|---|---|
+| `a.DistanceTo(b)` | the distance between two points |
+| `a.DirectionTo(b)` | a vector of length 1 pointing from `a` to `b` |
+| `a.MoveToward(b, step)` | `a` moved at most `step` towards `b`, never past it |
+
+An `[Export]` field can hold a reference to **another node**. In the editor you drag the target into the Inspector slot; in code it's just a field:
+
+```csharp
+[Export] public Node2D Target;
+```
+
+If nothing was assigned, `Target` is `null`, so check before using it.
+--- task
+Complete `Chaser`:
+
+- If `Target` is `null`, do nothing.
+- If the distance to the target is greater than `GiveUpDistance`, do nothing (it lost track of you).
+- Otherwise move towards `Target.Position` by `Speed * delta` with `MoveToward`, so it stops exactly on the target.
+- Make `IsTouching()` return `true` when the distance to the target is at most `TouchDistance`.
+--- starter: Chaser.cs
+using Godot;
+
+public partial class Chaser : Node2D
+{
+    [Export] public Node2D Target;
+    [Export] public float Speed = 100f;
+    [Export] public float GiveUpDistance = 400f;
+    [Export] public float TouchDistance = 16f;
+
+    public override void _Process(double delta)
+    {
+        Position += Position.DirectionTo(Target.Position) * Speed * (float)delta;
+    }
+
+    public bool IsTouching()
+    {
+        return false;
+    }
+}
+--- solution: Chaser.cs
+using Godot;
+
+public partial class Chaser : Node2D
+{
+    [Export] public Node2D Target;
+    [Export] public float Speed = 100f;
+    [Export] public float GiveUpDistance = 400f;
+    [Export] public float TouchDistance = 16f;
+
+    public override void _Process(double delta)
+    {
+        if (Target == null) return;
+        if (Position.DistanceTo(Target.Position) > GiveUpDistance) return;
+        Position = Position.MoveToward(Target.Position, Speed * (float)delta);
+    }
+
+    public bool IsTouching()
+    {
+        return Target != null && Position.DistanceTo(Target.Position) <= TouchDistance;
+    }
+}
+--- tests
+using System;
+using Godot;
+using CodeForge.Sim;
+using CodeForge.Testing;
+
+public static class LessonTests
+{
+    static (Node2D root, Chaser chaser, Node2D target) Scene(Vector2 from, Vector2 to)
+    {
+        var root = new Node2D { Name = "Level" };
+        var target = new Node2D { Name = "Player", Position = to };
+        var chaser = new Chaser { Name = "Bat", Position = from, Target = target };
+        root.AddChild(target);
+        root.AddChild(chaser);
+        GodotSim.Start(root);
+        return (root, chaser, target);
+    }
+
+    [Test("moves towards the target at its speed")]
+    public static void Moves()
+    {
+        var (_, c, _) = Scene(new Vector2(0, 0), new Vector2(300, 400));   // 500 away… too far
+        c.GiveUpDistance = 1000;
+        GodotSim.Frames(60);
+        CF.Near(60, c.Position.X, 0.05, "X after one second");
+        CF.Near(80, c.Position.Y, 0.05, "Y after one second");
+    }
+
+    [Test("stops exactly on the target")]
+    public static void Arrives()
+    {
+        var (_, c, t) = Scene(new Vector2(100, 100), new Vector2(130, 140));
+        GodotSim.Frames(120);
+        CF.Equal(t.Position, c.Position, "Position after arriving");
+        CF.True(c.IsTouching(), "IsTouching() should be true on the target");
+    }
+
+    [Test("gives up when the target is far away")]
+    public static void GivesUp()
+    {
+        var (_, c, _) = Scene(new Vector2(0, 0), new Vector2(600, 0));
+        GodotSim.Frames(30);
+        CF.Equal(new Vector2(0, 0), c.Position, "Position when the target is 600 pixels away");
+        CF.False(c.IsTouching(), "IsTouching() when far away");
+    }
+
+    [Test("no target, no crash", Hidden = true)]
+    public static void NoTarget()
+    {
+        var c = GodotSim.Start(new Chaser { Position = new Vector2(5, 5) });
+        GodotSim.Frames(10);
+        CF.Equal(new Vector2(5, 5), c.Position, "Position with no target");
+        CF.False(c.IsTouching(), "IsTouching() with no target");
+    }
+
+    [Test("touch distance", Hidden = true)]
+    public static void Touch()
+    {
+        var (_, c, t) = Scene(new Vector2(0, 0), new Vector2(16, 0));
+        c.Speed = 0;
+        CF.True(c.IsTouching(), "16 pixels away with TouchDistance 16");
+        t.Position = new Vector2(17, 0);
+        CF.False(c.IsTouching(), "17 pixels away with TouchDistance 16");
+    }
+}
+--- hints
+- Start `_Process` with `if (Target == null) return;`.
+- `Position.DistanceTo(Target.Position)` gives the distance; compare it with `GiveUpDistance`.
+- `Position = Position.MoveToward(Target.Position, Speed * (float)delta);` never overshoots.
+--- why
+`MoveToward` clamps the last step, so the chaser lands exactly on the target instead of jittering back and forth across it, which is what happens if you always add a full step in the target's direction.
+--- mistakes
+- Using `DirectionTo` with a full step every frame: the chaser overshoots and wobbles around the target.
+- Forgetting the `null` check: an empty Inspector slot crashes the game with a NullReferenceException.

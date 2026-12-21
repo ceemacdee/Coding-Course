@@ -1,0 +1,523 @@
+chapter: py-64
+title: Pygame — player input and collisions
+level: games
+summary: Control a player with held keys and with key presses, keep it on screen, add platformer gravity and jumping, and fix the classic pickup-collection bugs.
+
+=== lesson py-64-01
+title: Moving with the keyboard
+type: code
+difficulty: 2
+minutes: 12
+skills: pygame, input, vector2
+--- objective
+Move a player with the arrow keys or WASD at a steady speed, without going faster diagonally or leaving the screen.
+--- explain
+For **continuous** movement, ask which keys are held right now:
+
+```python
+keys = pygame.key.get_pressed()
+if keys[pygame.K_LEFT]:
+    ...
+```
+
+Build a direction from the keys (support both the arrows and WASD so everyone is happy), then **normalise** it so diagonals aren't faster. `Vector2.normalize()` scales a vector to length 1, but raises an error for the zero vector, so check first:
+
+```python
+direction = pygame.Vector2(0, 0)
+if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+    direction.x += 1
+# …the other three directions…
+if direction.length() > 0:
+    direction = direction.normalize()
+```
+
+Keep the player's **exact** position in a `Vector2` (`self.pos`) and copy it into a `Rect` for drawing and collisions. Rects only hold whole pixels: if you moved the rect itself by 2.5 pixels a frame, the fractions would be lost and the speed would be wrong.
+
+```python
+self.rect.center = (round(self.pos.x), round(self.pos.y))
+```
+--- task
+Complete:
+
+- `read_direction(keys)`: returns a `Vector2` from the held keys (arrows or WASD; up is negative y), normalised to length 1 when not zero.
+- `Player.update(self, dt, keys)`: move `pos` by direction × `SPEED` × `dt`, keep `pos` at least `HALF` pixels inside a `WIDTH` × `HEIGHT` window, then put the rect's center at the rounded position.
+--- starter
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+SPEED = 240     # pixels per second
+HALF = 16       # half the player's size
+
+
+def read_direction(keys):
+    direction = pygame.Vector2(0, 0)
+    if keys[pygame.K_RIGHT]:
+        direction.x += 1
+    return direction
+
+
+class Player:
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, HALF * 2, HALF * 2)
+        self.rect.center = (x, y)
+
+    def update(self, dt, keys):
+        self.pos += read_direction(keys) * SPEED
+--- solution
+import pygame
+
+WIDTH, HEIGHT = 640, 480
+SPEED = 240     # pixels per second
+HALF = 16       # half the player's size
+
+
+def read_direction(keys):
+    direction = pygame.Vector2(0, 0)
+    if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+        direction.x += 1
+    if keys[pygame.K_LEFT] or keys[pygame.K_a]:
+        direction.x -= 1
+    if keys[pygame.K_DOWN] or keys[pygame.K_s]:
+        direction.y += 1
+    if keys[pygame.K_UP] or keys[pygame.K_w]:
+        direction.y -= 1
+    if direction.length() > 0:
+        direction = direction.normalize()
+    return direction
+
+
+class Player:
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.rect = pygame.Rect(0, 0, HALF * 2, HALF * 2)
+        self.rect.center = (x, y)
+
+    def update(self, dt, keys):
+        self.pos += read_direction(keys) * SPEED * dt
+        self.pos.x = max(HALF, min(WIDTH - HALF, self.pos.x))
+        self.pos.y = max(HALF, min(HEIGHT - HALF, self.pos.y))
+        self.rect.center = (round(self.pos.x), round(self.pos.y))
+--- tests
+import pygame
+
+def hold(*keys):
+    pygame._sim.reset()
+    for k in keys:
+        pygame._sim.press(k)
+    return pygame.key.get_pressed()
+
+@cf.test("arrows and WASD")
+def _():
+    cf.equal((1.0, 0.0), tuple(cf.call("read_direction", hold(pygame.K_RIGHT))), "Direction holding →")
+    cf.equal((-1.0, 0.0), tuple(cf.call("read_direction", hold(pygame.K_a))), "Direction holding A")
+    cf.equal((0.0, -1.0), tuple(cf.call("read_direction", hold(pygame.K_w))), "Direction holding W (up)")
+    cf.equal((0.0, 1.0), tuple(cf.call("read_direction", hold(pygame.K_DOWN))), "Direction holding ↓")
+    cf.equal((0.0, 0.0), tuple(cf.call("read_direction", hold())), "Direction with no keys")
+    cf.equal((0.0, 0.0), tuple(cf.call("read_direction", hold(pygame.K_LEFT, pygame.K_RIGHT))), "Direction holding ← and →")
+
+@cf.test("diagonals are normalised")
+def _():
+    d = cf.call("read_direction", hold(pygame.K_d, pygame.K_s))
+    cf.near(1.0, d.length(), 1e-9, "Length of the direction holding D and S")
+    cf.near(d.x, d.y, 1e-9, "Both parts should be equal on a diagonal")
+
+@cf.test("moves at SPEED pixels per second")
+def _():
+    Player = cf.cls("Player")
+    p = Player(100, 100)
+    keys = hold(pygame.K_RIGHT)
+    for _ in range(30):
+        p.update(1 / 60, keys)
+    cf.near(220, p.pos.x, 1e-6, "x after half a second at 240 px/s")
+    cf.equal((220, 100), p.rect.center, "rect.center follows the position")
+
+@cf.test("stays on screen", hidden=True)
+def _():
+    Player = cf.cls("Player")
+    p = Player(320, 240)
+    keys = hold(pygame.K_LEFT, pygame.K_UP)
+    for _ in range(300):
+        p.update(1 / 60, keys)
+    cf.equal((16.0, 16.0), tuple(p.pos), "Position after pushing into the top-left corner")
+    keys = hold(pygame.K_RIGHT, pygame.K_DOWN)
+    for _ in range(300):
+        p.update(1 / 60, keys)
+    cf.equal((624.0, 464.0), tuple(p.pos), "Position after pushing into the bottom-right corner")
+    cf.equal((608, 448, 32, 32), tuple(p.rect), "Rect in the bottom-right corner")
+
+@cf.test("slow frames add up", hidden=True)
+def _():
+    Player = cf.cls("Player")
+    p = Player(100, 100)
+    keys = hold(pygame.K_d)
+    for _ in range(144):
+        p.update(1 / 144, keys)
+    cf.near(340, p.pos.x, 1e-6, "x after one second at 144 FPS")
+--- hints
+- Check two keys per direction: `if keys[pygame.K_RIGHT] or keys[pygame.K_d]:` and so on, then normalise only if `direction.length() > 0`.
+- In `update`, multiply by both `SPEED` and `dt`.
+- Clamp with `max(HALF, min(WIDTH - HALF, self.pos.x))` (and the same for y), then set `self.rect.center = (round(self.pos.x), round(self.pos.y))`.
+--- why
+`get_pressed` answers "what is held now?", which is what continuous movement needs. Normalising keeps all eight directions at the same speed, and keeping the true position in a `Vector2` keeps sub-pixel movement smooth at any frame rate.
+--- mistakes
+- Normalising without checking for zero: `normalize()` raises `ValueError` when no key is held.
+- Moving `self.rect.x` by a fractional amount each frame: the fraction is thrown away, so slow speeds don't move at all.
+- Using `elif` between left and right: holding both should cancel out, not favour one.
+
+=== lesson py-64-02
+title: Key presses vs held keys
+type: code
+difficulty: 3
+minutes: 13
+skills: pygame, events, lists
+--- objective
+Fire one shot per key press (not one per frame), limit the shots on screen, and remove shots that leave the screen.
+--- explain
+`get_pressed()` is right for movement, but wrong for actions like shooting or jumping: holding Space for half a second would fire 30 shots. For "once per press", use the **`KEYDOWN` event**, which happens exactly once when a key goes down:
+
+```python
+for event in pygame.event.get():
+    if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+        fire()
+```
+
+Games often limit how many shots can be on screen at once (classic Space Invaders allowed one!).
+
+Shots that fly off the top of the screen must be removed, or the list grows forever. A **list comprehension** builds a new list with only the shots to keep:
+
+```python
+self.shots = [s for s in self.shots if s.bottom > 0]
+```
+
+Never remove items from a list while looping over that same list with `for`: Python then skips the item after each one removed.
+--- task
+Complete the `Cannon` class:
+
+- `handle_event(self, event)`: on a `KEYDOWN` for `K_SPACE`, add a new shot `pygame.Rect(0, 0, 4, 12)` whose `midbottom` is at the cannon's `x` and `y`, unless there are already `MAX_SHOTS` shots.
+- `update(self, dt)`: move every shot up by `SHOT_SPEED * dt` pixels (shots move in whole pixels, so use `round`), then remove shots whose `bottom` is at or above 0.
+--- starter
+import pygame
+
+MAX_SHOTS = 3
+SHOT_SPEED = 600   # pixels per second
+
+
+class Cannon:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.shots = []
+
+    def handle_event(self, event):
+        keys = pygame.key.get_pressed()
+        if keys[pygame.K_SPACE]:
+            self.shots.append(pygame.Rect(self.x, self.y, 4, 12))
+
+    def update(self, dt):
+        for shot in self.shots:
+            shot.y -= SHOT_SPEED
+--- solution
+import pygame
+
+MAX_SHOTS = 3
+SHOT_SPEED = 600   # pixels per second
+
+
+class Cannon:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.shots = []
+
+    def handle_event(self, event):
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+            if len(self.shots) < MAX_SHOTS:
+                shot = pygame.Rect(0, 0, 4, 12)
+                shot.midbottom = (self.x, self.y)
+                self.shots.append(shot)
+
+    def update(self, dt):
+        for shot in self.shots:
+            shot.y -= round(SHOT_SPEED * dt)
+        self.shots = [s for s in self.shots if s.bottom > 0]
+--- tests
+import pygame
+
+def press(key):
+    return pygame.event.Event(pygame.KEYDOWN, key=key)
+
+@cf.test("one shot per press")
+def _():
+    c = cf.cls("Cannon")(320, 440)
+    c.handle_event(press(pygame.K_SPACE))
+    cf.equal(1, len(c.shots), "Shots after pressing Space once")
+    cf.equal((320, 440), c.shots[0].midbottom, "The shot starts at the cannon")
+    cf.equal((4, 12), c.shots[0].size, "Shot size")
+    c.handle_event(pygame.event.Event(pygame.KEYUP, key=pygame.K_SPACE))
+    c.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(5, 5)))
+    c.handle_event(press(pygame.K_a))
+    cf.equal(1, len(c.shots), "Shots after releasing Space, moving the mouse and pressing A")
+
+@cf.test("holding Space doesn't keep firing")
+def _():
+    pygame._sim.reset()
+    pygame._sim.press(pygame.K_SPACE)
+    c = cf.cls("Cannon")(100, 400)
+    for _ in range(30):
+        for e in pygame.event.get():
+            c.handle_event(e)
+        c.update(1 / 60)
+    cf.equal(1, len(c.shots), "Shots after holding Space for 30 frames")
+
+@cf.test("at most MAX_SHOTS")
+def _():
+    c = cf.cls("Cannon")(320, 440)
+    for _ in range(5):
+        c.handle_event(press(pygame.K_SPACE))
+    cf.equal(3, len(c.shots), "Shots after pressing Space five times")
+
+@cf.test("shots fly up and are removed off screen")
+def _():
+    c = cf.cls("Cannon")(320, 440)
+    c.handle_event(press(pygame.K_SPACE))
+    c.update(0.1)
+    cf.equal(380, c.shots[0].bottom, "Shot bottom after 0.1 s at 600 px/s")
+    for _ in range(7):
+        c.update(0.1)
+    cf.equal(0, len(c.shots), "Shots after 0.8 s (they've left the screen)")
+    c.handle_event(press(pygame.K_SPACE))
+    cf.equal(1, len(c.shots), "A new shot can be fired once the old ones are gone")
+
+@cf.test("every off-screen shot is removed", hidden=True)
+def _():
+    c = cf.cls("Cannon")(320, 30)
+    for _ in range(3):
+        c.handle_event(press(pygame.K_SPACE))
+    c.update(0.1)
+    cf.equal([], c.shots, "Three shots that all left the screen in the same frame")
+--- hints
+- Check the event itself: `if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:` and `len(self.shots) < MAX_SHOTS`.
+- Make the shot with `shot = pygame.Rect(0, 0, 4, 12)` then `shot.midbottom = (self.x, self.y)`.
+- After moving, filter with `self.shots = [s for s in self.shots if s.bottom > 0]`.
+--- why
+Events describe *changes* (a key went down), so they fire once per press; `get_pressed` describes *state* (the key is down), so it's true every frame. Choosing the right one is the difference between a rifle and a hose. Rebuilding the list with a comprehension removes every off-screen shot safely.
+--- mistakes
+- Using `get_pressed()` for shooting: one press fires a shot every frame.
+- `for s in self.shots: if s.bottom <= 0: self.shots.remove(s)` skips the shot after each one removed.
+- Moving by `SHOT_SPEED` per frame instead of per second.
+
+=== lesson py-64-03
+title: Gravity and jumping
+type: code
+difficulty: 3
+minutes: 13
+skills: pygame, physics, platformer
+--- objective
+Make a platformer character fall with gravity, land on the floor, and jump only when standing on it.
+--- explain
+Gravity is an **acceleration**: it changes the velocity a little every frame, and the velocity changes the position:
+
+```python
+self.vel.y += GRAVITY * dt      # speed up downwards
+self.pos.y += self.vel.y * dt   # move
+```
+
+When the character goes below the floor, put it back on top and stop the fall:
+
+```python
+if self.pos.y >= FLOOR_Y:
+    self.pos.y = FLOOR_Y
+    self.vel.y = 0
+    self.on_ground = True
+```
+
+A jump is an instant upward speed (negative y, since up is negative): `self.vel.y = JUMP_SPEED`. Only allow it when `on_ground` is `True`, or players can climb into the sky by mashing the jump button.
+
+In the game loop, a jump is a key **press** (a `KEYDOWN` event), so the loop calls `jump()` from the event handling.
+--- task
+Complete the `Jumper` class (its `pos` is where its feet are):
+
+- `jump(self)`: if on the ground, set `vel.y` to `JUMP_SPEED` and `on_ground` to `False`.
+- `update(self, dt)`: apply gravity to `vel.y`, move `pos.y`, and land on `FLOOR_Y` as shown above (setting `on_ground` to `False` while above the floor).
+--- starter
+import pygame
+
+GRAVITY = 1500      # pixels per second²
+JUMP_SPEED = -600   # pixels per second (negative = up)
+FLOOR_Y = 400
+
+
+class Jumper:
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.vel = pygame.Vector2(0, 0)
+        self.on_ground = False
+
+    def jump(self):
+        self.vel.y = JUMP_SPEED
+
+    def update(self, dt):
+        self.pos.y += self.vel.y * dt
+--- solution
+import pygame
+
+GRAVITY = 1500      # pixels per second²
+JUMP_SPEED = -600   # pixels per second (negative = up)
+FLOOR_Y = 400
+
+
+class Jumper:
+    def __init__(self, x, y):
+        self.pos = pygame.Vector2(x, y)
+        self.vel = pygame.Vector2(0, 0)
+        self.on_ground = False
+
+    def jump(self):
+        if self.on_ground:
+            self.vel.y = JUMP_SPEED
+            self.on_ground = False
+
+    def update(self, dt):
+        self.vel.y += GRAVITY * dt
+        self.pos.y += self.vel.y * dt
+        if self.pos.y >= FLOOR_Y:
+            self.pos.y = FLOOR_Y
+            self.vel.y = 0
+            self.on_ground = True
+        else:
+            self.on_ground = False
+--- tests
+@cf.test("falls and lands")
+def _():
+    j = cf.cls("Jumper")(100, 100)
+    for _ in range(120):
+        j.update(1 / 60)
+    cf.near(400, j.pos.y, 1e-9, "y after falling onto the floor")
+    cf.equal(True, j.on_ground, "on_ground after landing")
+    cf.near(0, j.vel.y, 1e-9, "vel.y after landing")
+
+@cf.test("falling speeds up")
+def _():
+    j = cf.cls("Jumper")(100, 0)
+    j.update(0.1)
+    first = j.pos.y
+    j.update(0.1)
+    cf.true(j.pos.y - first > first, "The second 0.1 s of a fall should cover more distance than the first")
+    cf.near(300, j.vel.y, 1e-9, "vel.y after 0.2 s of falling")
+
+@cf.test("jumps from the ground")
+def _():
+    j = cf.cls("Jumper")(100, 400)
+    j.update(1 / 60)
+    j.jump()
+    cf.equal(False, j.on_ground, "on_ground right after jumping")
+    top = 400
+    for _ in range(90):
+        j.update(1 / 60)
+        top = min(top, j.pos.y)
+    cf.near(280, top, 6, "Top of the jump (600²/(2·1500) = 120 pixels high)")
+    cf.near(400, j.pos.y, 1e-9, "Back on the floor")
+
+@cf.test("no double jumps", hidden=True)
+def _():
+    j = cf.cls("Jumper")(100, 400)
+    j.update(1 / 60)
+    j.jump()
+    j.update(1 / 60)
+    j.jump()
+    cf.true(j.vel.y > -600, "A second jump in the air must not reset the upward speed")
+    air = cf.cls("Jumper")(100, 100)
+    air.update(1 / 60)
+    air.jump()
+    cf.true(air.vel.y > 0, "Jumping while falling must not work")
+--- hints
+- `jump` only does something `if self.on_ground:`.
+- In `update`, first `self.vel.y += GRAVITY * dt`, then `self.pos.y += self.vel.y * dt`.
+- Then `if self.pos.y >= FLOOR_Y:` land (y back to the floor, `vel.y = 0`, `on_ground = True`), `else: self.on_ground = False`.
+--- why
+Updating velocity from acceleration, then position from velocity, is the simplest physics integration and gives a real parabola-shaped jump. The ground check after moving makes landing exact, and `on_ground` turns "can I jump?" into a single boolean.
+--- mistakes
+- Forgetting to reset `vel.y` on landing: the speed keeps building while standing, and walking off a ledge drops the character like a stone.
+- A positive `JUMP_SPEED`, which pushes the character into the floor.
+- Allowing `jump()` without checking `on_ground`.
+
+=== lesson py-64-04
+title: Fix the coin collector
+type: debug
+difficulty: 3
+minutes: 12
+skills: pygame, debugging, collisions
+--- objective
+Find and fix the bugs in a function that collects every coin the player touches.
+--- explain
+Players report two bugs in this game:
+
+1. "Sometimes I run through two coins at once and only one disappears."
+2. "My score goes up by one per coin, but gold coins should be worth 5."
+
+The collection function receives the player's rect and a list of coins. Each coin is a dictionary like `{"rect": pygame.Rect(…), "value": 5}`. It should remove **every** touched coin from the list and return the points collected this frame.
+
+Read the code carefully: one bug is about changing a list while looping over it, the other about which value is added.
+--- task
+Fix `collect(player_rect, coins)` so that it removes every coin whose rect overlaps `player_rect` from the `coins` list (the same list object, not a copy) and returns the total value of those coins.
+--- starter
+import pygame
+
+
+def collect(player_rect, coins):
+    points = 0
+    for coin in coins:
+        if player_rect.colliderect(coin["rect"]):
+            coins.remove(coin)
+            points += 1
+    return points
+--- solution
+import pygame
+
+
+def collect(player_rect, coins):
+    touched = [coin for coin in coins if player_rect.colliderect(coin["rect"])]
+    for coin in touched:
+        coins.remove(coin)
+    return sum(coin["value"] for coin in touched)
+--- tests
+import pygame
+
+def coin(x, y, value=1):
+    return {"rect": pygame.Rect(x, y, 10, 10), "value": value}
+
+@cf.test("collects several coins at once")
+def _():
+    coins = [coin(100, 100), coin(105, 100), coin(300, 300)]
+    pts = cf.call("collect", pygame.Rect(95, 95, 30, 20), coins)
+    cf.equal(2, pts, "Points from two touching 1-point coins")
+    cf.equal(1, len(coins), "Coins left in the list")
+    cf.equal((300, 300), coins[0]["rect"].topleft, "The coin that wasn't touched")
+
+@cf.test("coin values count")
+def _():
+    coins = [coin(10, 10, 5), coin(500, 10, 1)]
+    cf.equal(5, cf.call("collect", pygame.Rect(0, 0, 30, 30), coins), "Points from a gold coin worth 5")
+
+@cf.test("nothing touched", hidden=True)
+def _():
+    coins = [coin(10, 10), coin(50, 50)]
+    cf.equal(0, cf.call("collect", pygame.Rect(200, 200, 10, 10), coins), "Points when nothing is touched")
+    cf.equal(2, len(coins), "Coins left")
+
+@cf.test("a whole row of coins", hidden=True)
+def _():
+    coins = [coin(x, 0, 2) for x in range(0, 100, 10)]
+    keep = coins
+    cf.equal(20, cf.call("collect", pygame.Rect(0, 0, 100, 10), coins), "Points from ten 2-point coins")
+    cf.true(keep is coins and coins == [], "Every coin should be removed from the same list")
+--- hints
+- Removing items from `coins` while a `for` loop walks over it makes the loop skip the next coin.
+- First collect the touched coins into a separate list, then remove them from `coins`.
+- Add `coin["value"]` instead of 1.
+--- why
+A `for` loop walks a list by position. Removing the current item shifts everything after it one place left, so the loop's next step lands one item too far and the coin right after a collected one is never checked. Finding the touched coins first and removing them afterwards avoids that. The value comes from the coin's own data, which is what lets level designers make gold coins.
+--- mistakes
+- Fixing it with `coins = [c for c in coins if …]` inside the function: that makes a new local list and the game's list is unchanged.
+- Looping over `coins[:]` (a copy) is also a correct fix, as long as you remove from the real list.

@@ -59,6 +59,18 @@ namespace CodeForge.Testing
             return output.ToString();
         }
 
+        /// <summary>Runs an action (e.g. a few simulated game frames) and returns everything it printed.</summary>
+        public static string Capture(Action action)
+        {
+            var oldOut = Console.Out; var oldErr = Console.Error;
+            var output = new StringWriter();
+            Console.SetOut(output); Console.SetError(output);
+            try { action(); }
+            catch (Exception ex) { throw Crash(ex, output.ToString()); }
+            finally { Console.SetOut(oldOut); Console.SetError(oldErr); }
+            return output.ToString();
+        }
+
         private static (object? ret, StringWriter output, Action restore) StartRun(string input)
         {
             if (EntryPoint == null)

@@ -31,7 +31,7 @@ export function render(root) {
           h('a.btn', { href: `#/course/${c}`, onclick: () => S.setActiveCourse(c) }, icon('roadmap'), 'Roadmap'))));
   });
   root.append(h('div.page',
-    h('div.page-head', h('div', h('span.eyebrow', 'Choose your path'), h('h1', 'Courses'), h('p', 'Learn to make games and mods. C# is the main track (the language of Unity, Godot .NET and most PC game mods); Python is a second, independent track. Switch any time — progress in each is kept separately.'))),
+    h('div.page-head', h('div', h('span.eyebrow', 'Choose your path'), h('h1', 'Courses'), h('p', 'Learn to make games and mods. C# is the main track: simple 2D games in Godot first, then bigger 3D games in Unity (and most PC game mods are C# too). Python is a second, independent track that makes 2D games with pygame. Switch any time — progress in each is kept separately.'))),
     h('div.col', { style: { gap: '16px' } }, cards),
     h('div.notice', { style: { marginTop: '18px' } }, icon('info'),
       h('div', 'Each course assumes no prior programming experience and does not require the other. Code runs on real language runtimes inside your browser: CPython via Pyodide, and .NET with the Roslyn C# compiler, both compiled to WebAssembly.'))));

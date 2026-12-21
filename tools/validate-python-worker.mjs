@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { loadPyodide } = await import(require.resolve('pyodide/pyodide.mjs'));
 const py = await loadPyodide();
 py.FS.mkdirTree('/codeforge');
-for (const f of ['cf_runtime.py', 'cf.py']) {
+for (const f of ['cf_runtime.py', 'cf.py', 'pygame.py']) {
   py.FS.writeFile('/codeforge/' + f, fs.readFileSync(path.join(root, 'site/js/runtime/python', f), 'utf8'));
 }
 let out = '';
