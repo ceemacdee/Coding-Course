@@ -6,6 +6,9 @@ import { loadedIndexes, findLesson } from '../content/course.js';
 
 const STATE_KEY = 'state';
 const SCHEMA = 3;
+// Bumped when the courses are rebuilt so much that old progress no longer matches the lessons.
+// Edition 2 = the games rebuild (December 2026): progress from edition 1 is cleared once, settings are kept.
+const CURRICULUM_EDITION = 2;
 
 export const DEFAULT_SETTINGS = {
   theme: 'hc-dark', themeVersion: 2, accent: 'cyan', contrast: 'normal', motion: 'auto', spacing: 'normal', uiScale: 1,
@@ -16,6 +19,7 @@ export const DEFAULT_SETTINGS = {
 function freshState() {
   return {
     schema: SCHEMA,
+    curriculumEdition: CURRICULUM_EDITION,
     createdAt: Date.now(),
     name: '',
     activeCourse: 'csharp',
@@ -62,7 +66,10 @@ export async function flush() {
 }
 
 export async function load() {
-  const stored = await db.get(STATE_KEY);
+  let stored = await db.get(STATE_KEY);
+  if (stored && typeof stored === 'object' && (stored.curriculumEdition || 1) < CURRICULUM_EDITION) {
+    stored = await restartForNewEdition(stored);
+  }
   state = migrate(stored);
   checkStreak();
   ensureQuests();
@@ -70,6 +77,19 @@ export async function load() {
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
   return state;
+}
+
+/** Clears progress made on an older edition of the courses, keeping the learner's settings and name. */
+async function restartForNewEdition(stored) {
+  await db.clearAll();
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('cf:pending:')) localStorage.removeItem(k);
+  } catch { /* storage unavailable */ }
+  const fresh = freshState();
+  fresh.name = stored.name || '';
+  fresh.settings = { ...DEFAULT_SETTINGS, ...(stored.settings || {}) };
+  await db.set(STATE_KEY, fresh);
+  return fresh;
 }
 
 function migrate(stored) {
