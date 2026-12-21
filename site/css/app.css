@@ -722,9 +722,6 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: .88rem
   color-scheme: dark;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif;
   --font-mono: Consolas, Menlo, Monaco, "Droid Sans Mono", "Courier New", monospace;
-  --radius-s: 2px;
-  --radius: 0;
-  --radius-l: 0;
   --hc-border: #6FC3DF;
   --hc-focus: #F38518;
   --bg: #000000;
@@ -792,14 +789,14 @@ html[data-theme="hc-dark"] { font-size: calc(13px * var(--ui-scale)); }
 [data-theme="hc-dark"] :is(.card, .course-card, .guide-card, .notice, .test-summary, .test-item, .task-box, .objective, .modal, .toast, .quest, .stat,
   .chapter, .hint-card, .hint-locked, .option, .shop-item, .tutor-msg, .explanation, .locked-panel, .celebrate-card, .chip, .tag, .type-pill,
   .ws-left, .ws-console, .editor-host, .action-bar, .ws-tabs, .file-tabs, .console-head, .stdin-box, .seg, .table, .cert, .hero .next-lesson) {
-  background: #000; border-color: var(--hc-border); border-radius: var(--radius);
+  background: #000; border-color: var(--hc-border);
 }
 [data-theme="hc-dark"] :is(.test-summary.pass, .test-summary.fail, .notice.warn, .guide-card.err, .guide-card.tip, .option.correct, .option.wrong) { background: #000; border-color: var(--hc-border); }
 
 /* Buttons: black with the contrast border (VS Code button.background hcDark = black, button.border = contrastBorder). */
 [data-theme="hc-dark"] .btn, [data-theme="hc-dark"] .btn-primary, [data-theme="hc-dark"] .btn-ghost, [data-theme="hc-dark"] .btn-success,
 [data-theme="hc-dark"] .btn-violet, [data-theme="hc-dark"] .btn-danger {
-  background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 2px; font-weight: 400;
+  background: #000; color: #FFF; border: 1px solid var(--hc-border); font-weight: 400;
 }
 [data-theme="hc-dark"] .btn-danger { color: var(--danger); }
 [data-theme="hc-dark"] .btn-success { color: var(--success); }
@@ -819,7 +816,7 @@ html[data-theme="hc-dark"] { font-size: calc(13px * var(--ui-scale)); }
 [data-theme="hc-dark"] :focus-visible { outline: 1px solid var(--hc-focus) !important; outline-offset: -1px; }
 
 /* Inputs, switches and selects. */
-[data-theme="hc-dark"] :is(.input, select.input, textarea.input, .console-input) { background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 2px; }
+[data-theme="hc-dark"] :is(.input, select.input, textarea.input, .console-input) { background: #000; color: #FFF; border: 1px solid var(--hc-border); }
 [data-theme="hc-dark"] .input:focus { border-color: var(--hc-border); outline: 1px solid var(--hc-focus); outline-offset: -1px; }
 [data-theme="hc-dark"] .switch span { background: #000; border-color: var(--hc-border); }
 [data-theme="hc-dark"] .switch span::before { background: #FFF; }
@@ -828,18 +825,18 @@ html[data-theme="hc-dark"] { font-size: calc(13px * var(--ui-scale)); }
 [data-theme="hc-dark"] .seg button + button { border-left-color: var(--hc-border); }
 
 /* Badges (badge.background black, white text, contrast border), keybinding labels, progress bars, scrollbars. */
-[data-theme="hc-dark"] :is(.badge, .badge-accent, .badge-success, .badge-danger, .badge-warn, .badge-violet) { background: #000; color: #FFF; border: 1px solid var(--hc-border); border-radius: 11px; }
-[data-theme="hc-dark"] :is(.kbd, kbd) { background: transparent; color: #FFF; border-color: var(--hc-border); border-radius: 3px; }
-[data-theme="hc-dark"] .progress { background: #000; border: 1px solid var(--hc-border); border-radius: 0; }
-[data-theme="hc-dark"] .progress > span, [data-theme="hc-dark"] .xp-mini > span, [data-theme="hc-dark"] .tutor-progress .bar span { background: var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] :is(.badge, .badge-accent, .badge-success, .badge-danger, .badge-warn, .badge-violet) { background: #000; color: #FFF; border: 1px solid var(--hc-border); }
+[data-theme="hc-dark"] :is(.kbd, kbd) { background: transparent; color: #FFF; border-color: var(--hc-border); }
+[data-theme="hc-dark"] .progress { background: #000; border: 1px solid var(--hc-border); }
+[data-theme="hc-dark"] .progress > span, [data-theme="hc-dark"] .xp-mini > span, [data-theme="hc-dark"] .tutor-progress .bar span { background: var(--hc-border); }
 [data-theme="hc-dark"] .lesson-row.done .st { background: #000; border-color: var(--success); color: var(--success); }
 [data-theme="hc-dark"] .lesson-row.current .st { border-color: var(--hc-focus); color: var(--hc-focus); }
-[data-theme="hc-dark"] ::-webkit-scrollbar-thumb { background: rgba(111, 195, 223, .6); border-radius: 0; }
+[data-theme="hc-dark"] ::-webkit-scrollbar-thumb { background: rgba(111, 195, 223, .6); }
 [data-theme="hc-dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(111, 195, 223, .8); }
 [data-theme="hc-dark"] * { scrollbar-color: rgba(111, 195, 223, .6) #000; }
 [data-theme="hc-dark"] .modal-backdrop { background: rgba(0, 0, 0, .7); backdrop-filter: none; }
 [data-theme="hc-dark"] pre, [data-theme="hc-dark"] .md pre, [data-theme="hc-dark"] .md code { background: #000; }
-[data-theme="hc-dark"] .md pre { border: 1px solid var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .md pre { border: 1px solid var(--hc-border); }
 [data-theme="hc-dark"] .md blockquote { border-left-color: #FFF; }
 
 /* Editor (CodeMirror) — VS Code editor colours in high contrast. */
@@ -851,7 +848,7 @@ html[data-theme="hc-dark"] { font-size: calc(13px * var(--ui-scale)); }
 [data-theme="hc-dark"] .cm-editor .cm-searchMatch { background: transparent; outline: 1px dashed var(--hc-focus); }
 [data-theme="hc-dark"] .cm-editor .cm-selectionMatch { background: transparent; outline: 1px dotted var(--hc-focus); }
 [data-theme="hc-dark"] .cm-editor .cm-lintRange-error { background-image: none; text-decoration: underline wavy #F48771; }
-[data-theme="hc-dark"] .cm-editor .cm-tooltip { background: #0C141F; border: 1px solid var(--hc-border); border-radius: 0; }
+[data-theme="hc-dark"] .cm-editor .cm-tooltip { background: #0C141F; border: 1px solid var(--hc-border); }
 [data-theme="hc-dark"] .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: #000; outline: 1px solid var(--hc-focus); outline-offset: -1px; }
 
 /* Syntax colours (VS Code scopes). tok-* classes come from the editor's highlighter. */
